@@ -9,6 +9,25 @@ if (args[0] !== 'exec' || !args.includes('--json')) {
   console.error('fake-codex: expected `exec --json`');
   process.exit(2);
 }
+// Tool isolation (ADR-007): no user config or rules, and every non-MCP tool family disabled.
+for (const flag of ['--ignore-user-config', '--ignore-rules', '--ephemeral']) {
+  if (!args.includes(flag)) {
+    console.error(`fake-codex: missing ${flag}`);
+    process.exit(2);
+  }
+}
+const disabled = args.flatMap((a, i) => (a === '--disable' ? [args[i + 1]] : []));
+for (const feature of ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'computer_use']) {
+  if (!disabled.includes(feature)) {
+    console.error(`fake-codex: feature ${feature} must be disabled`);
+    process.exit(2);
+  }
+}
+const sandbox = args[args.indexOf('--sandbox') + 1];
+if (sandbox !== 'read-only') {
+  console.error('fake-codex: --sandbox read-only is required');
+  process.exit(2);
+}
 const config = {};
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '-c' || args[i] === '--config') {

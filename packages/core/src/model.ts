@@ -135,7 +135,7 @@ export type Asset = z.infer<typeof AssetSchema>;
 
 /**
  * A generated motion component. `source` is the agent's TSX. `compiled` is the sandbox-ready JS that only the
- * server produces (agents never supply it). `fields` is read statically from `export const fields = {...}`.
+ * server produces (agents never supply it). `fields` comes from the `motion.define` command as data (ADR-005).
  */
 export const MotionDefinitionSchema = z.strictObject({
   id: IdSchema,

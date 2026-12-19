@@ -204,8 +204,8 @@ PATTERNS = [
     ("computer name", r"\b[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*-(?:MacBook|Mac-mini|iMac|Mac-Studio|Mac-Pro)[A-Za-z0-9-]*"
      r"|\bMac(?:Book|mini|Studio)-?(?:Pro|Air)?-?\d*\.local\b|\b(?i:DESKTOP|LAPTOP)-(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{5,15}\b",
      None, None, False, "remove the computer name"),
-    # Fake keys in fixtures and tests exercise the redactors; gitleaks still checks them with its own allowlist.
-    ("secret key", SECRET_KEYS, None, None, True, "remove the secret and rotate it"),
+    # No fixture exemption for secrets in this repo: tests use obviously fake tokens that match no key pattern.
+    ("secret key", SECRET_KEYS, None, None, False, "remove the secret and rotate it"),
 ]
 PATTERNS = [(k, re.compile(rx), re.compile(allow) if allow else None, extra, fx, fix)
             for k, rx, allow, extra, fx, fix in PATTERNS]
@@ -218,6 +218,8 @@ PATH_RULES = [
     ("diary or journal", re.compile(r"(?i)diary|journal|\.obsidian(?:/|$)|(?:^|/)MEMORY\.local\.md$"), False),
     ("personal file type", re.compile(r"(?i)\.(?:ics|vcf|eml|mbox|pdf)$"), False),
     ("data export", re.compile(r"(?i)\.(?:csv|xlsx|jsonl)$"), True),
+    # Bytecode and other build output embed absolute paths, and binary files skip the text scan.
+    ("compiled output", re.compile(r"(?i)(?:^|/)__pycache__/|\.py[cod]$|\.(?:class|o|so|dylib|dll|exe)$"), False),
 ]
 FIXTURE_PATH = re.compile(r"(?:^|/)(?:fixtures|tests?)(?:/|$)|(?:^|/)test_[^/]*$|\.test\.[a-z]+$")
 SKIP_TEXT = {"rules/privacy-terms.hashes"}

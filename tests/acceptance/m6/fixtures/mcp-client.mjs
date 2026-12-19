@@ -53,10 +53,14 @@ export function projectIdFrom(prompt) {
   return m[0];
 }
 
-/** Read the timeline, then propose one title clip with the given text on the overlay track. */
+/** Read the timeline, then propose one title clip with the given text, appended after the last clip on the first
+ * overlay track (so it never overlaps earlier edits). */
 export async function proposeTitle(client, projectId, text) {
   const { data: snap } = await client.call('timeline_read', { projectId });
   const overlay = snap.tracks.find((t) => t.kind === 'overlay');
+  const end = Object.values(snap.clips)
+    .filter((c) => c.trackId === overlay.id)
+    .reduce((max, c) => Math.max(max, c.start + c.length), 0);
   const { data: res } = await client.call('edit_propose', {
     projectId,
     expectedRevision: snap.revision,
@@ -69,7 +73,7 @@ export async function proposeTitle(client, projectId, text) {
           id: `clip_${Math.random().toString(36).slice(2)}`,
           kind: 'motion',
           trackId: overlay.id,
-          start: 0,
+          start: end,
           length: 90,
           component: { type: 'builtin', id: 'title' },
           props: { text },

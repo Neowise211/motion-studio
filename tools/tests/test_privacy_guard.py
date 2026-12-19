@@ -185,10 +185,17 @@ class PatternTest(GuardCase):
             code, out = self.scan_text(f"x {value} y")
             self.assertEqual(code, 0, (value, out))
 
-    def test_money_and_fake_keys_are_fine_in_fixtures_only(self):
+    def test_money_is_fine_in_fixtures_but_keys_never_are(self):
         self.assertEqual(self.scan_text(self.HITS["money"], "app/fixtures/plans.yaml")[0], 0)
-        self.assertEqual(self.scan_text(self.HITS["secret key"], "collector/tests/t.py")[0], 0)
+        # This repo has no fixture exemption for secrets (a test path must not hide a real key).
+        self.assertEqual(self.scan_text(self.HITS["secret key"], "collector/tests/t.py")[0], 1)
+        self.assertEqual(self.scan_text(self.HITS["secret key"], "tests/acceptance/m6/fixtures/x.mjs")[0], 1)
         self.assertEqual(self.scan_text(self.HITS["email"], "collector/tests/t.py")[0], 1)
+
+    def test_bytecode_is_flagged_by_path(self):
+        for path in ("tools/__pycache__/x.cpython-315.pyc", "a/b.pyc", "lib/native.so"):
+            code, out = self.scan_text("x", path)
+            self.assertEqual(code, 1, (path, out))
 
     def test_allow_entry_covers_one_value_in_one_file(self):
         value = self.HITS["phone"]

@@ -15,6 +15,8 @@ export type EditorState = {
   zoom: number;
   /** Pending proposal being previewed in the Player and timeline (ghost clips), if any. */
   previewProposal: Proposal | null;
+  /** The server-simulated project for `previewProposal` (GET .../proposals/:id/candidate). Player shows it. */
+  previewProject: Project | null;
   /** Last error from the server, shown in a toast. */
   error: string | null;
 
@@ -24,6 +26,7 @@ export type EditorState = {
   redo: () => Promise<void>;
   select: (ids: string[]) => void;
   setZoom: (zoom: number) => void;
+  /** Set or clear the previewed proposal; lane A fetches its candidate project into `previewProject`. */
   setPreviewProposal: (proposal: Proposal | null) => void;
 };
 
@@ -35,13 +38,14 @@ export const useEditor = create<EditorState>((set) => ({
   selection: [],
   zoom: 4,
   previewProposal: null,
+  previewProject: null,
   error: null,
   dispatch: async () => ({ ok: false, error: 'not connected (lane A)' }),
   undo: async () => {},
   redo: async () => {},
   select: (ids) => set({ selection: ids }),
   setZoom: (zoom) => set({ zoom }),
-  setPreviewProposal: (previewProposal) => set({ previewProposal }),
+  setPreviewProposal: (previewProposal) => set({ previewProposal, previewProject: null }),
 }));
 
 /**

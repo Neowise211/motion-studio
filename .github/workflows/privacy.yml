@@ -27,13 +27,13 @@ jobs:
           persist-credentials: false
       - name: Guard self-test
         if: github.ref != 'refs/heads/evidence'
-        run: python3 -m unittest discover -s tools/tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/tests
       # Personal data guard (rules/privacy.md). Fails closed without the PRIVACY_GUARD_SALT secret or the hashes.
-      # The evidence branch has no tools/, so it is scanned with the guard from main.
-      - name: Fetch the guard from main for the evidence branch
+      # The evidence branch has no tools/, so it is scanned with the guard from main. fetch-depth 0 above already
+      # fetched origin/main with the checkout's credentials, so no second (unauthenticated) fetch is needed.
+      - name: Take the guard from main for the evidence branch
         if: github.ref == 'refs/heads/evidence'
         run: |
-          git fetch --depth=1 origin main
           git show origin/main:tools/privacy_guard.py > /tmp/privacy_guard.py
           mkdir -p rules tools
           git show origin/main:rules/privacy-terms.hashes > rules/privacy-terms.hashes

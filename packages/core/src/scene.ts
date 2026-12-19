@@ -31,7 +31,11 @@ export type SceneNode = {
   children: (SceneNode | string | number)[];
 };
 
-/** Limits (ADR-005). Per clip sample, and aggregate across all generated clips in one composition frame. */
+/**
+ * Limits (ADR-005). Per clip sample, and aggregate across all generated clips in one composition frame.
+ * "Nodes" counts SceneNode objects (elements) only. Text and number children are not nodes; their total length per
+ * clip is capped by maxTextLength. A tree with exactly maxNodesPerClip elements is valid, one more is rejected.
+ */
 export const SCENE_LIMITS = {
   maxSourceBytes: 32 * 1024,
   maxOutputBytesPerClip: 64 * 1024,

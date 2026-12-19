@@ -1,6 +1,6 @@
 // M4 locked acceptance: generated TSX compiles on the server, runs only in QuickJS, returns validated inert trees,
 // is deterministic per frame, and cannot reach host capabilities. ADR-005.
-import type { SceneInput, SceneNode } from '@motion-studio/core';
+import { SCENE_LIMITS, type SceneInput, type SceneNode } from '@motion-studio/core';
 import { compileDefinition, createSceneRunner, validateSceneTree } from '@motion-studio/sandbox';
 import { spring } from 'remotion';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -136,6 +136,34 @@ describe('M4 sandboxed evaluation', () => {
       export default function S({ frame, fps }) { return <div>{spring({ frame, fps }).toFixed(5)}</div>; }
     `);
     expect(renderText(compiled, 6)).toBe(spring({ frame: 6, fps: 30 }).toFixed(5));
+  });
+});
+
+describe('M4 limits', () => {
+  const N = SCENE_LIMITS.maxNodesPerClip;
+  const tree = (elements: number) => ({
+    type: 'div',
+    props: {},
+    children: Array.from({ length: elements - 1 }, () => ({ type: 'span', props: {}, children: ['x'] })),
+  });
+  it('accepts exactly maxNodesPerClip elements and rejects one more (text children are not elements)', () => {
+    expect(validateSceneTree(tree(N)).ok).toBe(true);
+    expect(validateSceneTree(tree(N + 1)).ok).toBe(false);
+  });
+
+  it('enforces the aggregate per-frame element budget and resets it at beginFrame', () => {
+    const perClip = 500;
+    const compiled = compile(`
+      export default function S() {
+        return <div>{Array.from({ length: ${perClip - 1} }, (_, i) => <span key={i} />)}</div>;
+      }
+    `);
+    const fits = Math.floor(SCENE_LIMITS.maxNodesPerFrame / perClip);
+    runner.beginFrame();
+    for (let i = 0; i < fits; i++) expect(runner.render(compiled, input(0)).ok).toBe(true);
+    expect(runner.render(compiled, input(0)).ok).toBe(false);
+    runner.beginFrame();
+    expect(runner.render(compiled, input(0)).ok).toBe(true);
   });
 });
 

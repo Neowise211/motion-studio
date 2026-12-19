@@ -14,13 +14,15 @@ export const SafeNameSchema = z
 const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 export const FieldSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('text'),
-    label: z.string().max(64).optional(),
-    default: z.string().max(512),
-    maxLength: z.number().int().min(1).max(512).default(200),
-    multiline: z.boolean().default(false),
-  }),
+  z
+    .strictObject({
+      type: z.literal('text'),
+      label: z.string().max(64).optional(),
+      default: z.string().max(512),
+      maxLength: z.number().int().min(1).max(512).default(200),
+      multiline: z.boolean().default(false),
+    })
+    .refine((f) => f.default.length <= f.maxLength, 'default must not exceed maxLength'),
   z.strictObject({ type: z.literal('color'), label: z.string().max(64).optional(), default: HexColor }),
   z
     .strictObject({
@@ -78,10 +80,13 @@ export function schemaFor(fields: Fields): z.ZodType<Props> {
   return z.strictObject(shape) as unknown as z.ZodType<Props>;
 }
 
-/** Defaults for every field, overlaid with `props`. Does not validate; call `schemaFor(fields).parse` after. */
+/**
+ * Defaults for every field, overlaid with `props`. Unknown keys are KEPT, so the strict `schemaFor(fields)` parse
+ * that must follow rejects them (INVALID_PROPS) instead of silently dropping input. Does not validate.
+ */
 export function materializeProps(fields: Fields, props: Props = {}): Props {
   const out: Props = {};
   for (const [name, f] of Object.entries(fields)) out[name] = f.default;
-  for (const [name, v] of Object.entries(props)) if (name in fields) out[name] = v;
+  for (const [name, v] of Object.entries(props)) out[name] = v;
   return out;
 }

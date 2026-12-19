@@ -72,6 +72,7 @@ Milestones 1 to 6 are merged with green CI and an accepted cross-model review, a
 | AgentAdapter, ToolPort, tools                                          | `packages/agents/src/{contract,tools}.ts`                |
 | Inspector form: `FieldsForm({fields, values, onChange})`               | `apps/web/src/inspector/FieldsForm.tsx`                  |
 | Server batch preparation: `prepareBatch(commands)` | `apps/server/src/prepare.ts` |
+| Server context: `ProjectStore`, `ServerContext`, `RouteModule`; route modules `register{Proposals,Agents,Mcp,Render}` | `apps/server/src/context.ts`, `apps/server/src/{proposals,agents,mcp,render}/index.ts` |
 | Web store: `useEditor` (dispatch, undo, redo, selection, zoom, preview proposal), `playhead` | `apps/web/src/state/store.ts` |
 
 Agent prompt contract: the server's preamble for every agent run includes the project id (`prj_...`), the current revision, the tool list and a short guide to the command vocabulary and generated TSX. CLI adapters get the MCP endpoint per invocation, and the token only through an env var or a mode-600 temp file, never argv.

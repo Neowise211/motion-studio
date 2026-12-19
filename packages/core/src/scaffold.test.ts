@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BatchSchema, CommandSchema } from './commands';
-import { materializeProps, schemaFor } from './fields';
+import { FieldSchema, materializeProps, schemaFor } from './fields';
 import { ProjectSchema } from './model';
 import { channelValueAt, projectDuration, sourceFrameAt } from './time';
 import { createProject } from './writer';
@@ -47,11 +47,18 @@ describe('fields', () => {
     color: { type: 'color' as const, default: '#ffffff' },
   };
   it('materializes defaults and validates strictly', () => {
-    const props = materializeProps(fields, { title: 'Hi', extra: 1 });
+    const props = materializeProps(fields, { title: 'Hi' });
     expect(props).toEqual({ title: 'Hi', color: '#ffffff' });
     expect(schemaFor(fields).safeParse(props).success).toBe(true);
     expect(schemaFor(fields).safeParse({ ...props, color: 'red' }).success).toBe(false);
-    expect(schemaFor(fields).safeParse({ ...props, extra: 1 }).success).toBe(false);
+  });
+  it('keeps unknown props so the strict parse rejects them', () => {
+    const props = materializeProps(fields, { title: 'Hi', extra: 1 });
+    expect(props.extra).toBe(1);
+    expect(schemaFor(fields).safeParse(props).success).toBe(false);
+  });
+  it('rejects a text default longer than its maxLength', () => {
+    expect(FieldSchema.safeParse({ type: 'text', default: 'abc', maxLength: 1 }).success).toBe(false);
   });
 });
 

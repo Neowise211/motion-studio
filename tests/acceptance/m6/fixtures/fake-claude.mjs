@@ -13,7 +13,20 @@ for (const flag of need) {
     process.exit(2);
   }
 }
-const cfg = JSON.parse(readFileSync(args[args.indexOf('--mcp-config') + 1], 'utf8'));
+// Tool isolation (ADR-007): built-in tools off, only the editor's MCP tools allowed.
+const tools = args[args.indexOf('--tools') + 1];
+const allowed = args[args.indexOf('--allowedTools') + 1] ?? '';
+if (!args.includes('--tools') || tools !== '' || !allowed.startsWith('mcp__motion_studio__')) {
+  console.error('fake-claude: expected --tools "" and --allowedTools mcp__motion_studio__*');
+  process.exit(2);
+}
+const cfgPath = args[args.indexOf('--mcp-config') + 1];
+const token = process.env.MOTION_STUDIO_MCP_TOKEN;
+if (token && args.some((a) => a.includes(token))) {
+  console.error('fake-claude: the token must not appear in argv');
+  process.exit(3);
+}
+const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
 const server = cfg.mcpServers?.motion_studio;
 if (!server?.url) {
   console.error('fake-claude: no motion_studio server in --mcp-config');

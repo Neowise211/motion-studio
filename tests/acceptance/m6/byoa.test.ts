@@ -128,6 +128,15 @@ describe('M6 proposals', () => {
     expect(created.json.proposal.status).toBe('pending');
     expect((await getProject(p.id)).project.revision).toBe(p.revision);
 
+    // The UI previews the server-simulated candidate; the real project and its history stay unchanged.
+    const cand = await api('GET', `/api/projects/${p.id}/proposals/${created.json.proposal.id}/candidate`);
+    expect(cand.status).toBe(200);
+    expect(motionClips(cand.json.project).map((c) => c.props.text)).toEqual(['One', 'Two', 'Three']);
+    const still = await getProject(p.id);
+    expect(still.project.revision).toBe(p.revision);
+    expect(still.canUndo).toBe(false);
+    expect(motionClips(still.project)).toHaveLength(0);
+
     const applied = await applyProposal(p.id, created.json.proposal.id);
     expect(applied.status).toBe(200);
     const after = (await getProject(p.id)).project;
@@ -307,12 +316,34 @@ describe('M6 BYOA adapters edit the same project', () => {
           });
           chunk({}, 'tool_calls');
         };
+        const body = JSON.parse(raw) as { messages: { role: string; content: unknown }[] };
         const projectId = /prj_[A-Za-z0-9-]+/.exec(raw)?.[0] as string;
-        const toolResults = (raw.match(/"role":"tool"/g) ?? []).length;
+        const toolMessages = body.messages.filter((m) => m.role === 'tool');
+        const toolResults = toolMessages.length;
         if (toolResults === 0) toolCall('timeline_read', { projectId });
         else if (toolResults === 1) {
-          const revision = Number(/\\?"revision\\?":\s*(\d+)/.exec(raw)?.[1]);
-          const overlay = /trk_[A-Za-z0-9-]+(?=\\*",\\*"kind\\*":\\*"overlay)/.exec(raw)?.[0];
+          // Find the snapshot (an object with a numeric revision and a tracks array) anywhere in the tool result.
+          const find = (
+            v: unknown,
+          ): { revision: number; tracks: { id: string; kind: string }[] } | undefined => {
+            if (typeof v === 'string') {
+              try {
+                return find(JSON.parse(v));
+              } catch {
+                return undefined;
+              }
+            }
+            if (Array.isArray(v)) return v.map(find).find(Boolean);
+            if (v && typeof v === 'object') {
+              const o = v as Record<string, unknown>;
+              if (typeof o.revision === 'number' && Array.isArray(o.tracks)) return o as never;
+              return Object.values(o).map(find).find(Boolean);
+            }
+            return undefined;
+          };
+          const snap = find(toolMessages[0]?.content);
+          const revision = snap?.revision;
+          const overlay = snap?.tracks.find((t) => t.kind === 'overlay')?.id;
           toolCall('edit_propose', {
             projectId,
             expectedRevision: revision,

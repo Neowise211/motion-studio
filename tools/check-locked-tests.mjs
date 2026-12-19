@@ -7,6 +7,8 @@
 import { execFileSync } from 'node:child_process';
 
 const LOCKED_DIR = 'tests/acceptance/';
+// Locked files outside tests/acceptance/ (the M1 scaffold test).
+const LOCKED_FILES = ['packages/core/src/scaffold.test.ts'];
 const ENABLED = 'tests/acceptance/enabled.json';
 const base = process.env.BASE_SHA;
 const labels = (process.env.LABELS ?? '').split(',').map((l) => l.trim());
@@ -17,7 +19,15 @@ if (!base) {
 }
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
-const changed = git('diff', '--name-status', '--no-renames', `${base}...HEAD`, '--', LOCKED_DIR)
+const changed = git(
+  'diff',
+  '--name-status',
+  '--no-renames',
+  `${base}...HEAD`,
+  '--',
+  LOCKED_DIR,
+  ...LOCKED_FILES,
+)
   .split('\n')
   .filter(Boolean)
   .map((line) => {

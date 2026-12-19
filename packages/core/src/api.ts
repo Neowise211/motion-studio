@@ -23,6 +23,12 @@ export const ROUTES = {
   createProposal: 'POST /api/projects/:projectId/proposals',
   /** `{proposals: Proposal[]}` newest first */
   listProposals: 'GET /api/projects/:projectId/proposals',
+  /**
+   * UI only (never exposed to agents): `{project, baseRevision}`, the project as it would be after applying the
+   * proposal, simulated on the server with its prepared definitions (so new generated components preview too).
+   * The real project's revision and history do not change. 409 if the proposal is no longer pending.
+   */
+  proposalCandidate: 'GET /api/projects/:projectId/proposals/:proposalId/candidate',
   applyProposal: 'POST /api/projects/:projectId/proposals/:proposalId/apply',
   rejectProposal: 'POST /api/projects/:projectId/proposals/:proposalId/reject',
   agents: 'GET /api/agents',
@@ -59,7 +65,11 @@ export const UndoBodySchema = z.strictObject({
 });
 export const ApplyProposalBodySchema = UndoBodySchema;
 
-/** Every non-2xx JSON response body. HTTP 409 for STALE_REVISION, 422 for invalid edits, 404 for unknown ids. */
+/**
+ * Every non-2xx JSON response body. 409 STALE_REVISION (and PROPOSAL_NOT_PENDING), 422 for an invalid edit
+ * (including NOT_FOUND for an id referenced inside a command), 404 only when the URL's own resource (project,
+ * proposal, asset, run, job) does not exist, 400 for a malformed body, 401/403 for auth, Host and Origin.
+ */
 export const ErrorResponseSchema = z.object({ error: EditErrorSchema });
 
 export const ChatBodySchema = z.strictObject({

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 // Locked acceptance tests run only for entries listed in tests/acceptance/enabled.json: a milestone directory
@@ -6,6 +6,12 @@ import { defineConfig } from 'vitest/config';
 const enabled: string[] = JSON.parse(
   readFileSync(new URL('./tests/acceptance/enabled.json', import.meta.url), 'utf8'),
 ).milestones;
+// A misspelled entry would silently match no tests: fail fast instead.
+for (const e of enabled) {
+  if (!existsSync(new URL(`./tests/acceptance/${e}`, import.meta.url))) {
+    throw new Error(`tests/acceptance/enabled.json: "${e}" does not exist`);
+  }
+}
 
 export default defineConfig({
   test: {
