@@ -44,10 +44,10 @@ export const SCENE_LIMITS = {
   maxTextLength: 2000,
   maxNodesPerFrame: 2560,
   maxOutputBytesPerFrame: 1024 * 1024,
-  /** Wall-clock deadline for one clip sample inside QuickJS. */
+  /** Wall-clock deadline for the scene's own code in one clip sample (the trusted prelude is not counted). */
   sampleDeadlineMs: 50,
-  /** Aggregate wall-clock budget for all generated clips in one composition frame. */
-  frameBudgetMs: 120,
+  /** Aggregate wall-clock budget for all generated clips in one composition frame, prelude included. */
+  frameBudgetMs: 250,
   memoryBytes: 16 * 1024 * 1024,
   stackBytes: 512 * 1024,
 } as const;

@@ -18,12 +18,17 @@ const invoke = `((parse, stringify) => input => {
  const output = stringify(exports.default(parse(input)));
  return typeof output === "string" && output.length <= ${limits.maxOutputBytesPerClip} ? output : "";
 })(JSON.parse, JSON.stringify)`;
-function evaluate(module: QuickJSWASMModule, compiled: string, input: string, end: number) {
+// The guest deadline starts AFTER the trusted prelude has been evaluated: the prelude's cost is the same for every
+// scene and must not eat the scene's own budget (on a slow CI runner a cold prelude alone took most of 50 ms).
+// The prelude itself still runs under a hard ceiling (`end`), and the whole sample still counts against the
+// aggregate frame budget.
+function evaluate(module: QuickJSWASMModule, compiled: string, input: string, end: number, guestMs: number) {
   return Scope.withScope((scope) => {
     const runtime = scope.manage(module.newRuntime());
     runtime.setMemoryLimit(limits.memoryBytes);
     runtime.setMaxStackSize(limits.stackBytes);
-    runtime.setInterruptHandler(() => performance.now() >= end);
+    let deadline = end;
+    runtime.setInterruptHandler(() => performance.now() >= deadline);
     const ctx = scope.manage(runtime.newContext());
     function checked(result: ReturnType<typeof ctx.evalCode>) {
       if (result.error) {
@@ -34,6 +39,7 @@ function evaluate(module: QuickJSWASMModule, compiled: string, input: string, en
     }
     checked(ctx.evalCode(prelude, 'helpers.js', { type: 'global' }));
     const fn = checked(ctx.evalCode(invoke, 'invoke.js', { type: 'global' }));
+    deadline = Math.min(end, performance.now() + guestMs);
     checked(ctx.evalCode(compiled, 'scene.js', { type: 'global' }));
     const output = checked(ctx.callFunction(fn, ctx.undefined, scope.manage(ctx.newString(input))));
     return ctx.getString(output);
@@ -72,14 +78,15 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
       const remaining = limits.frameBudgetMs - spent;
       const deadline = budget?.deadlineMs ?? limits.sampleDeadlineMs;
       if (!Number.isFinite(deadline) || deadline <= 0) return reject('Invalid scene deadline.');
-      const end = start + Math.min(remaining, deadline, limits.sampleDeadlineMs);
+      const guestMs = Math.min(deadline, limits.sampleDeadlineMs);
+      const end = start + remaining;
       try {
         const json = JSON.stringify(input);
         // Full content identity avoids hash collisions. Cache lifetime is scoped to this prelude/module.
         const key = cache ? JSON.stringify([compiled, json]) : '';
         let sample = cache?.get(key);
         if (!sample) {
-          const raw = evaluate(module, compiled, json, end);
+          const raw = evaluate(module, compiled, json, end, guestMs);
           const size = encoder.encode(raw).length;
           if (!raw || size > limits.maxOutputBytesPerClip)
             return reject('Invalid or oversized scene output.');
