@@ -1,3 +1,9 @@
 {
-  "milestones": ["m2/commands.test.ts", "m4/sandbox.test.ts", "m3/inspector.test.tsx", "m3/builtins.test.tsx"]
+  "milestones": [
+    "m2/commands.test.ts",
+    "m4/sandbox.test.ts",
+    "m3/inspector.test.tsx",
+    "m3/builtins.test.tsx",
+    "m5/keys-transitions-markers.test.ts"
+  ]
 }

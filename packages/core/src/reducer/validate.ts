@@ -1,7 +1,8 @@
+import { original } from 'immer';
 import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditError, EditErrorCode } from '../errors';
-import { materializeProps, schemaFor } from '../fields';
+import { schemaFor } from '../fields';
 import { MAX_FRAMES, type Project, ProjectSchema, TRACK_ACCEPTS } from '../model';
 import { checkOccupancy } from '../occupancy';
 import { clipEnd } from '../time';
@@ -12,6 +13,15 @@ function location(commands: readonly AnyCommand[], ids: string[], field: string)
     if (!c) continue;
     const at = (...path: string[]) => ({ commandIndex: i, path });
     switch (c.op) {
+      case 'key.set':
+        if (ids.includes(c.id) && field === 'keys') return at('key');
+        break;
+      case 'transition.set':
+        if (ids.includes(c.transition.id)) return at('transition', field === 'start' ? 'frames' : field);
+        break;
+      case 'transition.remove':
+        if (ids.includes(c.id)) return at('id');
+        break;
       case 'clip.add':
         if (ids.includes(c.clip.id)) return at('clip', field);
         break;
@@ -93,11 +103,8 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
         report('NOT_FOUND', 'Choose an existing component.', ids, 'component');
         continue;
       }
-      // materializeProps filters unknown names. Preserve them for strict validation.
-      const props = { ...materializeProps(fields, clip.props), ...clip.props };
-      if (!schemaFor(fields).safeParse(props).success)
+      if (!schemaFor(fields).safeParse(clip.props).success)
         report('INVALID_PROPS', 'Use only values allowed by the component fields.', ids, 'props');
-      else if (Object.keys(props).length !== Object.keys(clip.props).length) clip.props = props;
     } else if (clip.kind !== 'caption') {
       const asset = p.assets[clip.assetId];
       if (!asset) report('NOT_FOUND', 'Register the asset first.', ids, 'assetId');
@@ -107,8 +114,20 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
         report('OUT_OF_RANGE', 'Trim the clip to fit its source.', ids, 'length');
     }
   }
+  for (const edge of Object.values(p.transitions)) {
+    for (const side of ['left', 'right'] as const) {
+      if (!p.clips[edge[side]])
+        report('NOT_FOUND', 'Choose existing clips for the transition.', [edge.id], side);
+    }
+  }
   const conflict = checkOccupancy(p);
-  if (conflict) report('OVERLAP', conflict.message, conflict.ids, 'start');
+  if (conflict) {
+    const ids = [...conflict.ids];
+    for (const edge of Object.values(original(p)?.transitions ?? {})) {
+      if (ids.includes(edge.left) && ids.includes(edge.right)) ids.push(edge.id);
+    }
+    report('OVERLAP', conflict.message, ids, 'start');
+  }
   if (error) return error;
   const parsed = ProjectSchema.safeParse(p);
   if (!parsed.success) {

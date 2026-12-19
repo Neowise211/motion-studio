@@ -71,6 +71,31 @@ it('requires preparation and fills new component fields on replacement', () => {
   expect(tryApply(next, [define], prepared)).toMatchObject({ error: { code: 'DUPLICATE_ID' } });
 });
 
+it('fills defaults for forward references and rejects unknown replacement props', () => {
+  const state = projectWithVideo();
+  const clip = titleClip(state.project, 'clip_title', 0);
+  const component = { type: 'generated', id: 'cmp_later' } as const;
+  const next = apply(
+    state,
+    [
+      { op: 'clip.add', clip },
+      { op: 'clip.component', id: clip.id, component, props: {} },
+      {
+        op: 'motion.define',
+        id: component.id,
+        name: 'Later',
+        source: 'example',
+        fields: { shown: { type: 'boolean', default: false } },
+      },
+    ],
+    { cmp_later: { compiled: 'example' } },
+  );
+  expect(next.project.clips[clip.id]).toMatchObject({ props: { shown: false } });
+  expect(
+    tryApply(next, [{ op: 'clip.component', id: clip.id, component, props: { extra: true } }]),
+  ).toMatchObject({ error: { code: 'INVALID_PROPS', path: ['props'] } });
+});
+
 it('checks both track locks and keeps unchanged clips shared', () => {
   const s = projectWithVideo();
   const clip = videoClip(s.project, 'clip_a', 0, 30);
