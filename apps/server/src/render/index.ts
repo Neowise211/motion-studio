@@ -1,6 +1,168 @@
-// Route module: the export and frame preview routes (M7). Owner: lane E. Lane C's createApp calls it once with the server context.
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import {
+  FrameSchema,
+  IdSchema,
+  type Project,
+  projectDuration,
+  type ServerEvent,
+  staleRevision,
+  UndoBodySchema,
+} from '@motion-studio/core';
+import { z } from 'zod';
 import type { RouteModule } from '../context';
+import { HttpError, invalid, missing } from '../http/errors';
+import { RenderEngine } from './engine';
 
-export const registerRender: RouteModule = (_app, _ctx) => {
-  // Not implemented yet.
+type Status = Extract<ServerEvent, { type: 'export' }>;
+type Job = { projectId: string; requestId: string; revision: number; status: Status };
+type Route = { Params: { projectId: string } };
+const start = UndoBodySchema.extend({ format: z.literal('mp4') });
+const preview = z.strictObject({
+  frame: FrameSchema,
+  scale: z.number().min(0.1).max(1).default(1),
+  proposalId: IdSchema.optional(),
+});
+
+export const registerRender: RouteModule = (app, ctx) => {
+  const engine = new RenderEngine();
+  const jobs = new Map<string, Job>();
+  let active: Promise<unknown> | undefined;
+  let closing = false;
+  function reserve() {
+    if (active || closing) throw invalid('The renderer is busy. Retry after the current job finishes.', 409);
+    engine.resetSignal();
+  }
+  // Opaque capabilities are valid only for this render. Reuse the server's
+  // range handling and stream the response without buffering imported media.
+  const assets = new Map<string, string>();
+  app.get<{ Params: { key: string } }>('/api/render/assets/:key', async (req, reply) => {
+    const url = assets.get(req.params.key);
+    if (!url) throw missing('Asset not found.');
+    const response = await fetch(url, {
+      headers: req.headers.range ? { range: req.headers.range } : {},
+      redirect: 'error',
+    });
+    for (const name of [
+      'Content-Length',
+      'Content-Type',
+      'Content-Range',
+      'Accept-Ranges',
+      'Content-Security-Policy',
+      'X-Content-Type-Options',
+    ]) {
+      const value = response.headers.get(name);
+      if (value) reply.header(name, value);
+    }
+    return reply.code(response.status).header('Cache-Control', 'no-store').send(response.body);
+  });
+  function release() {
+    assets.clear();
+    active = undefined;
+  }
+  async function snapshot(id: string) {
+    const state = await ctx.store.get(id);
+    if (!state) throw missing('Project not found.');
+    return state.project;
+  }
+  function urls(project: Project) {
+    return Object.fromEntries(
+      Object.keys(project.assets).map((id) => {
+        const key = randomUUID();
+        assets.set(key, `${ctx.baseUrl()}/api/projects/${project.id}/assets/${id}`);
+        return [id, `${ctx.baseUrl()}/api/render/assets/${key}`];
+      }),
+    );
+  }
+  app.post<Route>('/api/projects/:projectId/frame', async (req, reply) => {
+    const { frame, scale, proposalId } = preview.parse(req.body);
+    const { projectId } = req.params;
+    let project = await snapshot(projectId);
+    if (proposalId) {
+      const candidate = await app.inject({
+        method: 'GET',
+        headers: { host: req.headers.host },
+        url: `/api/projects/${project.id}/proposals/${proposalId}/candidate`,
+      });
+      if (candidate.statusCode !== 200) return reply.code(candidate.statusCode).send(candidate.json());
+      project = candidate.json<{ project: Project }>().project;
+    }
+    if (frame >= projectDuration(project))
+      throw new HttpError(422, { code: 'OUT_OF_RANGE', message: 'Choose a frame inside the timeline.' });
+    reserve();
+    const still = engine.still(project, urls(project), frame, scale).finally(release);
+    active = still;
+    return reply
+      .type('image/png')
+      .header('Cache-Control', 'no-store')
+      .send(await still);
+  });
+  app.get<{ Params: { projectId: string; jobId: string } }>(
+    '/api/projects/:projectId/exports/:jobId',
+    async (req) => {
+      const job = jobs.get(req.params.jobId);
+      if (!job || job.projectId !== req.params.projectId) throw missing('Export not found.');
+      return job.status;
+    },
+  );
+  app.post<Route>('/api/projects/:projectId/exports', async (req) => {
+    const { expectedRevision, requestId } = start.parse(req.body);
+    const project = await snapshot(req.params.projectId);
+    for (const job of jobs.values()) {
+      if (job.projectId !== project.id || job.requestId !== requestId) continue;
+      if (job.revision !== expectedRevision)
+        throw new HttpError(409, {
+          code: 'REQUEST_ID_REUSED',
+          message: 'Use a new request id for this revision.',
+        });
+      return { jobId: job.status.jobId };
+    }
+    if (project.revision !== expectedRevision)
+      throw new HttpError(409, staleRevision(expectedRevision, project.revision));
+    reserve();
+    const jobId = `job_${randomUUID()}`;
+    const job: Job = {
+      projectId: project.id,
+      requestId,
+      revision: project.revision,
+      status: { type: 'export', jobId, phase: 'queued', progress: 0 },
+    };
+    if (jobs.size >= 128) jobs.delete(jobs.keys().next().value as string);
+    jobs.set(jobId, job);
+    function update(phase: Status['phase'], progress: number, extra: Partial<Status> = {}) {
+      job.status = { type: 'export', jobId, phase, progress, ...extra };
+      ctx.publish(project.id, job.status);
+    }
+    update('queued', 0);
+    async function run() {
+      const dir = resolve(ctx.dataDir, 'exports', project.id);
+      const outputPath = resolve(dir, `${jobId}.mp4`);
+      const temp = resolve(dir, `${jobId}.partial.mp4`);
+      try {
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        update('bundling', 0);
+        await engine.video(project, urls(project), temp, (value, encoding) => {
+          update(encoding ? 'encoding' : 'rendering', Math.max(job.status.progress, Math.min(value, 0.999)));
+        });
+        await rename(temp, outputPath);
+        update('done', 1, { outputPath });
+      } catch {
+        await rm(temp, { force: true }).catch(() => {});
+        update(closing ? 'cancelled' : 'error', job.status.progress, {
+          error: 'Export failed. Check the project and renderer installation.',
+        });
+      }
+    }
+    active = run().finally(release);
+    return { jobId };
+  });
+  app.addHook('preClose', async () => {
+    closing = true;
+    engine.cancel();
+  });
+  app.addHook('onClose', async () => {
+    await active?.catch(() => {});
+    await engine.close();
+  });
 };
