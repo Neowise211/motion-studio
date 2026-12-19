@@ -36,11 +36,17 @@ for (const [index, sample] of [
     await page.getByLabel('Seek timeline').click({ position: { x: 168, y: 12 } });
     await expect(page.getByLabel('Current timecode')).toHaveText('00:00:01:12');
     const diamonds = page.locator('.tl-key');
+    const edits: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/edits')) edits.push(request.postDataJSON().commands[0].op);
+    });
     await page.keyboard.press('k');
     await expect(diamonds).toHaveCount(1);
+    await page.keyboard.press('k');
     await page.keyboard.press('m');
     const marker = page.locator('.tl-marker').filter({ hasText: /Marker \d+/ });
-    await expect(marker).toHaveCount(1);
+    await expect(marker).toHaveText('⚑ Marker 1');
+    expect(edits).toEqual(['key.set', 'marker.set']);
     await page.getByLabel('Seek timeline').click({ position: { x: 72, y: 12 } });
     await page.getByRole('button', { name: 'Add opacity key at playhead' }).click();
     await expect(diamonds).toHaveCount(2);
@@ -51,7 +57,8 @@ for (const [index, sample] of [
     await expect(diamonds.first()).toHaveAttribute('title', /source 18f · 0.5/);
     await page.getByRole('button', { name: 'Add fade' }).first().click();
     const fade = page.getByRole('button', { name: /Remove fade/ });
-    await expect(fade).toBeVisible();
+    await expect(fade).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel('Transition type')).toBeInViewport({ ratio: 1 });
     await diamonds.last().click();
     await expect(page.getByLabel('Current timecode')).toHaveText('00:00:01:12');
     await capture(page, `timeline-${sample.file}`);
@@ -59,6 +66,15 @@ for (const [index, sample] of [
     await page.locator('[data-clip]').first().press('Enter');
     await expect(diamonds).toHaveCount(2);
     await expect(marker).toHaveCount(1);
+    const firstClip = page.locator('[data-clip]').first();
+    const bounds = await firstClip.boundingBox();
+    if (!bounds) throw Error('Missing first clip');
+    await page.mouse.move(bounds.x + 40, bounds.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 52, bounds.y + 15);
+    await expect(page.locator('.tl-draft')).toHaveAttribute('data-valid', 'true');
+    await page.mouse.up();
+    await expect(fade).toHaveAttribute('title', 'Remove fade · 11f');
     await page.keyboard.press('t');
     await expect(fade).toHaveCount(0);
     const box = await marker.boundingBox();

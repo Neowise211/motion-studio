@@ -1,7 +1,7 @@
 import type { Clip } from '@motion-studio/core';
 import { createProject } from '@motion-studio/core';
 import { expect, it } from 'vitest';
-import { addKey, transitionBatch } from './animation';
+import { addKey, nextMarkerLabel, transitionBatch } from './animation';
 import { validDrop } from './geometry';
 
 const clip: Clip = {
@@ -26,6 +26,14 @@ it('keys the interpolated source value within a trimmed clip', () => {
   expect(addKey(clip, 'x', 20)).toMatchObject([{ op: 'key.set', key: { at: 15, value: 5 } }]);
   expect(addKey(clip, 'x', 40)).toEqual([]);
 });
+it('avoids an empty undo entry when a source key already exists', () => {
+  expect(addKey(clip, 'x', 30)).toEqual([]);
+  expect(addKey(clip, 'y', 30)).toMatchObject([{ op: 'key.set', key: { at: 25 } }]);
+});
+it('numbers markers after the highest remaining numbered label', () => {
+  expect(nextMarkerLabel(['Intro 12'])).toBe('Marker 1');
+  expect(nextMarkerLabel(['Marker 10', 'Marker 3', 'Marker 9', 'Marker 12 end'])).toBe('Marker 11');
+});
 it('moves the suffix and restores the original gaps on removal', () => {
   const batch = transitionBatch([clip, b, c], 1);
   expect(batch).toMatchObject([
@@ -47,7 +55,7 @@ it('avoids triple overlaps and impossible cuts', () => {
   expect(transitionBatch([clip, { ...b, length: 2 }], 1)).toEqual([]);
 });
 
-it('follows core occupancy for declared overlaps when trimming an outside edge', () => {
+it('accepts move and trim adjustments to attached transitions except one-frame overlaps', () => {
   const right = { ...b, start: 32 };
   const project = {
     ...createProject({ name: 'Test', preset: '16:9' }),
@@ -57,6 +65,9 @@ it('follows core occupancy for declared overlaps when trimming an outside edge',
     ],
     transitions: { trn_a: { id: 'trn_a', left: clip.id, right: right.id, frames: 8, kind: 'fade' as const } },
   };
-  expect(validDrop(project, { ...right, length: 25 })).toBe(true);
-  expect(validDrop(project, { ...right, start: 40 })).toBe(false);
+  expect(validDrop(project, { ...right, length: 25 }, 'right')).toBe(true);
+  expect(validDrop(project, { ...right, start: 39 })).toBe(false);
+  expect(validDrop(project, { ...right, start: 35 })).toBe(true);
+  expect(validDrop(project, { ...right, start: 40 })).toBe(true);
+  expect(validDrop(project, { ...clip, length: 27 }, 'right')).toBe(true);
 });
