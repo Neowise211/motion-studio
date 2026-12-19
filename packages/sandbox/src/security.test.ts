@@ -181,3 +181,64 @@ it('checks content on cache hits even when serialized scene inputs hash alike', 
     });
   }
 });
+
+it('stops deep JSX before serialization and keeps the same module for the next sample', async () => {
+  const runner = await createSceneRunner();
+  const runtimes = vi.spyOn(QuickJSWASMModule.prototype, 'newRuntime');
+  try {
+    for (const body of [
+      'let x = <div/>; for(let i=0;i<10000;i++) x=<div>{x}</div>; return x;',
+      'let x = <div/>; for(let i=0;i<10000;i++) x=<>{x}</>; return x;',
+      'const Nest=()=> <Nest/>; return <Nest/>;',
+      'const x=interpolateColors; let y=<div/>; for(let i=0;i<64;i++) y=<div>{y}</div>; return y;',
+    ]) {
+      runner.beginFrame();
+      expect(runner.render(compile(body), input)).toMatchObject({
+        ok: false,
+        error: { message: 'Scene element nesting exceeds 64 levels.' },
+      });
+    }
+    expect(runner.render(compile('return <div>ok</div>;'), input).ok).toBe(true);
+    expect(new Set(runtimes.mock.contexts).size).toBe(1);
+  } finally {
+    runtimes.mockRestore();
+  }
+});
+
+it('lets a sibling wait for recovery after back-to-back aborts', async () => {
+  const runner = await createSceneRunner();
+  const sibling = await createCachedSceneRunner();
+  function abort(): never {
+    throw new WebAssembly.RuntimeError('Aborted(list_empty(gc_obj_list))');
+  }
+  const runtimes = vi
+    .spyOn(QuickJSWASMModule.prototype, 'newRuntime')
+    .mockImplementationOnce(abort)
+    .mockImplementationOnce(abort);
+  try {
+    const good = compile('return <div>ok</div>;');
+    expect(runner.render(good, input).ok).toBe(false);
+    expect(runner.render(good, input).ok).toBe(false);
+    expect(sibling.render(good, input)).toMatchObject({ ok: false, error: { recovering: true } });
+    await Promise.all([runner.ready(), sibling.ready()]);
+    expect(sibling.render(good, input).ok).toBe(true);
+  } finally {
+    runtimes.mockRestore();
+  }
+});
+
+it('retries descriptor reads of computed helpers with the full prelude', async () => {
+  const runner = await createSceneRunner();
+  for (const target of ['globalThis', 'require("remotion")']) {
+    for (const read of [
+      'Object.getOwnPropertyDescriptor(target,key)',
+      'Reflect.getOwnPropertyDescriptor(target,key)',
+      'Object.getOwnPropertyDescriptors(target)[key]',
+    ]) {
+      runner.beginFrame();
+      const code = compile(`const target=${target}, key=['inter','polate','Colors'].join('');
+        return <div>{typeof ${read}.value}</div>;`);
+      expect(runner.render(code, input)).toMatchObject({ ok: true, value: { children: ['function'] } });
+    }
+  }
+});

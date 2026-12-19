@@ -6,7 +6,13 @@ import { inspectTree, reject } from './validate';
 
 export type RenderBudget = { deadlineMs?: number };
 export interface SceneRunner {
-  render(compiled: string, input: SceneInput, budget?: RenderBudget): Result<SceneNode, { message: string }>;
+  /** Wait for replacement WASM instances after consecutive aborts. */
+  ready(): Promise<void>;
+  render(
+    compiled: string,
+    input: SceneInput,
+    budget?: RenderBudget,
+  ): Result<SceneNode, { message: string; recovering?: boolean }>;
   beginFrame(): void;
 }
 
@@ -45,6 +51,11 @@ const invoke = `((parse, stringify) => input => {
 })(JSON.parse, JSON.stringify)`;
 class GuestException extends Error {}
 class MissingHelper extends Error {}
+class NestingError extends Error {
+  constructor(readonly limit: number) {
+    super();
+  }
+}
 type Budget = { end: number; guestMs: number; deadline: number };
 
 // Only a hint. Computed helper access triggers one fresh run with all
@@ -86,7 +97,11 @@ function evaluate(
     } catch (error) {
       if (!(error instanceof GuestException)) throw error;
     }
-    if (prelude !== fullPrelude && ctx.eq(checked(ctx.callFunction(probe, ctx.undefined)), ctx.true)) {
+    // Only this private closure can report the guard failure. Never format
+    // an exception or read any properties supplied by the scene.
+    const status = checked(ctx.callFunction(probe, ctx.undefined));
+    if (ctx.typeof(status) === 'number') throw new NestingError(ctx.getNumber(status));
+    if (prelude !== fullPrelude && ctx.eq(status, ctx.true)) {
       const now = performance.now();
       if (now < budget.deadline) {
         budget.guestMs -= now - start;
@@ -123,6 +138,9 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
     spent = 0;
   const exhausted = () => reject('Generated clips exceeded the frame budget.');
   return {
+    async ready() {
+      await replenish();
+    },
     beginFrame() {
       nodes = bytes = spent = 0;
     },
@@ -147,7 +165,7 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
         if (!sample || sample.compiled !== compiled || sample.json !== json) {
           if (!active) {
             recover();
-            return reject('Scene sandbox is recovering.');
+            return { ok: false, error: { message: 'Scene sandbox is recovering.', recovering: true } };
           }
           let raw: string;
           try {
@@ -189,6 +207,8 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
           spare = undefined;
           recover();
         }
+        if (error instanceof NestingError)
+          return reject(`Scene element nesting exceeds ${error.limit} levels.`);
         return reject(
           performance.now() >= clock.deadline ? 'Scene timed out.' : 'Scene failed in the sandbox.',
         );

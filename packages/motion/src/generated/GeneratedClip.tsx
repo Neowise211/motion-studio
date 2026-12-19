@@ -49,6 +49,28 @@ function useRunner(rendering: boolean) {
   return ready ? loaded : undefined;
 }
 
+// Hold this frame until the replacement is ready. The layout cleanup
+// releases the handle when React commits the retry or removes the clip.
+function Recovering({ runner, retry }: { runner: SceneRunner; retry: (success: boolean) => void }) {
+  useLayoutEffect(() => {
+    const handle = delayRender('Recovering the scene sandbox');
+    let active = true;
+    runner.ready().then(
+      () => {
+        if (active) retry(true);
+      },
+      () => {
+        if (active) retry(false);
+      },
+    );
+    return () => {
+      active = false;
+      continueRender(handle);
+    };
+  }, [runner, retry]);
+  return null;
+}
+
 function local(value: unknown, prefix: string) {
   return typeof value === 'string' && value.startsWith('url(#') ? `url(#${prefix}${value.slice(5)}` : value;
 }
@@ -92,6 +114,7 @@ export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: Generat
   // down through the Sequence, or Remotion exposes an absolute frame hook.
   const frame = Internals.useTimelinePosition();
   const runner = useRunner(isRendering);
+  const [recovery, setRecovery] = useState({ failed: false });
   // A paused inspector edit or React retry can commit another pass at the
   // same frame number. Siblings have all rendered before layout effects run.
   useLayoutEffect(() => {
@@ -99,7 +122,7 @@ export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: Generat
   });
   if (runner === undefined) return null;
   let message = 'Could not load the scene sandbox.';
-  if (runner) {
+  if (runner && !recovery.failed) {
     if (frame !== compositionFrame) {
       compositionFrame = frame;
       runner.beginFrame();
@@ -112,6 +135,8 @@ export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: Generat
       } catch {
         message = 'Could not resolve a scene asset.';
       }
+    } else if (isRendering && result.error.recovering) {
+      return <Recovering runner={runner} retry={(success) => setRecovery({ failed: !success })} />;
     } else message = result.error.message;
   }
   if (isRendering) throw new GeneratedClipError(clipId ?? prefix, frame, message);
