@@ -23,16 +23,17 @@ only with `MOTION_RENDER_TESTS=1`; lane E ran it locally, 55/55).
 | Codex CLI 0.179.0 | Failed before #25 (exec mode cancelled every MCP call). After #25: proposed the same 3 clips, apply at revision 1, one undo removed all 3. |
 | OpenAI-compatible | Not checked live: no endpoint configured on this machine. Covered by the locked fake-SSE test only. |
 
-## Open
-| Lane | Work |
-|---|---|
-| A | Export button and progress UI |
-| E | render follow-ups (real-runner integration test, equal-power crossfade, digest cache) |
-| F | keyed field commits once per edit |
-| G | root fix for QuickJS aborts from deep non-JSX trees (stack limit, iterative flatten) |
-| H | advertise `frame_preview` over MCP and the endpoint adapter |
+## Blocked on usage limits (since 07:52)
+The Codex login shared by all Astra lanes hit its usage limit again. The reported reset is **12:42 (04:42Z)**. Orca continues the workers by itself after the reset. Groky was told.
 
-Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold).
+| Lane | Dispatch | In flight |
+|---|---|---|
+| A | ctx_74d9065ae441 follow-up | Export button and progress UI |
+| E | ctx_5dbd23d74660 | render follow-ups (real-runner integration test, equal-power crossfade, digest cache) |
+| G | ctx_831dbec77da2 follow-up | root fix for QuickJS aborts from deep non-JSX trees (stack limit, iterative flatten) |
+| H | ctx_b922b03e6557 follow-up | advertise `frame_preview` over MCP and the endpoint adapter |
+
+Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold), #27 (docs), #28 (keyed field commits once).
 
 ## Lanes (all GPT-6.3-Astra at medium)
 | Lane | Latest dispatch | State |
@@ -42,11 +43,12 @@ Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline f
 | C server | ctx_138fa7a7719b | idle after #15 |
 | D timeline | ctx_a10cc2826107 | idle after #24 |
 | E playback/render | ctx_70abcad893e8 | render follow-ups |
-| F templates/inspector | ctx_d5c0dd0d250a | keyed field follow-up |
+| F templates/inspector | ctx_d5c0dd0d250a | idle after #28 |
 | G sandbox | ctx_831dbec77da2 | abort root fix |
 | H BYOA | ctx_b922b03e6557 | frame_preview tool |
 
 ## Log
+- 07:52 Codex usage limit again, reset 12:42 (04:42Z). Groky told. #28 merged.
 - 07:55 Merged #24, #23, #26. Lanes A, E, F, G, H on follow-ups; B, C, D idle.
 - 07:50 Live Codex check passes after #25. Docs: ADR-012 (transition reconcile), ADR-005 and ADR-007 amendments, README run notes.
 - 07:47 M7 merged (#20). M1 to M7 all on main, main green at 404248b. Report sent to Groky.
