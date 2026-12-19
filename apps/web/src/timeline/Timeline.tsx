@@ -1,15 +1,22 @@
 import {
+  type Channel,
+  ChannelSchema,
   type Clip,
   clipEnd,
   MAX_FRAMES,
+  newId,
   type Project,
   projectDuration,
   type Track,
+  type Transition,
+  TransitionSchema,
 } from '@motion-studio/core';
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
+import { addKey, transitionBatch } from './animation';
 import { ClipView } from './ClipView';
+import { Cuts, Help, KeyLanes, Markers } from './Details';
 import { clamp, draft, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
 import './timeline.css';
@@ -44,6 +51,20 @@ function Header({ track }: { track: Track }) {
   );
 }
 
+function addMarker() {
+  send(
+    [
+      {
+        op: 'marker.set',
+        id: newId('mrk'),
+        at: playhead.frame,
+        label: `Marker ${Object.keys(useEditor.getState().project?.markers ?? {}).length + 1}`,
+      },
+    ],
+    'Add marker',
+  );
+}
+
 type Drag = {
   pointer: number;
   clip: Clip;
@@ -65,6 +86,8 @@ export function Timeline() {
   );
 }
 function Board({ project }: { project: Project }) {
+  const [kind, setKind] = useState<Transition['kind']>('fade');
+  const [channel, setChannel] = useState<Channel>('opacity');
   const zoom = useEditor((s) => s.zoom);
   const selection = useEditor((s) => s.selection);
   const proposal = useEditor((s) => s.previewProposal);
@@ -134,9 +157,44 @@ function Board({ project }: { project: Project }) {
         (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true]'))
       )
         return;
-      if (e.key.toLowerCase() === 's') split();
-      else if (e.key === 'Delete' || e.key === 'Backspace') remove();
-      else return;
+      if (e.repeat && !e.key.startsWith('Arrow')) return;
+      if (e.key === ' ') {
+        if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+        playhead.toggle();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowLeft' ? -1 : 1);
+        playhead.seek(clamp(playhead.frame + step, 0, MAX_FRAMES));
+      } else if (e.key === '?') document.getElementById('tl-help')?.togglePopover();
+      else if (e.key.toLowerCase() === 'm') addMarker();
+      else if (e.key.toLowerCase() === 'k') {
+        const { project, selection } = useEditor.getState();
+        const clip = project && selection.length === 1 && project.clips[selection[0] ?? ''];
+        if (clip && !project.tracks.find((t) => t.id === clip.trackId)?.locked)
+          send(addKey(clip, channel, playhead.frame), 'Set key');
+      } else if (e.key.toLowerCase() === 't') {
+        const clip = selection.length === 1 ? project.clips[selection[0] ?? ''] : undefined;
+        if (clip && !project.tracks.find((t) => t.id === clip.trackId)?.locked) {
+          const row = rows.get(clip.trackId) ?? [];
+          const edge = Object.values(project.transitions).find((t) => t.left === clip.id);
+          send(
+            transitionBatch(row, row.indexOf(clip) + 1, edge, kind),
+            edge ? 'Remove transition' : 'Add transition',
+          );
+        }
+      } else if (e.key.toLowerCase() === 's') split();
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        const target = e.target;
+        if (target instanceof HTMLElement && target.dataset.marker) {
+          send([{ op: 'marker.remove', id: target.dataset.marker }], 'Remove marker');
+        } else if (target instanceof HTMLElement && target.dataset.owner) {
+          const { owner, channel, at } = target.dataset;
+          if (project.tracks.find((t) => t.id === project.clips[owner]?.trackId)?.locked) return;
+          send(
+            [{ op: 'key.remove', id: owner, channel: ChannelSchema.parse(channel), at: Number(at) }],
+            'Remove key',
+          );
+        } else remove();
+      } else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', key);
@@ -145,12 +203,17 @@ function Board({ project }: { project: Project }) {
       window.removeEventListener('keydown', key);
       window.removeEventListener('blur', cancel);
     };
-  }, [cancel]);
+  }, [cancel, channel, kind, project, rows, selection]);
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current || !(e.target instanceof HTMLElement)) return;
     const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
     const clip = id && project.clips[id];
     if (!clip) return;
+    if (e.altKey) {
+      if (!project.tracks.find((t) => t.id === clip.trackId)?.locked)
+        send(addKey(clip, channel, playhead.frame), 'Set key');
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       clip,
@@ -194,10 +257,7 @@ function Board({ project }: { project: Project }) {
     });
     const trackId = row?.dataset.track;
     const next = draft(project, c, d.mode, trackId ?? c.trackId, dx, zoom, d.targets, playhead.frame);
-    const valid =
-      !!trackId &&
-      !tracks.find((t) => t.id === c.trackId)?.locked &&
-      validDrop(project, rows.get(next.trackId) ?? [], next);
+    const valid = !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next);
     if (!finish) {
       setFloating({ clip: next, valid });
       return;
@@ -224,6 +284,29 @@ function Board({ project }: { project: Project }) {
         <button type="button" disabled={!selected.length} onClick={remove}>
           Delete
         </button>
+        <select
+          aria-label="Keyframe channel"
+          title="Alt-click a clip to add a key at the playhead"
+          value={channel}
+          onChange={(e) => setChannel(ChannelSchema.parse(e.target.value))}
+        >
+          {ChannelSchema.options.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <button type="button" title="Add marker (M)" onClick={addMarker}>
+          ⚑ Marker
+        </button>
+        <select
+          aria-label="Transition type"
+          value={kind}
+          onChange={(e) => setKind(TransitionSchema.shape.kind.parse(e.target.value))}
+        >
+          {TransitionSchema.shape.kind.options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+        <Help />
         <label>
           −
           <input
@@ -262,36 +345,52 @@ function Board({ project }: { project: Project }) {
             </div>
             <Ruler {...view} zoom={zoom} />
           </div>
+          <Markers project={project} zoom={zoom} />
           {tracks.map((track) => {
             const row = rows.get(track.id) ?? [];
             const f = floating?.clip;
             return (
-              <div
-                className="tl-row"
-                key={track.id}
-                data-track={track.id}
-                data-dim={track.hidden || track.muted}
-              >
-                <Header track={track} />
-                <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>
-                  {visible(row, from, to).map((c) => (
-                    <ClipView key={c.id} id={c.id} zoom={zoom} />
-                  ))}
-                  {ghosts
-                    .filter((c) => c.trackId === track.id && clipEnd(c) > from && c.start < to)
-                    .map((c) => (
-                      <ClipView key={`ghost${c.id}`} id={c.id} ghost={c} zoom={zoom} />
+              <div key={track.id}>
+                <div className="tl-row" data-track={track.id} data-dim={track.hidden || track.muted}>
+                  <Header track={track} />
+                  <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>
+                    {visible(row, from, to).map((c) => (
+                      <ClipView key={c.id} id={c.id} zoom={zoom} />
                     ))}
-                  {f?.trackId === track.id && (
-                    <div
-                      className="tl-draft"
-                      data-valid={floating?.valid}
-                      style={{ transform: `translateX(${f.start * zoom}px)`, width: f.length * zoom }}
-                    >
-                      {f.start} · {f.length}f
-                    </div>
-                  )}
+                    <Cuts
+                      kind={kind}
+                      row={row}
+                      project={project}
+                      zoom={zoom}
+                      from={from}
+                      to={to}
+                      locked={track.locked}
+                    />
+                    {ghosts
+                      .filter((c) => c.trackId === track.id && clipEnd(c) > from && c.start < to)
+                      .map((c) => (
+                        <ClipView key={`ghost${c.id}`} id={c.id} ghost={c} zoom={zoom} />
+                      ))}
+                    {f?.trackId === track.id && (
+                      <div
+                        className="tl-draft"
+                        data-valid={floating?.valid}
+                        style={{ transform: `translateX(${f.start * zoom}px)`, width: f.length * zoom }}
+                      >
+                        {f.start} · {f.length}f
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {selected.length === 1 && selected[0]?.trackId === track.id && (
+                  <KeyLanes
+                    key={selected[0].id}
+                    clip={selected[0]}
+                    zoom={zoom}
+                    channel={channel}
+                    locked={track.locked}
+                  />
+                )}
               </div>
             );
           })}

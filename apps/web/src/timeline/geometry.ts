@@ -1,4 +1,11 @@
-import { type Clip, clipEnd, MAX_FRAMES, type Project, TRACK_ACCEPTS } from '@motion-studio/core';
+import {
+  type Clip,
+  checkOccupancy,
+  clipEnd,
+  MAX_FRAMES,
+  type Project,
+  TRACK_ACCEPTS,
+} from '@motion-studio/core';
 
 export const pixels = (frame: number, zoom: number) => frame * zoom;
 export const frames = (px: number, zoom: number) => Math.round(px / zoom);
@@ -90,12 +97,8 @@ export function draft(
   return trim(c, mode, delta, limit ?? MAX_FRAMES);
 }
 
-export function validDrop(project: Project, row: Clip[], c: Clip) {
+export function validDrop(project: Project, c: Clip) {
   const track = project.tracks.find((t) => t.id === c.trackId);
-  return (
-    !!track &&
-    !track.locked &&
-    TRACK_ACCEPTS[track.kind].includes(c.kind) &&
-    visible(row, c.start, clipEnd(c)).every((other) => other.id === c.id)
-  );
+  if (!track || track.locked || !TRACK_ACCEPTS[track.kind].includes(c.kind)) return false;
+  return !checkOccupancy({ clips: { ...project.clips, [c.id]: c }, transitions: project.transitions });
 }
