@@ -37,7 +37,11 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         return dynamicTool({
           description: TOOL_DESCRIPTIONS[name],
           inputSchema: ToolInputSchemas[name],
-          execute: async (input) => ctx.tools.call(name, input as ToolInputs[N], signal),
+          execute: async (input) => {
+            // An endpoint may echo its Authorization header into tool arguments.
+            if (apiKey && JSON.stringify(input)?.includes(apiKey)) throw new Error('Invalid tool input.');
+            return ctx.tools.call(name, input as ToolInputs[N], signal);
+          },
         });
       }
       for (const name of activeTools) tools[name] = define(name);
@@ -84,7 +88,11 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
             break;
           }
           case 'tool-error':
-            yield { kind: 'tool', name: part.toolName, ok: false };
+            yield {
+              kind: 'tool',
+              name: activeTools.find((name) => name === part.toolName) ?? 'Unknown tool',
+              ok: false,
+            };
             break;
           case 'abort':
           case 'error':

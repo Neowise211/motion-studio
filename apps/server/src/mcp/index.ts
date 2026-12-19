@@ -3,6 +3,7 @@ import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   TOOL_DESCRIPTIONS,
   TOOL_NAMES,
@@ -10,6 +11,7 @@ import {
   type ToolInputs,
   type ToolPort,
 } from '@motion-studio/agents';
+import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { toolPort } from '../proposals';
 
@@ -45,42 +47,68 @@ export const registerMcp: RouteModule = async (app, ctx) => {
   const runs = new Map<string, ToolPort>();
   sessions.set(ctx, runs);
   const external = toolPort(ctx);
-  app.post('/mcp', async (req, reply) => {
-    const token = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization ?? '')?.[1];
-    const tools = token === operator ? external : runs.get(token ?? '');
-    if (!tools)
-      return reply
-        .code(401)
-        .send({ error: { code: 'INVALID_INPUT', message: 'MCP bearer token required.' } });
-    const server = new McpServer({ name: 'motion_studio', version: '1.0.0' });
-    for (const name of TOOL_NAMES) {
-      if (name === 'frame_preview') continue;
-      server.registerTool(
-        name,
-        { description: TOOL_DESCRIPTIONS[name], inputSchema: ToolInputSchemas[name] },
-        async (input: unknown, extra: { signal: AbortSignal }) => {
-          try {
-            const result = await tools.call(name, input as ToolInputs[typeof name], extra.signal);
-            return {
-              content: [{ type: 'text' as const, text: JSON.stringify(result) }],
-              structuredContent: result,
-            };
-          } catch {
-            return {
-              isError: true,
-              content: [{ type: 'text' as const, text: 'Project or resource unavailable for this token.' }],
-            };
-          }
-        },
-      );
-    }
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-    });
-    await server.connect(transport);
-    reply.hijack();
-    reply.raw.once('close', () => void server.close());
-    await transport.handleRequest(req.raw, reply.raw, req.body);
-  });
+  const authorize = (header?: string) => {
+    const token = /^Bearer (\S+)$/i.exec(header ?? '')?.[1];
+    return token === operator ? external : runs.get(token ?? '');
+  };
+  app.post(
+    '/mcp',
+    {
+      onRequest: async (req, reply) => {
+        if (!authorize(req.headers.authorization))
+          return reply
+            .code(401)
+            .send({ error: { code: 'INVALID_INPUT', message: 'MCP bearer token required.' } });
+      },
+    },
+    async (req, reply) => {
+      const tools = authorize(req.headers.authorization);
+      if (!tools)
+        return reply
+          .code(401)
+          .send({ error: { code: 'INVALID_INPUT', message: 'MCP bearer token required.' } });
+      const server = new McpServer({ name: 'motion_studio', version: '1.0.0' });
+      for (const name of TOOL_NAMES) {
+        if (name === 'frame_preview') continue;
+        server.registerTool(
+          name,
+          { description: TOOL_DESCRIPTIONS[name], inputSchema: ToolInputSchemas[name] },
+          async (input: unknown, extra: { signal: AbortSignal }) => {
+            try {
+              const result = await tools.call(name, input as ToolInputs[typeof name], extra.signal);
+              return {
+                content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+                structuredContent: result,
+              };
+            } catch {
+              return {
+                isError: true,
+                content: [{ type: 'text' as const, text: 'Project or resource unavailable for this token.' }],
+              };
+            }
+          },
+        );
+      }
+      // The SDK defaults to draft 7. Codex 0.179 drops edit_propose entirely
+      // when it encounters the array-valued "items" of a bezier tuple. Publish
+      // the same schemas using prefixItems, retaining the SDK's Zod validators.
+      server.server.setRequestHandler(ListToolsRequestSchema, () => ({
+        tools: TOOL_NAMES.filter((name) => name !== 'frame_preview').map((name) => ({
+          name,
+          description: TOOL_DESCRIPTIONS[name],
+          inputSchema: z.toJSONSchema(ToolInputSchemas[name], { target: 'draft-2020-12', io: 'input' }) as {
+            type: 'object';
+          },
+        })),
+      }));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      await server.connect(transport);
+      reply.hijack();
+      reply.raw.once('close', () => void server.close());
+      await transport.handleRequest(req.raw, reply.raw, req.body);
+    },
+  );
 };

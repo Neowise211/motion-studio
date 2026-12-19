@@ -18,6 +18,7 @@ const disabled = [
   'image_generation',
   'view_image',
   'multi_agent',
+  'goals',
 ];
 type Cli = 'claude' | 'codex';
 async function argsFor(id: Cli, dir: string, mcp: McpEndpoint) {
@@ -32,6 +33,8 @@ async function argsFor(id: Cli, dir: string, mcp: McpEndpoint) {
       '--ignore-user-config',
       '--ignore-rules',
       '--no-subagents',
+      '-c',
+      'web_search="disabled"',
       ...disabled.flatMap((flag) => ['--disable', flag]),
       '-C',
       dir,

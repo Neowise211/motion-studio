@@ -54,7 +54,7 @@ it('proposes a single ordered batch without writing', async () => {
     { tools, mcp: { url: '', token: '', tokenEnvVar: '' } },
     signal,
   );
-  let last;
+  let last: import('.').AgentEvent | undefined;
   for await (const event of run) last = event;
   expect(last?.kind).toBe('done');
   expect(proposals).toHaveLength(1);
