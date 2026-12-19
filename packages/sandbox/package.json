@@ -4,11 +4,29 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./runner": "./src/runner.ts"
   },
   "dependencies": {
+    "@babel/parser": "7.28.5",
+    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
+    "@jitl/quickjs-singlefile-cjs-release-sync": "0.32.0",
     "@motion-studio/core": "workspace:*",
+    "quickjs-emscripten-core": "0.32.0",
     "sucrase": "3.35.1",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "remotion": "4.0.550"
+  },
+  "imports": {
+    "#variant": {
+      "browser": "@jitl/quickjs-singlefile-browser-release-sync",
+      "default": "@jitl/quickjs-singlefile-cjs-release-sync"
+    }
+  },
+  "scripts": {
+    "build": "node build-prelude.mjs"
   }
 }
