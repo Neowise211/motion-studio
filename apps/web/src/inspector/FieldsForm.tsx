@@ -10,6 +10,100 @@ export type FieldsFormProps = {
   onChange: (patch: Props) => void;
 };
 
-export function FieldsForm(_props: FieldsFormProps) {
-  return null;
+import { useState } from 'react';
+
+// Preserve partial input such as "-" until a finite, in-range value is available.
+export function NumericInput({
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step ?? 'any'}
+      value={draft ?? value}
+      onChange={({ currentTarget: input }) => {
+        setDraft(input.value);
+        if (
+          Number.isFinite(input.valueAsNumber) &&
+          !input.validity.rangeOverflow &&
+          !input.validity.rangeUnderflow
+        )
+          onChange(input.valueAsNumber);
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+}
+
+export function FieldsForm({ fields, values, onChange }: FieldsFormProps) {
+  return (
+    <div className="motion-fields">
+      {Object.entries(fields).map(([name, field]) => {
+        const value = values[name] ?? field.default;
+        const change = (next: string | number | boolean) => onChange({ [name]: next });
+        function control() {
+          switch (field.type) {
+            case 'text': {
+              const attrs = {
+                value: String(value),
+                maxLength: field.maxLength,
+                onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                  change(e.currentTarget.value),
+              };
+              return field.multiline ? <textarea rows={3} {...attrs} /> : <input type="text" {...attrs} />;
+            }
+            case 'boolean':
+              return (
+                <input
+                  type="checkbox"
+                  checked={Boolean(value)}
+                  onChange={(e) => change(e.currentTarget.checked)}
+                />
+              );
+            case 'color':
+              return (
+                <input type="color" value={String(value)} onChange={(e) => change(e.currentTarget.value)} />
+              );
+            case 'number':
+              return (
+                <NumericInput
+                  min={field.min}
+                  max={field.max}
+                  step={field.step}
+                  value={Number(value)}
+                  onChange={change}
+                />
+              );
+            case 'enum':
+              return (
+                <select value={String(value)} onChange={(e) => change(e.currentTarget.value)}>
+                  {field.values.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
+                </select>
+              );
+          }
+        }
+        return (
+          <label key={name}>
+            <span>{field.label ?? name}</span>
+            {control()}
+          </label>
+        );
+      })}
+    </div>
+  );
 }
