@@ -154,3 +154,54 @@ it('uses the same preset and exclusive end for Player and render metadata', () =
   expect(timelineMetadata(base)).toEqual({ width: 1920, height: 1080, fps: 30, durationInFrames: 1 });
   expect(timelineMetadata({ ...base, clips: { [title.id]: title } }).durationInFrames).toBe(25);
 });
+
+vi.mock('../../../../packages/motion/src/generated/GeneratedClip', () => ({
+  GeneratedClip: ({
+    compiled,
+    clipId,
+    frame,
+    duration,
+    assetUrls,
+  }: import('../../../../packages/motion/src/generated/GeneratedClip').GeneratedClipProps) => (
+    <span>
+      {compiled} {clipId} {frame}/{duration} {assetUrls.ast_sample}
+    </span>
+  ),
+}));
+
+it('passes compiled scenes, source time and scoped assets through the generated renderer', () => {
+  const clip: MotionClip = { ...title, component: { type: 'generated', id: 'cmp_art' } };
+  const definition = { id: 'cmp_art', name: 'Art', compiled: 'prepared', source: 'uncompiled', fields: {} };
+  expect(render(13, [clip], { components: { cmp_art: definition } })).toContain(
+    'prepared clip_title 18/60 /sample',
+  );
+  expect(render(13, [clip])).toContain('Missing component');
+});
+
+it.each(['audio', 'video'] as const)(
+  'premounts upcoming %s and crossfades keyed gains through the overlap',
+  (kind) => {
+    const left: Clip = {
+      kind,
+      id: 'clip_left',
+      assetId: 'ast_sample',
+      trackId: title.trackId,
+      start: 5,
+      length: 40,
+      in: 10,
+      values: {},
+      keys: { volume: [{ at: 50, value: 0.8, ease: 'linear' }] },
+    };
+    const right = { ...left, id: 'clip_right', start: 40, in: 0, keys: {} };
+    const transitions = {
+      trn_edge: { id: 'trn_edge', left: left.id, right: right.id, frames: 5, kind: 'wipe' as const },
+    };
+    const html = (frame: number) => render(frame, [left, right], { transitions });
+    expect(html(9)).not.toContain('offset=0');
+    expect(html(10)).toMatch(/(display:none|opacity:0).*offset=0/);
+    expect(html(40)).toMatch(/gain=0.8 .*gain=0 /);
+    expect(html(42)).toMatch(/gain=0.4 .*gain=0.5 /);
+    expect(html(44)).toMatch(/gain=0 .*gain=1 /);
+    expect(html(45)).not.toContain('offset=10');
+  },
+);
