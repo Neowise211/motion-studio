@@ -1,4 +1,4 @@
-import { type Project, simulate } from '@motion-studio/core';
+import type { Project } from '@motion-studio/core';
 import { TimelineComposition, timelineMetadata } from '@motion-studio/motion';
 import { type CallbackListener, Player, type PlayerRef } from '@remotion/player';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,19 +6,7 @@ import { playhead, useEditor } from '../state/store';
 import './Preview.css';
 
 export function Preview() {
-  const confirmed = useEditor((s) => s.project);
-  const proposal = useEditor((s) => s.previewProposal);
-  const project = useMemo(() => {
-    if (
-      !confirmed ||
-      proposal?.status !== 'pending' ||
-      proposal.projectId !== confirmed.id ||
-      proposal.baseRevision !== confirmed.revision
-    )
-      return confirmed;
-    const result = simulate(confirmed, proposal.commands);
-    return result.ok ? result.value.project : confirmed;
-  }, [confirmed, proposal]);
+  const project = useEditor((s) => s.previewProject ?? s.project);
   return project ? (
     <Transport key={project.id} project={project} />
   ) : (
