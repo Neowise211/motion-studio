@@ -85,8 +85,11 @@ export function sceneElement(node: SceneNode, assets: Assets, prefix: string, ke
 export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: GeneratedClipProps) {
   const prefix = `scene-${useId().replace(/[^\w-]/g, '_')}-`;
   const { isRendering } = useRemotionEnvironment();
-  // useCurrentFrame() is relative to each clip's Sequence. Charge all active
-  // clips against the same absolute composition frame, even after a split.
+  // Remotion 4.0.550 exposes only Sequence-relative useCurrentFrame() here.
+  // input.frame also includes the clip's trim offset. Neither identifies the
+  // shared composition frame for sibling budgets and export diagnostics.
+  // Retire Internals when the composition passes its root useCurrentFrame()
+  // down through the Sequence, or Remotion exposes an absolute frame hook.
   const frame = Internals.useTimelinePosition();
   const runner = useRunner(isRendering);
   // A paused inspector edit or React retry can commit another pass at the
