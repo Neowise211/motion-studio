@@ -5,35 +5,54 @@ Updated by the lead (Claude Opus 5.5). Newest first. Times are local (UTC+8), 20
 ## Milestones
 | M | State |
 |---|---|
-| M1 scaffold, contracts, locked tests, CI, rules | merged (#2), ruleset on main active (`checks`, `privacy`, PR + squash, no bypass) |
-| M2 writer | merged (#7) |
-| M2 server | lane C, PR opening |
-| M2 timeline | merged (#6) |
-| M2 player | merged (#8) |
-| M2 integration shell | lane A, PR after the server merges |
-| M3 templates + inspector + library | merged (#4) |
-| M4 sandbox | merged (#5), runner deadline hotfix merged (#9) |
-| M5 | lane B (domain) and lane D (timeline) opening PRs |
-| M6 | lane H finishing, PR after the server merges |
-| M7 | lane E, after the generated-clip wiring PR |
+| M1 scaffold, contracts, locked tests, CI, rules | merged (#2), ruleset on main (`checks`, `privacy`, PR + squash, no bypass) |
+| M2 writer, server, timeline, player, editor shell | merged (#7, #11, #6, #8, #16), server hardening (#15) |
+| M3 templates, inspector, library | merged (#4), placement follow-up (#13) |
+| M4 sandbox | merged (#5), deadline hotfix (#9), abort recovery and prelude cost (#19) |
+| M5 keys, transitions, markers | merged (#10 domain, #17 timeline), transition reconcile (#21) |
+| M6 BYOA chat, proposals, MCP | merged (#18), hardening and the Codex approval fix (#25), e2e flow evidence (#22) |
+| M7 generated playback and export | merged (#14, #20) |
 
-Locked acceptance enabled on main: m2/commands, m3/inspector, m3/builtins, m4/sandbox.
+Locked acceptance enabled on main: m2/commands, m2/server, m3/inspector, m3/builtins, m4/sandbox, m5, m6, m7 (m7 runs
+only with `MOTION_RENDER_TESTS=1`; lane E ran it locally, 55/55).
 
-## Lanes (restarted 07:35 after the Codex reset, all GPT-6.3-Astra at medium)
-| Lane | Dispatch | Branch | Work |
-|---|---|---|---|
-| A integration | ctx_ed0f1d9e0137 | `Neowise211/lane-a-integration` | rebase, PR after C |
-| B domain | ctx_de731957cdd1 | `Neowise211/lane-b-m5` | M5 PR, props materialization in apply |
-| C server | ctx_61abe2465d98 | `Neowise211/lane-c-server` | rebase, enable m2/server, open PR |
-| D timeline | ctx_a6f81e914929 | `Neowise211/lane-d-m5` | M5 timeline PR, use core checkOccupancy |
-| E playback | ctx_70abcad893e8 | `Neowise211/lane-e-generated`, then `lane-e-m7` | GeneratedClip wiring, then M7 export |
-| F templates | ctx_e125ea95592c | new branch off main | Segmenter memo, Library free-slot placement |
-| G sandbox | ctx_5b9155302420 | `Neowise211/lane-g-followups` | QuickJS abort recovery, prelude cost, timeout message, hash keys |
-| H BYOA | ctx_03c27ad873b9 | `Neowise211/lane-h-byoa` | M6, Codex web_search/goals flags, PR after C |
-| Reviewer (Astra high) | ctx_0272886685c2 | astra-debate | reopened on demand for second reviews |
+## Live agent checks (lead, on main, temporary data dir)
+| Agent | Result |
+|---|---|
+| Claude Code 2.1.353 | Works. The chat run proposed 3 title clips through MCP; apply landed as revision 1 with the clips at 0, 90 and 180. |
+| Codex CLI 0.179.0 | Failed before #25 (exec mode cancelled every MCP call). After #25: proposed the same 3 clips, apply at revision 1, one undo removed all 3. |
+| OpenAI-compatible | Not checked live: no endpoint configured on this machine. Covered by the locked fake-SSE test only. |
+
+## Open
+| Lane | Work |
+|---|---|
+| A | Export button and progress UI |
+| E | render follow-ups (real-runner integration test, equal-power crossfade, digest cache) |
+| F | keyed field commits once per edit |
+| G | root fix for QuickJS aborts from deep non-JSX trees (stack limit, iterative flatten) |
+| H | advertise `frame_preview` over MCP and the endpoint adapter |
+
+Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold).
+
+## Lanes (all GPT-6.3-Astra at medium)
+| Lane | Latest dispatch | State |
+|---|---|---|
+| A integration | ctx_74d9065ae441 | export UI |
+| B domain | ctx_5911a72f53a2 | idle after #21 |
+| C server | ctx_138fa7a7719b | idle after #15 |
+| D timeline | ctx_a10cc2826107 | idle after #24 |
+| E playback/render | ctx_70abcad893e8 | render follow-ups |
+| F templates/inspector | ctx_d5c0dd0d250a | keyed field follow-up |
+| G sandbox | ctx_831dbec77da2 | abort root fix |
+| H BYOA | ctx_b922b03e6557 | frame_preview tool |
 
 ## Log
-- 07:35 Codex limit reset. Lanes A, B, C, F, H reopened; D, E, G started fresh (old worktrees removed). 8 builders at medium.
+- 07:55 Merged #24, #23, #26. Lanes A, E, F, G, H on follow-ups; B, C, D idle.
+- 07:50 Live Codex check passes after #25. Docs: ADR-012 (transition reconcile), ADR-005 and ADR-007 amendments, README run notes.
+- 07:47 M7 merged (#20). M1 to M7 all on main, main green at 404248b. Report sent to Groky.
+- 07:45 Live check: Claude Code works; Codex CLI MCP calls cancelled in exec mode. Fix found and sent to lane H.
+- 07:37-07:47 Merged #10, #11, #13, #15, #12, #16, #18, #14, #17, #19, #21.
+- 07:35 Codex limit reset. Lanes A, B, C, F, H reopened; D, E, G started fresh. 8 builders at medium.
 - 03:30-04:10 #9 hotfix, #7, #8, #6, #4 merged by the lead (mechanical rebases, enabled.json conflicts resolved).
 - 02:58 Codex 429 / usage limit across all Astra workers. Status written here, Groky told.
 - 02:45 main red after #5 (M4 test exceeded the 50 ms sample deadline on the GitHub runner). Lead hotfix #9.
