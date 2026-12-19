@@ -99,3 +99,30 @@ it('ignores late reads and acknowledgements after an SSE revision gap', async ()
   expect(read().project?.revision).toBe(7);
   expect(fetch).toHaveBeenCalledTimes(5);
 });
+
+it('keeps simulated candidates separate and drops a delayed preview after dismissal', async () => {
+  const { setPreviewProposal, fetch, read } = await setup();
+  const proposal = {
+    id: 'prop_example',
+    projectId: project.id,
+    commands: command,
+    rationale: 'Rename',
+    baseRevision: 0,
+    provider: 'mock',
+    status: 'pending' as const,
+    createdAt: '',
+    changedIds: [],
+  };
+  const candidate = () => Response.json({ project: { ...project, name: 'Updated' }, baseRevision: 0 });
+  const slow = pendingResponse();
+  fetch.mockResolvedValueOnce(candidate()).mockReturnValueOnce(slow.promise);
+  setPreviewProposal(proposal);
+  await vi.waitFor(() => expect(read().previewProject?.name).toBe('Updated'));
+  expect(read().project?.name).toBe('Test');
+  setPreviewProposal(proposal);
+  setPreviewProposal(null);
+  slow.resolve(candidate());
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(read().previewProject).toBeNull();
+  expect(read().previewProposal).toBeNull();
+});
