@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useMemo } from 'react';
 import { interpolate, spring } from 'remotion';
 import type { MotionComponentProps as Sample } from '../index';
 
@@ -52,6 +52,8 @@ function lines(text: string, limit: number) {
   return result;
 }
 
+const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
+
 export function Title(s: Sample) {
   const { base, unit } = layout(s);
   const { props: p, width, height } = s;
@@ -65,8 +67,7 @@ export function Title(s: Sample) {
   );
   const reveal = entrance(s);
   const subtitle = String(p.subtitle);
-  const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
-  const letters = Array.from(segmenter.segment(text));
+  const letters = useMemo(() => Array.from(segmenter.segment(text)), [text]);
   return (
     <div
       style={{

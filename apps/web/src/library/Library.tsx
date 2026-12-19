@@ -1,5 +1,16 @@
-import { BUILTIN_CATALOG, type BuiltinManifest, type Clip, newId } from '@motion-studio/core';
-import { useEffect, useRef, useState } from 'react';
+import {
+  BUILTIN_CATALOG,
+  type BuiltinManifest,
+  type Clip,
+  type Command,
+  checkOccupancy,
+  clipEnd,
+  MAX_FRAMES,
+  type MediaClip,
+  type MotionClip,
+  newId,
+} from '@motion-studio/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { importAsset } from './importAsset';
 import './library.css';
@@ -7,23 +18,57 @@ import './library.css';
 const dragType = 'application/x-motion-template';
 const icons = { title: 'Aa', lowerThird: '▰', counter: '42', quote: '“', endCard: '✳' };
 
-async function add(clip: Clip, projectId: string) {
+async function add(clip: Omit<MotionClip, 'trackId'> | Omit<MediaClip, 'trackId'>, projectId: string) {
   const editor = useEditor.getState();
   if (editor.project?.id !== projectId) return;
-  const result = await editor.dispatch([{ op: 'clip.add', clip }], 'Add clip');
+  const project = editor.project;
+  const kind = clip.kind === 'motion' ? 'overlay' : clip.kind === 'audio' ? 'audio' : 'video';
+  if (clipEnd(clip) > MAX_FRAMES) throw new Error('Move the playhead earlier to fit this clip.');
+  const commands: Command[] = [];
+  let slot: Clip | undefined;
+  // Scan half-open spans once per eligible track. Prefer track order for equal starts.
+  for (const track of project.tracks) {
+    if (track.kind !== kind || track.locked) continue;
+    const occupied = Object.values(project.clips)
+      .filter((c) => c.trackId === track.id)
+      .sort((a, b) => a.start - b.start);
+    let start = clip.start;
+    for (const other of occupied) {
+      if (start + clip.length <= other.start) break;
+      start = Math.max(start, clipEnd(other));
+    }
+    if (start + clip.length > MAX_FRAMES || (slot && slot.start <= start)) continue;
+    slot = { ...clip, trackId: track.id, start };
+    if (start === clip.start) break;
+  }
+  if (!slot) {
+    const id = newId('trk');
+    commands.push({
+      op: 'track.add',
+      id,
+      kind,
+      name: kind === 'overlay' ? 'Overlay' : kind === 'audio' ? 'Audio' : 'Video',
+    });
+    slot = { ...clip, trackId: id };
+  }
+  const conflict = checkOccupancy({
+    clips: { ...project.clips, [slot.id]: slot },
+    transitions: project.transitions,
+  });
+  if (conflict) throw new Error(conflict.message);
+  commands.push({ op: 'clip.add', clip: slot });
+  const result = await editor.dispatch(commands, 'Add clip');
   if (result.ok && useEditor.getState().project?.id === projectId) editor.select([clip.id]);
 }
 
-function insert(template: BuiltinManifest) {
+async function insert(template: BuiltinManifest) {
   const project = useEditor.getState().project;
-  const track = project?.tracks.find((t) => t.kind === 'overlay');
-  if (!project || !track) return;
+  if (!project) return;
   const length = template.defaultDurationInFrames;
-  void add(
+  await add(
     {
       id: newId('clip'),
       kind: 'motion',
-      trackId: track.id,
       start: playhead.frame,
       in: 0,
       length,
@@ -43,7 +88,10 @@ export function Library() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dragging = useRef<BuiltinManifest | null>(null);
-  const overlay = project?.tracks.find((t) => t.kind === 'overlay');
+  const addTemplate = useCallback((template: BuiltinManifest) => {
+    setError('');
+    void insert(template).catch((err) => setError(err.message));
+  }, []);
 
   useEffect(() => {
     function handle(event: DragEvent) {
@@ -56,7 +104,7 @@ export function Library() {
         return;
       event.preventDefault();
       if (event.type === 'drop') {
-        insert(dragging.current);
+        addTemplate(dragging.current);
         dragging.current = null;
       }
     }
@@ -66,7 +114,7 @@ export function Library() {
       document.removeEventListener('dragover', handle);
       document.removeEventListener('drop', handle);
     };
-  }, []);
+  }, [addTemplate]);
 
   async function upload(file: File) {
     if (!project) return;
@@ -75,16 +123,11 @@ export function Library() {
     setError('');
     try {
       const asset = await importAsset(project.id, file);
-      const track = useEditor
-        .getState()
-        .project?.tracks.find((t) => t.kind === (asset.kind === 'audio' ? 'audio' : 'video'));
-      if (!track) throw new Error('Add a compatible track to place this asset.');
       await add(
         {
           id: newId('clip'),
           kind: asset.kind,
           assetId: asset.id,
-          trackId: track.id,
           start,
           length: asset.length ?? project.fps * 5,
           in: 0,
@@ -122,10 +165,10 @@ export function Library() {
         <button
           type="button"
           key={template.id}
-          disabled={!overlay || overlay.locked}
-          draggable={!!overlay && !overlay.locked}
+          disabled={!project}
+          draggable={!!project}
           title={template.description}
-          onClick={() => insert(template)}
+          onClick={() => addTemplate(template)}
           onDragStart={(e) => {
             dragging.current = template;
             e.dataTransfer.effectAllowed = 'copy';
@@ -140,13 +183,7 @@ export function Library() {
           <small>{template.defaultDurationInFrames / 30}s</small>
         </button>
       ))}
-      <p>
-        {!overlay
-          ? 'Add an overlay track to use templates.'
-          : overlay.locked
-            ? 'Unlock the overlay track to add a template.'
-            : 'Click or drag to the timeline to add at the playhead.'}
-      </p>
+      <p>Click or drag to add at the first free slot from the playhead.</p>
     </div>
   );
 }
