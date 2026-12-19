@@ -15,6 +15,7 @@ import {
 import { create } from 'zustand';
 import launch from '../../../../samples/launch.json';
 import * as api from '../api/client';
+import { createExportTracker } from './export';
 
 export type EditorState = {
   /** Last project confirmed by the server (never a speculative revision). Null until loaded. */
@@ -46,6 +47,7 @@ type Result = Awaited<ReturnType<EditorState['dispatch']>>;
 type ProjectSummary = Awaited<ReturnType<typeof api.listProjects>>['projects'][number];
 
 export function createEditor() {
+  const exports = createExportTracker();
   let tail = Promise.resolve();
   let disconnect: (() => void) | undefined;
   let session = 0;
@@ -134,6 +136,30 @@ export function createEditor() {
       }
     });
   }
+  function exportVideo() {
+    const version = session;
+    return queue(async () => {
+      const project = store.getState().project;
+      if (!project || session !== version) throw new Error('The active project changed. Start export again.');
+      if (exports.busy()) return;
+      store.setState({ error: null });
+      try {
+        await exports.start(project);
+      } catch (error) {
+        if (error instanceof api.ApiError && error.status === 409) {
+          if (error.code === 'STALE_REVISION') {
+            await refresh(project.id, version);
+            throw new Error(
+              'The project changed before export. Review the latest revision and export again.',
+            );
+          }
+          if (error.code === 'INVALID_INPUT')
+            throw new Error('The renderer is busy. Try exporting again when the current job finishes.');
+        }
+        throw error;
+      }
+    });
+  }
   function activate(snapshot: ProjectResponse) {
     disconnect?.();
     const version = ++session;
@@ -148,6 +174,7 @@ export function createEditor() {
     disconnect = api.subscribe(
       id,
       (event) => {
+        if (event.type === 'export') exports.receive(id, event);
         if (
           event.type === 'revision' &&
           event.projectId === id &&
@@ -195,9 +222,19 @@ export function createEditor() {
   }
   function stop() {
     session++;
+    exports.clear();
     disconnect?.();
   }
-  return { store, start, stop, open, createBlank, dismiss: () => store.setState({ error: null }) };
+  return {
+    store,
+    start,
+    stop,
+    open,
+    createBlank,
+    exports,
+    exportVideo,
+    dismiss: () => store.setState({ error: null }),
+  };
 }
 export const editor = createEditor();
 export const useEditor = editor.store;

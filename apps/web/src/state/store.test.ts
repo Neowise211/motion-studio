@@ -35,9 +35,12 @@ async function setup() {
   vi.stubGlobal('EventSource', Stream);
   const editor = createEditor();
   expect(await editor.start(() => {})).toEqual({ ok: true });
-  return { fetch, ...editor.store.getState(), read: editor.store.getState };
+  return { editor, fetch, ...editor.store.getState(), read: editor.store.getState };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it('serializes writes and history with revisions from confirmed snapshots', async () => {
   const { dispatch, undo, redo, fetch, read } = await setup();
@@ -125,4 +128,79 @@ it('keeps simulated candidates separate and drops a delayed preview after dismis
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(read().previewProject).toBeNull();
   expect(read().previewProposal).toBeNull();
+});
+
+it('exports after queued edits and ignores duplicate starts, unrelated events and late polls', async () => {
+  const { editor, dispatch, fetch } = await setup();
+  const status = pendingResponse();
+  fetch
+    .mockResolvedValueOnce(Response.json({ revision: 1 }))
+    .mockResolvedValueOnce(snapshot(1))
+    .mockResolvedValueOnce(Response.json({ jobId: 'job_a' }))
+    .mockReturnValueOnce(status.promise);
+  await Promise.all([dispatch(command), editor.exportVideo(), editor.exportVideo()]);
+  const requests = fetch.mock.calls.filter(([url]) => String(url).endsWith('/exports'));
+  expect(requests).toHaveLength(1);
+  expect(JSON.parse(String(requests[0]?.[1]?.body))).toEqual({
+    expectedRevision: 1,
+    requestId: expect.stringMatching(/^req_/),
+    format: 'mp4',
+  });
+  const job = () => editor.exports.useJob.getState().job;
+  function emit(jobId: string, phase: string, progress: number) {
+    Stream.current.onmessage?.({ data: JSON.stringify({ type: 'export', jobId, phase, progress }) });
+  }
+  emit('job_other', 'done', 1);
+  expect(editor.exports.busy()).toBe(true);
+  emit('job_a', 'rendering', 0.7);
+  status.resolve(Response.json({ phase: 'bundling', progress: 0 }));
+  await vi.waitFor(() => expect(job()?.progress).toBe(0.7));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(job()?.phase).toBe('rendering');
+  emit('job_a', 'error', 0.7);
+  emit('job_a', 'encoding', 0.9);
+  expect(job()?.phase).toBe('error');
+  expect(editor.exports.busy()).toBe(false);
+});
+
+it('polls after SSE silence, retries a network failure and stops when the file is ready', async () => {
+  vi.useFakeTimers();
+  const { editor, fetch } = await setup();
+  fetch
+    .mockResolvedValueOnce(Response.json({ jobId: 'job_a' }))
+    .mockResolvedValueOnce(Response.json({ phase: 'bundling', progress: 0 }))
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValueOnce(Response.json({ phase: 'done', progress: 1, outputPath: 'exports/example.mp4' }));
+  await editor.exportVideo();
+  await vi.advanceTimersByTimeAsync(0);
+  Stream.current.onmessage?.({
+    data: JSON.stringify({ type: 'export', jobId: 'job_a', phase: 'encoding', progress: 0.95 }),
+  });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(editor.exports.useJob.getState().job).toMatchObject({ phase: 'encoding', reconnecting: true });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(editor.exports.useJob.getState().job).toMatchObject({
+    phase: 'done',
+    outputPath: 'exports/example.mp4',
+  });
+  expect(editor.exports.busy()).toBe(false);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(fetch).toHaveBeenCalledTimes(6);
+});
+
+it('distinguishes a busy renderer from a stale snapshot and refreshes only the stale revision', async () => {
+  const { editor, fetch, read } = await setup();
+  const conflict = (code: string) => Response.json({ error: { code, message: 'Conflict' } }, { status: 409 });
+  fetch
+    .mockResolvedValueOnce(conflict('INVALID_INPUT'))
+    .mockResolvedValueOnce(conflict('STALE_REVISION'))
+    .mockResolvedValueOnce(snapshot(4));
+  await editor.exportVideo();
+  expect(read().error).toMatch(/busy/);
+  expect(editor.exports.busy()).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  await editor.exportVideo();
+  expect(read().error).toMatch(/project changed/);
+  expect(read().project?.revision).toBe(4);
+  expect(editor.exports.busy()).toBe(false);
 });
