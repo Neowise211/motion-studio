@@ -1,6 +1,7 @@
-import { BUILTIN_CATALOG, type Clip, type Project } from '@motion-studio/core';
+import { BUILTIN_CATALOG, type Channel, type Clip, type Project } from '@motion-studio/core';
 import { memo } from 'react';
 import { useEditor } from '../state/store';
+import { Diamonds } from './Details';
 
 function description(c: Clip, p: Project) {
   if (c.kind === 'caption') return c.text;
@@ -16,10 +17,12 @@ function description(c: Clip, p: Project) {
 export const ClipView = memo(function ClipView({
   id,
   ghost,
+  channel,
   zoom,
 }: {
   id: string;
   ghost?: Clip;
+  channel?: Channel;
   zoom: number;
 }) {
   const confirmed = useEditor((s) => s.project?.clips[id]);
@@ -29,24 +32,27 @@ export const ClipView = memo(function ClipView({
   if (!c) return null;
   const width = c.length * zoom;
   return (
-    <button
-      type="button"
-      className="tl-clip"
-      data-kind={c.kind}
-      data-clip={ghost ? undefined : id}
-      data-ghost={!!ghost}
-      disabled={!!ghost}
-      aria-pressed={!ghost && selected}
-      title={label}
-      style={{ transform: `translateX(${c.start * zoom}px)`, width }}
-      onClick={(event) => {
-        if (event.detail === 0) useEditor.getState().select([id]);
-      }}
-    >
-      <span data-edge="left" />
-      <b>{label}</b>
-      <small>{c.length}f</small>
-      <span data-edge="right" />
-    </button>
+    <>
+      <button
+        type="button"
+        className="tl-clip"
+        data-kind={c.kind}
+        data-clip={ghost ? undefined : id}
+        data-ghost={!!ghost}
+        disabled={!!ghost}
+        aria-pressed={!ghost && selected}
+        title={label}
+        style={{ transform: `translateX(${c.start * zoom}px)`, width }}
+        onClick={(event) => {
+          if (event.detail === 0) useEditor.getState().select([id]);
+        }}
+      >
+        <span data-edge="left" />
+        <b>{label}</b>
+        <small>{c.length}f</small>
+        <span data-edge="right" />
+      </button>
+      {!ghost && channel && <Diamonds clip={c} zoom={zoom} channel={channel} />}
+    </>
   );
 });

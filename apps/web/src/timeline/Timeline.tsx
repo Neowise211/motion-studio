@@ -1,7 +1,10 @@
 import {
+  type Channel,
+  ChannelSchema,
   type Clip,
   clipEnd,
   MAX_FRAMES,
+  newId,
   type Project,
   projectDuration,
   type Track,
@@ -9,7 +12,9 @@ import {
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
+import { addKey } from './animation';
 import { ClipView } from './ClipView';
+import { Cuts, Help, Markers } from './Details';
 import { clamp, draft, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
 import './timeline.css';
@@ -65,6 +70,7 @@ export function Timeline() {
   );
 }
 function Board({ project }: { project: Project }) {
+  const [channel, setChannel] = useState<Channel>('opacity');
   const zoom = useEditor((s) => s.zoom);
   const selection = useEditor((s) => s.selection);
   const proposal = useEditor((s) => s.previewProposal);
@@ -134,9 +140,37 @@ function Board({ project }: { project: Project }) {
         (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true]'))
       )
         return;
-      if (e.key.toLowerCase() === 's') split();
-      else if (e.key === 'Delete' || e.key === 'Backspace') remove();
-      else return;
+      if (e.repeat && !e.key.startsWith('Arrow')) return;
+      if (e.key === ' ') {
+        if (e.target instanceof HTMLElement && e.target.closest('button')) return;
+        playhead.toggle();
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowLeft' ? -1 : 1);
+        playhead.seek(clamp(playhead.frame + step, 0, MAX_FRAMES));
+      } else if (e.key === '?') document.getElementById('tl-help')?.togglePopover();
+      else if (e.key.toLowerCase() === 'm')
+        send(
+          [
+            {
+              op: 'marker.set',
+              id: newId('mrk'),
+              at: playhead.frame,
+              label: `Marker ${Object.keys(useEditor.getState().project?.markers ?? {}).length + 1}`,
+            },
+          ],
+          'Add marker',
+        );
+      else if (e.key.toLowerCase() === 's') split();
+      else if (e.key === 'Delete' || e.key === 'Backspace') {
+        const target = e.target;
+        if (target instanceof HTMLElement && target.dataset.owner) {
+          const { owner, channel, at } = target.dataset;
+          send(
+            [{ op: 'key.remove', id: owner, channel: ChannelSchema.parse(channel), at: Number(at) }],
+            'Remove key',
+          );
+        } else remove();
+      } else return;
       e.preventDefault();
     }
     window.addEventListener('keydown', key);
@@ -151,6 +185,11 @@ function Board({ project }: { project: Project }) {
     const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
     const clip = id && project.clips[id];
     if (!clip) return;
+    if (e.altKey) {
+      if (!project.tracks.find((t) => t.id === clip.trackId)?.locked)
+        send(addKey(clip, channel, playhead.frame), 'Set key');
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       clip,
@@ -224,6 +263,17 @@ function Board({ project }: { project: Project }) {
         <button type="button" disabled={!selected.length} onClick={remove}>
           Delete
         </button>
+        <select
+          aria-label="Keyframe channel"
+          title="Alt-click a clip to add a key at the playhead"
+          value={channel}
+          onChange={(e) => setChannel(ChannelSchema.parse(e.target.value))}
+        >
+          {ChannelSchema.options.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <Help />
         <label>
           −
           <input
@@ -262,6 +312,7 @@ function Board({ project }: { project: Project }) {
             </div>
             <Ruler {...view} zoom={zoom} />
           </div>
+          <Markers project={project} zoom={zoom} />
           {tracks.map((track) => {
             const row = rows.get(track.id) ?? [];
             const f = floating?.clip;
@@ -275,8 +326,9 @@ function Board({ project }: { project: Project }) {
                 <Header track={track} />
                 <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>
                   {visible(row, from, to).map((c) => (
-                    <ClipView key={c.id} id={c.id} zoom={zoom} />
+                    <ClipView key={c.id} id={c.id} zoom={zoom} channel={channel} />
                   ))}
+                  <Cuts row={row} project={project} zoom={zoom} from={from} to={to} locked={track.locked} />
                   {ghosts
                     .filter((c) => c.trackId === track.id && clipEnd(c) > from && c.start < to)
                     .map((c) => (
