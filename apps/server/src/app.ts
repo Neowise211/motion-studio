@@ -2,7 +2,7 @@
 // Owner: lane C (persistence and HTTP). Route contracts: packages/core/src/api.ts.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, LogController } from 'fastify';
 import { registerAssets } from './assets/routes';
 import { invalid, registerErrors } from './http/errors';
 import { events } from './http/events';
@@ -38,7 +38,11 @@ export type AppOptions = {
 export type AppContext = { opts: AppOptions; store: ProjectStore; publish: Publish };
 
 export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false, disableRequestLogging: true, bodyLimit: 512 * 1024 });
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    logController: new LogController({ disableRequestLogging: true }),
+    bodyLimit: 512 * 1024,
+  });
   app.decorate('dataDir', opts.dataDir);
   registerErrors(app);
   const hosts = new Set((opts.allowedHosts ?? ['127.0.0.1', 'localhost']).map((host) => host.toLowerCase()));

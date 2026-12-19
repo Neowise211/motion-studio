@@ -76,7 +76,8 @@ export class ProjectStore {
       if (!entry.isDirectory() || !IdSchema.safeParse(entry.name).success) continue;
       try {
         const { project } = await this.get(entry.name);
-        projects.push(project);
+        const { id, name, preset, revision } = project;
+        projects.push({ id, name, preset, revision });
       } catch (error) {
         // A new directory may not yet have its first atomic rename.
         if (!(error instanceof HttpError && error.statusCode === 404)) throw error;
