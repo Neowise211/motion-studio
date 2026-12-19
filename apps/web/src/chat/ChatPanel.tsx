@@ -37,7 +37,7 @@ export function ChatPanel() {
 function Chat({ projectId }: { projectId: string }) {
   const root = `/api/projects/${projectId}`;
   const [agents, setAgents] = useState<AgentInfo[]>([]);
-  const [provider, setProvider] = useState('mock');
+  const [provider, setProvider] = useState('');
   const agent = agents.find((a) => a.id === provider);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -58,7 +58,11 @@ function Chat({ projectId }: { projectId: string }) {
       if (!disposed) setError(e.message);
     };
     api<{ agents: AgentInfo[] }>('/api/agents')
-      .then((data) => setAgents(data.agents))
+      .then(({ agents }) => {
+        if (disposed) return;
+        setAgents(agents);
+        setProvider(agents.find((a) => a.available)?.id ?? agents[0]?.id ?? '');
+      })
       .catch(report);
     function reload() {
       api<{ proposals: Proposal[] }>(`${root}/proposals`)
@@ -284,7 +288,7 @@ function Chat({ projectId }: { projectId: string }) {
           onChange={(e) => setDraft(e.target.value)}
         />
         <footer>
-          <span>{agent?.destination ?? agent?.reason ?? 'Checking agents…'}</span>
+          <span>{agent?.reason ?? agent?.destination ?? 'Checking agents…'}</span>
           {active ? (
             <button
               type="button"

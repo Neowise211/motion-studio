@@ -1,6 +1,7 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { dynamicTool, stepCountIs, streamText, type ToolSet } from 'ai';
 import type { AgentAdapter } from '../contract';
+import { AgentFailure, classifyFailure } from '../failures';
 import { TOOL_DESCRIPTIONS, ToolInputSchemas, type ToolInputs } from '../tools';
 import { activeTools, promptFor } from './prompt';
 
@@ -30,7 +31,8 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
       return { available: false, reason: 'Configure the endpoint and model.' };
     },
     async *run(turn, ctx, signal) {
-      if (!config || !(await this.probe()).available) throw new Error('Endpoint unavailable.');
+      if (!config || !(await this.probe()).available)
+        throw new AgentFailure('ENDPOINT_ERROR', 'configuration');
       const { model, baseURL, apiKey } = config;
       const tools: ToolSet = {};
       function define<N extends (typeof activeTools)[number]>(name: N) {
@@ -95,8 +97,10 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
             };
             break;
           case 'abort':
+            signal.throwIfAborted();
+            throw new AgentFailure('ENDPOINT_ERROR', 'request');
           case 'error':
-            throw new Error('Endpoint request failed.');
+            throw classifyFailure(part.error, true);
         }
       }
       if (pending) yield { kind: 'text', delta: pending };
