@@ -6,7 +6,7 @@ import { AssetSchema, newId } from '@motion-studio/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
-import { type ProjectStore, writeAtomic } from '../projects/store';
+import { type DiskStore, writeAtomic } from '../projects/store';
 import { probe } from './probe';
 
 const media = /^(image|video|audio)\/[a-z0-9.+-]+$/i;
@@ -20,7 +20,7 @@ function byteRange(header: string, size: number) {
   if (start <= end) return { start, end };
 }
 
-export function registerAssets(app: FastifyInstance, store: ProjectStore) {
+export function registerAssets(app: FastifyInstance, store: DiskStore) {
   app.register(async (uploads) => {
     uploads.addContentTypeParser(media, { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
     uploads.post<{ Params: { projectId: string } }>(
@@ -33,7 +33,7 @@ export function registerAssets(app: FastifyInstance, store: ProjectStore) {
         const kind = media.exec(mime)?.[1];
         if (!kind || mime.length > 100 || !Buffer.isBuffer(request.body) || !request.body.length)
           throw invalid('Send nonempty image, video or audio bytes.');
-        await store.get(projectId);
+        await store.require(projectId);
         const sha256 = createHash('sha256').update(request.body).digest('hex');
         const dir = join(store.directory(projectId), 'media');
         await mkdir(dir, { recursive: true, mode: 0o700 });
@@ -42,7 +42,9 @@ export function registerAssets(app: FastifyInstance, store: ProjectStore) {
           kind === 'image' ? null : probe(temp),
         );
         const asset = AssetSchema.parse({ id: newId('ast'), name, mime, kind, sha256, length });
-        const { revision } = unwrap(await store.registerAsset(projectId, asset));
+        const {
+          receipt: { revision },
+        } = unwrap(await store.registerAsset(projectId, asset));
         return { asset, revision };
       },
     );
@@ -52,7 +54,7 @@ export function registerAssets(app: FastifyInstance, store: ProjectStore) {
     '/api/projects/:projectId/assets/:assetId',
     async (request, reply) => {
       const { projectId, assetId } = request.params;
-      const { project } = await store.get(projectId);
+      const { project } = await store.require(projectId);
       const asset = project.assets[assetId];
       if (!asset || !Object.hasOwn(project.assets, assetId)) throw missing('Asset not found.');
       const path = join(store.directory(projectId), 'media', asset.sha256);

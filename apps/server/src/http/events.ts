@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import type { ProjectStore, Publish } from '../projects/store';
+import type { DiskStore, Publish } from '../projects/store';
 
 export function events(app: FastifyInstance) {
   const listeners = new Map<string, Set<ServerResponse>>();
@@ -16,10 +16,10 @@ export function events(app: FastifyInstance) {
       else client.write(data);
     }
   };
-  function register(store: ProjectStore) {
+  function register(store: DiskStore) {
     app.get<{ Params: { projectId: string } }>('/api/projects/:projectId/events', async (request, reply) => {
       const { projectId } = request.params;
-      await store.get(projectId);
+      await store.require(projectId);
       reply.hijack();
       const client = reply.raw;
       const group = listeners.get(projectId) ?? new Set<ServerResponse>();

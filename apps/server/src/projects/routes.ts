@@ -1,13 +1,15 @@
 import {
   BatchSchema,
   CreateProjectBodySchema,
+  initialState,
   type ProjectResponse,
   type ProjectState,
   UndoBodySchema,
 } from '@motion-studio/core';
 import type { FastifyInstance } from 'fastify';
 import { invalid, unwrap } from '../http/errors';
-import type { ProjectStore } from './store';
+import { prepareBatch } from '../prepare';
+import type { DiskStore } from './store';
 
 function response({ project, past, future }: ProjectState): ProjectResponse {
   return {
@@ -20,24 +22,28 @@ function response({ project, past, future }: ProjectState): ProjectResponse {
 }
 
 type Route = { Params: { projectId: string } };
-export function registerProjects(app: FastifyInstance, store: ProjectStore) {
+export function registerProjects(app: FastifyInstance, store: DiskStore) {
   app.get('/api/projects', async () => ({ projects: await store.list() }));
-  app.post('/api/projects', async (request) =>
-    response(await store.create(CreateProjectBodySchema.parse(request.body))),
-  );
+  app.post('/api/projects', async (request) => {
+    const { name, preset } = CreateProjectBodySchema.parse(request.body);
+    return response(initialState(await store.create(name, preset)));
+  });
   app.get<Route>('/api/projects/:projectId', async (request) =>
-    response(await store.get(request.params.projectId)),
+    response(await store.require(request.params.projectId)),
   );
   app.post<Route>('/api/projects/:projectId/edits', async (request) => {
     const batch = BatchSchema.parse(request.body);
     if (batch.projectId !== request.params.projectId)
       throw invalid('The batch projectId must match the URL.');
-    return unwrap(await store.edit(batch));
+    await store.require(batch.projectId);
+    const prepared = unwrap(prepareBatch(batch.commands));
+    return unwrap(await store.commit(batch.projectId, batch, { kind: 'user' }, prepared)).receipt;
   });
   for (const action of ['undo', 'redo'] as const) {
     app.post<Route>(`/api/projects/:projectId/${action}`, async (request) => {
       const body = UndoBodySchema.parse(request.body);
-      return unwrap(await store.history(action, { ...body, projectId: request.params.projectId }));
+      const { projectId } = request.params;
+      return unwrap(await store[action](projectId, { ...body, projectId })).receipt;
     });
   }
 }
