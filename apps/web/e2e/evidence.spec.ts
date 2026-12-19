@@ -5,22 +5,30 @@
 // For a manual sample load with pnpm dev running, use node samples/load.mjs.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ProjectResponseSchema } from '@motion-studio/core';
 import { expect, type Page, test } from '@playwright/test';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 async function capture(page: Page, name: string) {
   await page.screenshot({ path: `${root}evidence/${name}.png` });
 }
-let ids: string[];
-test.beforeAll(() => {
-  ids = execFileSync(process.execPath, ['samples/load.mjs'], {
+function loadSamples() {
+  return execFileSync(process.execPath, ['samples/load.mjs'], {
     cwd: root,
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, MOTION_STUDIO_PORT: process.env.MOTION_EVIDENCE_API_PORT ?? '14317' },
+    env: {
+      ...process.env,
+      MOTION_STUDIO_DEV: '1',
+      MOTION_STUDIO_PORT: process.env.MOTION_EVIDENCE_API_PORT ?? '14317',
+    },
   })
     .trim()
     .split(/\s+/);
+}
+let ids: string[];
+test.beforeAll(() => {
+  ids = loadSamples();
 });
 for (const [index, sample] of [
   { name: 'Launch 16:9', file: 'launch-desktop', width: 1440, height: 900 },
@@ -69,3 +77,94 @@ test('history shortcuts respect text input and the new preset persists', async (
     'Working copy',
   );
 });
+
+for (const viewport of [
+  { name: 'desktop', width: 1440, height: 900, zoom: 3.25 },
+  { name: 'portrait', width: 430, height: 932, zoom: 1 },
+]) {
+  test(`Mock title proposal on Launch · ${viewport.name}`, async ({ page }) => {
+    // A fresh Launch per run keeps history and outstanding proposals independent.
+    const [id] = loadSamples();
+    const snapshot = async () => {
+      const response = await page.request.get(`/api/projects/${id}`);
+      expect(response.ok()).toBe(true);
+      return ProjectResponseSchema.parse(await response.json());
+    };
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto(`/?project=${id}`);
+    await expect(page.getByLabel('Project', { exact: true }).locator('option:checked')).toHaveText(
+      'Launch 16:9',
+    );
+    const before = await snapshot();
+    const summary = page.getByTestId('project-summary');
+    const chat = page.getByRole('region', { name: 'Agent chat' });
+    const offer = chat.getByRole('article');
+    const ghosts = page.locator('[data-ghost="true"]');
+    const clips = page.locator('[data-clip]');
+    const player = page.getByRole('region', { name: 'Preview' });
+    const titles = [/text Scene 1/, /text Scene 2/, /text Scene 3/];
+    // Fit all three scenes and seek behind Launch's transparent lower third.
+    const zoom = page.getByLabel('Timeline zoom');
+    await zoom.press('Home');
+    for (let step = 0.25; step < viewport.zoom; step += 0.25) await zoom.press('ArrowRight');
+    await expect(zoom).toHaveValue(String(viewport.zoom));
+    await page.getByLabel('Seek timeline').click({ position: { x: 132 * viewport.zoom, y: 12 } });
+    await expect(page.getByLabel('Current timecode')).toHaveText('00:00:04:12');
+    await expect(player).not.toContainText('Scene 2');
+    await chat.getByLabel('Agent', { exact: true }).selectOption('mock');
+    await chat.getByLabel('Message').fill('Make a 3-scene intro with editable titles.');
+    await chat.getByRole('button', { name: 'Send' }).click();
+    await expect(offer).toContainText('3 clips changed');
+    await expect(offer).toContainText('pending');
+    await expect(ghosts).toHaveCount(0);
+    await offer.getByRole('button', { name: 'Preview' }).click();
+    await expect(offer).toContainText('Previewing');
+    await expect(ghosts).toHaveText(titles);
+    await expect(clips).toHaveCount(3);
+    await expect(player).toContainText('Scene 2');
+    expect(await snapshot()).toEqual(before);
+
+    async function record(state: string) {
+      // Chat is below the fold on portrait, so preserve both the conversation and the edit.
+      if (viewport.name === 'portrait') {
+        await chat.scrollIntoViewIfNeeded();
+        await capture(page, `proposal-${state}-chat-portrait`);
+        // Keep the overlay row fully visible beneath the sticky ruler and marker strip.
+        await page.locator('.tl-scroll').evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        await page.locator('.tl-tools').evaluate((el) => {
+          el.scrollLeft = 0;
+        });
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+      await capture(page, `proposal-${state}-${viewport.name}`);
+    }
+    await record('preview');
+    await offer.getByRole('button', { name: 'Apply' }).click();
+    await expect(offer).toContainText('applied');
+    await expect(summary).toContainText('6 clips');
+    await expect(ghosts).toHaveCount(0);
+    await expect(clips).toHaveCount(6);
+    await expect(page.locator('[data-clip][aria-pressed="true"]')).toHaveText(titles);
+    await expect(player).toContainText('Scene 2');
+    const applied = await snapshot();
+    expect(applied.project.revision).toBe(before.project.revision + 1);
+    expect(applied.canUndo).toBe(true);
+    await record('applied');
+
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(summary).toContainText('3 clips');
+    await expect(clips).toHaveCount(3);
+    await expect(player).not.toContainText('Scene 2');
+    const undone = await snapshot();
+    expect(undone.project).toEqual({ ...before.project, revision: applied.project.revision + 1 });
+    expect(undone.canRedo).toBe(true);
+    await page.getByRole('button', { name: 'Redo', exact: true }).click();
+    await expect(summary).toContainText('6 clips');
+    await expect(clips).toHaveCount(6);
+    await expect(player).toContainText('Scene 2');
+    expect((await snapshot()).project).toEqual({ ...applied.project, revision: undone.project.revision + 1 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+}

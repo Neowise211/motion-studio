@@ -101,19 +101,6 @@ export const startExport = (id: string, body: RevisionRequest & { format: 'mp4' 
 type ExportStatus = Omit<Extract<ServerEvent, { type: 'export' }>, 'type' | 'jobId'>;
 export const exportStatus = (id: string, key: string) =>
   json<ExportStatus>(`${projectPath(id)}/exports/${encodeURIComponent(key)}`);
-// Streamable HTTP can return JSON, an event stream or an empty acknowledgement.
-export const mcp = (
-  token: string,
-  body: { jsonrpc: '2.0'; id?: string | number; method: string; params?: Record<string, unknown> },
-) =>
-  request('/mcp', {
-    ...post(body),
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      Authorization: `Bearer ${token}`,
-    },
-  });
 export function subscribe(id: string, receive: (event: ServerEvent) => void, sync: () => void) {
   const stream = new EventSource(`${projectPath(id)}/events`);
   // Catch changes between the initial GET and connection, including each reconnect.
