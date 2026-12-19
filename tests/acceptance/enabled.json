@@ -1,3 +1,3 @@
 {
-  "milestones": ["m2/commands.test.ts", "m4/sandbox.test.ts"]
+  "milestones": ["m2/commands.test.ts", "m4/sandbox.test.ts", "m3/inspector.test.tsx", "m3/builtins.test.tsx"]
 }
