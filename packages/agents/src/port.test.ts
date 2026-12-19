@@ -54,7 +54,9 @@ it('proposes a single ordered batch without writing', async () => {
     { tools, mcp: { url: '', token: '', tokenEnvVar: '' } },
     signal,
   );
-  expect((await Array.fromAsync(run)).at(-1)?.kind).toBe('done');
+  let last;
+  for await (const event of run) last = event;
+  expect(last?.kind).toBe('done');
   expect(proposals).toHaveLength(1);
   expect(proposals[0]?.commands.map((c) => c.op === 'clip.add' && c.clip.start)).toEqual([0, 90, 180, 270]);
   expect(project.clips).toEqual({});
