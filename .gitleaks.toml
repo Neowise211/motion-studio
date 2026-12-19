@@ -1,0 +1,15 @@
+# Gitleaks config for CI (.github/workflows/privacy.yml). Default rules plus a narrow allowlist of obviously fake
+# values. There is deliberately NO path allowlist: gitleaks ORs allowlist criteria, so a test or fixture path alone
+# would hide a real key. Never allowlist .env files or real config paths.
+title = "motion-studio"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Obviously fake values used by tests and docs"
+regexes = [
+  '''replace-with-[a-z0-9-]+''',
+  '''fake-[a-z0-9-]+''',
+  '''\b(?:test-token|devtoken)\b''',
+]

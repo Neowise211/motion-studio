@@ -1,0 +1,49 @@
+name: ci
+
+# Lean on purpose: Actions minutes are limited, so one job runs every Node check in sequence.
+# The privacy guard and gitleaks live in privacy.yml, which also re-runs when a PR title or body is edited.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # labeled/unlabeled: re-run the locked-tests check when the lead adds `locked-tests-change`.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Required by the main ruleset as the check named "checks".
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: typecheck
+        run: pnpm typecheck
+      - name: lint
+        run: pnpm lint
+      - name: locked acceptance tests unchanged
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node tools/check-locked-tests.mjs
+      - name: unit and acceptance tests
+        run: pnpm test
+      - name: build
+        run: pnpm build

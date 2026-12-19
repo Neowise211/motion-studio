@@ -1,0 +1,40 @@
+{
+  "name": "motion-studio",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @motion-studio/server --filter @motion-studio/web dev",
+    "build": "pnpm --filter @motion-studio/web build",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:acceptance": "vitest run --project acceptance",
+    "privacy": "python3 tools/privacy_guard.py scan --tree",
+    "check:locked": "node tools/check-locked-tests.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@motion-studio/agents": "workspace:*",
+    "@motion-studio/core": "workspace:*",
+    "@motion-studio/motion": "workspace:*",
+    "@motion-studio/sandbox": "workspace:*",
+    "@motion-studio/server": "workspace:*",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

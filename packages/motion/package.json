@@ -1,0 +1,26 @@
+{
+  "name": "@motion-studio/motion",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./render-entry": "./src/render-entry.tsx"
+  },
+  "dependencies": {
+    "@motion-studio/core": "workspace:*",
+    "remotion": "4.0.550",
+    "@remotion/transitions": "4.0.550",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}
