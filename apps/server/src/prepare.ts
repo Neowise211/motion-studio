@@ -4,15 +4,15 @@
 //   commit(state, batch, origin, prepared.value)
 import type { AnyCommand, EditError, PreparedDefinitions, Result } from '@motion-studio/core';
 
+import { compileDefinition } from '@motion-studio/sandbox';
+
 export function prepareBatch(commands: readonly AnyCommand[]): Result<PreparedDefinitions, EditError> {
-  const defines = commands.filter((c) => c.op === 'motion.define');
-  if (defines.length === 0) return { ok: true, value: {} };
-  return {
-    ok: false,
-    error: {
-      code: 'COMPILE_ERROR',
-      message: 'Generated components are not available yet (M4).',
-      commandIndex: commands.findIndex((c) => c.op === 'motion.define'),
-    },
-  };
+  const prepared: Record<string, { compiled: string }> = Object.create(null);
+  for (const [commandIndex, command] of commands.entries()) {
+    if (command.op !== 'motion.define') continue;
+    const result = compileDefinition(command.source);
+    if (!result.ok) return { ok: false, error: { ...result.error, commandIndex, path: ['source'] } };
+    prepared[command.id] = result.value;
+  }
+  return { ok: true, value: prepared };
 }
