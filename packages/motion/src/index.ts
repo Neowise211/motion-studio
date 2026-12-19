@@ -33,3 +33,4 @@ export type TimelineInputProps = {
 export const TIMELINE_COMPOSITION_ID = 'Timeline';
 
 export { BUILTINS } from './builtins';
+export { TimelineComposition, timelineMetadata } from './TimelineComposition';
