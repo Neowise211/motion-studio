@@ -24,25 +24,30 @@ only with `MOTION_RENDER_TESTS=1`; lane E ran it locally, 55/55).
 | OpenAI-compatible | Not checked live: no endpoint configured on this machine. Covered by the locked fake-SSE test only. |
 
 ## Open
-| PR | Lane | What |
-|---|---|---|
-| #23 | F | inspector keyframe toggles |
-| #24 | D | timeline follow-ups (no-op K, marker names, portrait toolbar, drag with transitions) |
-| #26 | G | JSX depth cap, export waits for module recovery, descriptor-aware helper retry |
+| Lane | Work |
+|---|---|
+| A | Export button and progress UI |
+| E | render follow-ups (real-runner integration test, equal-power crossfade, digest cache) |
+| F | keyed field commits once per edit |
+| G | root fix for QuickJS aborts from deep non-JSX trees (stack limit, iterative flatten) |
+| H | advertise `frame_preview` over MCP and the endpoint adapter |
+
+Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold).
 
 ## Lanes (all GPT-6.3-Astra at medium)
 | Lane | Latest dispatch | State |
 |---|---|---|
-| A integration | ctx_74d9065ae441 | idle after #22 |
+| A integration | ctx_74d9065ae441 | export UI |
 | B domain | ctx_5911a72f53a2 | idle after #21 |
 | C server | ctx_138fa7a7719b | idle after #15 |
-| D timeline | ctx_a10cc2826107 | #24 in review |
-| E playback/render | ctx_70abcad893e8 | idle after #20 |
-| F templates/inspector | ctx_d5c0dd0d250a | #23 in review |
-| G sandbox | ctx_831dbec77da2 | #26 in review |
-| H BYOA | ctx_b922b03e6557 | idle after #25 |
+| D timeline | ctx_a10cc2826107 | idle after #24 |
+| E playback/render | ctx_70abcad893e8 | render follow-ups |
+| F templates/inspector | ctx_d5c0dd0d250a | keyed field follow-up |
+| G sandbox | ctx_831dbec77da2 | abort root fix |
+| H BYOA | ctx_b922b03e6557 | frame_preview tool |
 
 ## Log
+- 07:55 Merged #24, #23, #26. Lanes A, E, F, G, H on follow-ups; B, C, D idle.
 - 07:50 Live Codex check passes after #25. Docs: ADR-012 (transition reconcile), ADR-005 and ADR-007 amendments, README run notes.
 - 07:47 M7 merged (#20). M1 to M7 all on main, main green at 404248b. Report sent to Groky.
 - 07:45 Live check: Claude Code works; Codex CLI MCP calls cancelled in exec mode. Fix found and sent to lane H.
