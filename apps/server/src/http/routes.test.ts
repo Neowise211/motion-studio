@@ -218,3 +218,36 @@ it('isolates upload limits and serves bounded, open and suffix byte ranges', asy
   expect(bad.headers['content-range']).toBe('bytes */600000');
   ErrorResponseSchema.parse(bad.json());
 });
+
+it('prepares generated definitions on the server and rejects compilation failures atomically', async () => {
+  const id = newId('cmp');
+  const define = (source: string) =>
+    app.inject({
+      method: 'POST',
+      url: `${url}/edits`,
+      payload: {
+        projectId,
+        expectedRevision: 0,
+        requestId: newId('req'),
+        commands: [
+          { op: 'project.rename', name: 'Prepared' },
+          { op: 'motion.define', id, name: 'Scene', fields: {}, source },
+        ],
+      },
+    });
+  const bad = await define('export default function (');
+  expect(bad.statusCode).toBe(422);
+  expect(ErrorResponseSchema.parse(bad.json()).error).toMatchObject({
+    code: 'COMPILE_ERROR',
+    commandIndex: 1,
+  });
+  expect((await app.inject({ url })).json().project).toMatchObject({
+    name: 'Test',
+    revision: 0,
+    components: {},
+  });
+  const good = await define('export default function Scene() { return <div>Hello</div>; }');
+  expect(good.statusCode).toBe(200);
+  const saved = ProjectResponseSchema.parse((await app.inject({ url })).json());
+  expect(saved.project.components[id]?.compiled.length).toBeGreaterThan(0);
+});
