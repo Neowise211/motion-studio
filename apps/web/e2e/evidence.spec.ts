@@ -35,6 +35,10 @@ for (const [index, sample] of [
     await expect(page.getByTestId('project-summary')).toContainText('3 clips');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+    // Show a settled title and the editable clip at the same frame in both presets.
+    await page.locator('[data-clip]').first().press('Enter');
+    await page.getByLabel('Seek timeline').click({ position: { x: 168, y: 12 } });
+    await expect(page.getByLabel('Current timecode')).toHaveText('00:00:01:12');
     await capture(page, sample.file);
   });
 }
