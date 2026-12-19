@@ -1,0 +1,75 @@
+{
+  "name": "Reel 9:16",
+  "preset": "9:16",
+  "commands": [
+    {
+      "op": "track.add",
+      "id": "trk_motion",
+      "kind": "overlay",
+      "name": "Motion"
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_reel1",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 0,
+        "length": 75,
+        "component": {
+          "type": "builtin",
+          "id": "title"
+        },
+        "props": {
+          "text": "After dark",
+          "subtitle": "A night on foot",
+          "background": "#301c45",
+          "color": "#ffc787"
+        },
+        "designDurationInFrames": 75
+      }
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_reel2",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 75,
+        "length": 75,
+        "component": {
+          "type": "builtin",
+          "id": "counter"
+        },
+        "props": {
+          "to": 8420,
+          "suffix": "",
+          "label": "steps",
+          "background": "#301c45"
+        },
+        "designDurationInFrames": 75
+      }
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_reel3",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 150,
+        "length": 75,
+        "component": {
+          "type": "builtin",
+          "id": "title"
+        },
+        "props": {
+          "text": "Daybreak",
+          "subtitle": "05:42",
+          "background": "#ffc787",
+          "color": "#301c45"
+        },
+        "designDurationInFrames": 75
+      }
+    }
+  ]
+}
