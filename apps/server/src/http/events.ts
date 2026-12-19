@@ -25,7 +25,11 @@ export function events(app: FastifyInstance) {
       const group = listeners.get(projectId) ?? new Set<ServerResponse>();
       listeners.set(projectId, group);
       group.add(client);
+      const heartbeat = setInterval(() => {
+        if (!client.writableNeedDrain) client.write(': ping\n\n');
+      }, 15_000);
       client.once('close', () => {
+        clearInterval(heartbeat);
         group.delete(client);
         if (!group.size) listeners.delete(projectId);
       });

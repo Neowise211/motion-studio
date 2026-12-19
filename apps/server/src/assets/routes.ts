@@ -1,5 +1,4 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { AssetSchema, newId } from '@motion-studio/core';
@@ -63,21 +62,31 @@ export function registerAssets(app: FastifyInstance, store: DiskStore) {
       const asset = project.assets[assetId];
       if (!asset || !Object.hasOwn(project.assets, assetId)) throw missing('Asset not found.');
       const path = join(store.directory(projectId), 'media', asset.sha256);
-      const { size } = await stat(path);
-      reply.header('Accept-Ranges', 'bytes');
-      const header = request.headers.range;
-      const range = header === undefined ? undefined : byteRange(header, size);
-      if (header !== undefined && !range) {
-        reply.header('Content-Range', `bytes */${size}`);
-        throw invalid('Range not satisfiable.', 416);
+      // Stat and stream the same open file even if the path disappears during the request.
+      const file = await open(path, 'r').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') throw missing('Asset media file not found.');
+        throw error;
+      });
+      try {
+        const { size } = await file.stat();
+        reply.header('Accept-Ranges', 'bytes');
+        const header = request.headers.range;
+        const range = header === undefined ? undefined : byteRange(header, size);
+        if (header !== undefined && !range) {
+          reply.header('Content-Range', `bytes */${size}`);
+          throw invalid('Range not satisfiable.', 416);
+        }
+        if (range) reply.code(206).header('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+        return reply
+          .type(asset.mime)
+          .header('X-Content-Type-Options', 'nosniff')
+          .header('Content-Security-Policy', "default-src 'none'; sandbox")
+          .header('Content-Length', range ? range.end - range.start + 1 : size)
+          .send(file.createReadStream(range));
+      } catch (error) {
+        await file.close();
+        throw error;
       }
-      if (range) reply.code(206).header('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
-      return reply
-        .type(asset.mime)
-        .header('X-Content-Type-Options', 'nosniff')
-        .header('Content-Security-Policy', "default-src 'none'; sandbox")
-        .header('Content-Length', range ? range.end - range.start + 1 : size)
-        .send(createReadStream(path, range));
     },
   );
 }

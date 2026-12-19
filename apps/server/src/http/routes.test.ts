@@ -251,3 +251,38 @@ it('prepares generated definitions on the server and rejects compilation failure
   const saved = ProjectResponseSchema.parse((await app.inject({ url })).json());
   expect(saved.project.components[id]?.compiled.length).toBeGreaterThan(0);
 });
+
+it('returns NOT_FOUND when registered media disappears from disk', async () => {
+  const uploaded = await app.inject({
+    method: 'POST',
+    url: `${url}/assets?name=pic.png`,
+    headers: { 'content-type': 'image/png' },
+    payload: Buffer.from('image bytes'),
+  });
+  expect(uploaded.statusCode).toBe(200);
+  const { asset } = uploaded.json();
+  await rm(join(dir, 'projects', projectId, 'media', asset.sha256));
+  const response = await app.inject({ url: `${url}/assets/${asset.id}` });
+  expect(response.statusCode).toBe(404);
+  expect(ErrorResponseSchema.parse(response.json()).error.code).toBe('NOT_FOUND');
+});
+
+it('sends a comment every 15 seconds and clears the heartbeat on disconnect', async () => {
+  const base = await app.listen({ host: '127.0.0.1', port: 0 });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  try {
+    const response = await fetch(`${base}${url}/events`, { signal: AbortSignal.timeout(3000) });
+    const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+    if (!reader) throw new Error('Missing SSE stream');
+    expect((await reader.read()).value).toBe(': connected\n\n');
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(15_000);
+      expect((await reader.read()).value).toBe(': ping\n\n');
+    }
+    expect(vi.getTimerCount()).toBe(1);
+    await reader.cancel();
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+  } finally {
+    vi.useRealTimers();
+  }
+});
