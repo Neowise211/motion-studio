@@ -1,0 +1,79 @@
+{
+  "name": "Launch 16:9",
+  "preset": "16:9",
+  "commands": [
+    {
+      "op": "track.add",
+      "id": "trk_motion",
+      "kind": "overlay",
+      "name": "Motion"
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_launch1",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 0,
+        "length": 90,
+        "component": {
+          "type": "builtin",
+          "id": "title"
+        },
+        "props": {
+          "text": "First light",
+          "subtitle": "The Aurora collection",
+          "background": "#142241",
+          "color": "#b5f3ec"
+        },
+        "designDurationInFrames": 90
+      }
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_launch2",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 90,
+        "length": 75,
+        "component": {
+          "type": "builtin",
+          "id": "lowerThird"
+        },
+        "props": {
+          "name": "Aurora",
+          "role": "Field recordings \u2022 Vol. 01",
+          "accent": "#65dfca"
+        },
+        "designDurationInFrames": 75
+      }
+    },
+    {
+      "op": "clip.add",
+      "clip": {
+        "id": "clip_launch3",
+        "kind": "motion",
+        "trackId": "trk_motion",
+        "start": 165,
+        "length": 90,
+        "component": {
+          "type": "builtin",
+          "id": "endCard"
+        },
+        "props": {
+          "headline": "Hear the city wake up",
+          "cta": "Listen now",
+          "accent": "#65dfca"
+        },
+        "designDurationInFrames": 90
+      }
+    },
+    {
+      "op": "marker.set",
+      "id": "mrk_close",
+      "at": 165,
+      "label": "Call to action"
+    }
+  ]
+}

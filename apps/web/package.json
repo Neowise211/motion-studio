@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "e2e:evidence": "playwright test evidence.spec.ts"
   },
   "dependencies": {
     "@motion-studio/core": "workspace:*",
