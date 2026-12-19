@@ -15,6 +15,8 @@ it('checks original imports, syntax and UTF-8 byte size with positions', () => {
   for (const code of [
     "import type {X} from 'fs';",
     "export * from 'other';",
+    "const x=require('fs');",
+    'const x=require(name);',
     "const x=import /* gap */ ('remotion');",
     'const x=async()=>1;',
     `/*${'界'.repeat(12000)}*/`,
@@ -36,7 +38,7 @@ it('releases failed samples and never formats guest exceptions', async () => {
   for (const body of [
     'throw {get message(){while(true){}},toString(){while(true){}}};',
     'throw "private guest string";',
-    'return <div>{require("fs")}</div>;',
+    'const load=require;return <div>{load("fs")}</div>;',
     'return <div>{random(null)}</div>;',
     'return <div>{new ArrayBuffer(32000000).byteLength}</div>;',
     'return <div>{"界".repeat(30000)}</div>;',

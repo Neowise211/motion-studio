@@ -70,8 +70,9 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
         return exhausted();
       const start = performance.now();
       const remaining = limits.frameBudgetMs - spent;
-      const end =
-        start + Math.min(remaining, budget?.deadlineMs ?? limits.sampleDeadlineMs, limits.sampleDeadlineMs);
+      const deadline = budget?.deadlineMs ?? limits.sampleDeadlineMs;
+      if (!Number.isFinite(deadline) || deadline <= 0) return reject('Invalid scene deadline.');
+      const end = start + Math.min(remaining, deadline, limits.sampleDeadlineMs);
       try {
         const json = JSON.stringify(input);
         // Full content identity avoids hash collisions. Cache lifetime is scoped to this prelude/module.

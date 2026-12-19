@@ -59,19 +59,33 @@ export function compileDefinition(source: string): Result<{ compiled: string }> 
     while (pending.length) {
       const item = pending.pop();
       if (!item || typeof item !== 'object') continue;
+      if (!('type' in item)) {
+        if (Array.isArray(item)) pending.push(...item);
+        continue;
+      }
+      const node = item as { loc?: { start: { line: number; column: number } } };
+      if (item.type === 'CallExpression' || item.type === 'OptionalCallExpression') {
+        const { callee, arguments: args } = item as {
+          callee?: { type: string; name?: string };
+          arguments?: Array<{ type: string; value?: string }>;
+        };
+        if (
+          callee?.type === 'Identifier' &&
+          callee.name === 'require' &&
+          (args?.length !== 1 || args[0]?.type !== 'StringLiteral' || args[0].value !== 'remotion')
+        ) {
+          return failure('Only require("remotion") is supported.', node.loc?.start);
+        }
+      }
       if (
-        'type' in item &&
-        (item.type === 'ImportExpression' ||
-          item.type === 'TSImportEqualsDeclaration' ||
-          item.type === 'TSImportType' ||
-          item.type === 'MetaProperty' ||
-          ('async' in item && item.async) ||
-          item.type === 'AwaitExpression')
+        item.type === 'ImportExpression' ||
+        item.type === 'TSImportEqualsDeclaration' ||
+        item.type === 'TSImportType' ||
+        item.type === 'MetaProperty' ||
+        ('async' in item && item.async) ||
+        item.type === 'AwaitExpression'
       ) {
-        return failure(
-          'Use synchronous scenes and static imports only.',
-          (item as { loc?: { start: { line: number; column: number } } }).loc?.start,
-        );
+        return failure('Use synchronous scenes and static imports only.', node.loc?.start);
       }
       pending.push(...Object.values(item));
     }
