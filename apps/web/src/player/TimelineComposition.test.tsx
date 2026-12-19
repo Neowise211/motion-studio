@@ -1,5 +1,5 @@
 import { type Clip, createProject, type MotionClip, type Project } from '@motion-studio/core';
-import { TimelineComposition } from '@motion-studio/motion';
+import { TimelineComposition, timelineMetadata } from '@motion-studio/motion';
 import { Thumbnail } from '@remotion/player';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
@@ -15,6 +15,29 @@ vi.mock('../../../../packages/motion/src/builtins', () => ({
     },
   },
 }));
+
+// Keep Remotion’s sequence and frame context, replacing only browser media decoders.
+vi.mock('remotion', async (importOriginal) => {
+  const original = await importOriginal<typeof import('remotion')>();
+  function Media({
+    src,
+    trimBefore,
+    volume,
+    muted,
+  }: {
+    src: string;
+    trimBefore: number;
+    volume: number;
+    muted: boolean;
+  }) {
+    return (
+      <span>
+        {src} offset={trimBefore} gain={volume} muted={String(muted)}
+      </span>
+    );
+  }
+  return { ...original, Audio: Media, OffthreadVideo: Media };
+});
 
 const base = createProject({ preset: '16:9', name: 'Playback' });
 const title: MotionClip = {
@@ -42,7 +65,7 @@ function render(frame: number, clips: Clip[], overrides: Partial<Project> = {}) 
     <Thumbnail
       noSuspense
       component={TimelineComposition}
-      inputProps={{ project, assetUrls: {} }}
+      inputProps={{ project, assetUrls: { ast_sample: '/sample' } }}
       compositionWidth={project.width}
       compositionHeight={project.height}
       durationInFrames={60}
@@ -99,4 +122,35 @@ it.each([
   const html = render(22, [right, title], { transitions });
   expect(html).toMatch(/sample 27\/60.*sample 2\/60/);
   expect(html).toContain(style);
+});
+
+it.each(['audio', 'video'] as const)(
+  'samples %s volume on the trimmed clock and passes track mute',
+  (kind) => {
+    const clip: Clip = {
+      kind,
+      id: 'clip_media',
+      assetId: 'ast_sample',
+      trackId: base.tracks.find((t) => t.kind === kind)?.id ?? 'missing',
+      start: 5,
+      in: 10,
+      length: 15,
+      values: {},
+      keys: {
+        volume: [
+          { at: 10, value: 0, ease: 'linear' },
+          { at: 20, value: 1, ease: 'linear' },
+        ],
+      },
+    };
+    expect(render(10, [clip])).toContain('/sample offset=10 gain=0.5 muted=false');
+    expect(render(10, [clip], { tracks: base.tracks.map((track) => ({ ...track, muted: true })) })).toContain(
+      'muted=true',
+    );
+  },
+);
+
+it('uses the same preset and exclusive end for Player and render metadata', () => {
+  expect(timelineMetadata(base)).toEqual({ width: 1920, height: 1080, fps: 30, durationInFrames: 1 });
+  expect(timelineMetadata({ ...base, clips: { [title.id]: title } }).durationInFrames).toBe(25);
 });
