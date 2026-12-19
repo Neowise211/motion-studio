@@ -2,7 +2,7 @@ import { original } from 'immer';
 import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditError, EditErrorCode } from '../errors';
-import { materializeProps, schemaFor } from '../fields';
+import { schemaFor } from '../fields';
 import { MAX_FRAMES, type Project, ProjectSchema, TRACK_ACCEPTS } from '../model';
 import { checkOccupancy } from '../occupancy';
 import { clipEnd } from '../time';
@@ -103,11 +103,8 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
         report('NOT_FOUND', 'Choose an existing component.', ids, 'component');
         continue;
       }
-      // materializeProps filters unknown names. Preserve them for strict validation.
-      const props = { ...materializeProps(fields, clip.props), ...clip.props };
-      if (!schemaFor(fields).safeParse(props).success)
+      if (!schemaFor(fields).safeParse(clip.props).success)
         report('INVALID_PROPS', 'Use only values allowed by the component fields.', ids, 'props');
-      else if (Object.keys(props).length !== Object.keys(clip.props).length) clip.props = props;
     } else if (clip.kind !== 'caption') {
       const asset = p.assets[clip.assetId];
       if (!asset) report('NOT_FOUND', 'Register the asset first.', ids, 'assetId');

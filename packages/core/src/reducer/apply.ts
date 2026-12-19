@@ -1,7 +1,9 @@
 import { current, isDraft } from 'immer';
+import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditErrorCode } from '../errors';
-import type { Project } from '../model';
+import { materializeProps } from '../fields';
+import type { MotionClip, Project } from '../model';
 import { clipEnd, sourceFrameAt } from '../time';
 import type { PreparedDefinitions } from '../writer';
 
@@ -20,6 +22,11 @@ function duplicate(...path: string[]): never {
 }
 
 export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) {
+  function fillDefaults(clip: MotionClip) {
+    const fields = fieldsFor(p, clip.component);
+    // Keep unknown keys so strict validation can report them at the end of the batch.
+    if (fields) clip.props = { ...materializeProps(fields), ...clip.props };
+  }
   const unlocked = (id: string, ...path: string[]) => {
     if (p.tracks.find((t) => t.id === id)?.locked)
       throw new Rejection('TRACK_LOCKED', 'Unlock the track first.', path);
@@ -59,6 +66,11 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
         throw new Rejection('COMPILE_ERROR', 'Prepare the component before applying it.', ['source']);
       const { op, ...definition } = c;
       p.components[c.id] = { ...definition, compiled };
+      // A preceding add or replacement may reference a definition later in this batch.
+      for (const clip of Object.values(p.clips)) {
+        if (clip.kind === 'motion' && clip.component.type === 'generated' && clip.component.id === c.id)
+          fillDefaults(clip);
+      }
       return;
     }
     case 'marker.set':
@@ -71,6 +83,7 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
     case 'clip.add':
       if (p.clips[c.clip.id]) duplicate('clip', 'id');
       unlocked(c.clip.trackId, 'clip', 'trackId');
+      if (c.clip.kind === 'motion') fillDefaults(c.clip);
       p.clips[c.clip.id] = c.clip;
       return;
     case 'clips.concat': {
@@ -187,6 +200,7 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       if (c.op === 'clip.component') {
         clip.component = c.component;
         clip.props = c.props;
+        fillDefaults(clip);
       } else if (c.op === 'clip.props') Object.assign(clip.props, c.patch);
       else clip.designDurationInFrames = c.designDurationInFrames;
       return;
