@@ -1,10 +1,10 @@
-import { createProject, type Project } from '@motion-studio/core';
+import { type Command, createProject, type Project, simulate } from '@motion-studio/core';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Library } from './Library';
 
 const { dispatch, select, subscribe } = vi.hoisted(() => ({
-  dispatch: vi.fn(async () => ({ ok: true })),
+  dispatch: vi.fn(async (_commands: Command[], _label: string) => ({ ok: true })),
   select: vi.fn(),
   subscribe: vi.fn((_listener: () => void) => vi.fn()),
 }));
@@ -114,4 +114,62 @@ it('only adds on an accepted drop, once at the playhead', () => {
     ],
     'Add clip',
   );
+});
+
+function apply(base: Project, commands: Command[]) {
+  const result = simulate(base, commands);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value.project;
+}
+
+function addTitle(base: Project) {
+  current.mockReturnValue(base);
+  render(<Library />);
+  fireEvent.click(screen.getByRole('button', { name: /Title/ }));
+  expect(dispatch).toHaveBeenCalledOnce();
+  const commands = dispatch.mock.calls[0]?.[0] ?? [];
+  const next = apply(base, commands);
+  return Object.values(next.clips).find((c) => !base.clips[c.id]);
+}
+
+const overlay = project.tracks.find((t) => t.kind === 'overlay');
+if (!overlay) throw new Error('Missing overlay');
+const occupied = apply(
+  project,
+  [180, 0, 65].map((start) => ({
+    op: 'clip.add',
+    clip: {
+      id: `clip_${start}`,
+      kind: 'motion',
+      component: { type: 'builtin', id: 'title' },
+      designDurationInFrames: 90,
+      props: {},
+      trackId: overlay.id,
+      start,
+      length: start === 65 ? 25 : 50,
+      in: 0,
+      keys: {},
+      values: {},
+    },
+  })),
+);
+
+it('skips short gaps and fits exactly between two clips in timeline order', () => {
+  expect(addTitle(occupied)).toMatchObject({ trackId: overlay.id, start: 90, length: 90 });
+});
+
+it('uses another free overlay at the playhead before advancing', () => {
+  const base = apply(occupied, [{ op: 'track.add', id: 'trk_extra', kind: 'overlay', name: 'Extra' }]);
+  expect(addTitle(base)).toMatchObject({ trackId: 'trk_extra', start: 37 });
+});
+
+it('creates an overlay in the same batch when the only overlay is locked', () => {
+  const base = apply(occupied, [{ op: 'track.update', id: overlay.id, locked: true }]);
+  const added = addTitle(base);
+  expect(added?.start).toBe(37);
+  expect(dispatch.mock.calls[0]?.[0][0]).toMatchObject({
+    op: 'track.add',
+    kind: 'overlay',
+    id: added?.trackId,
+  });
 });
