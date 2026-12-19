@@ -8,7 +8,8 @@ const home = join(tmpdir(), `motion-evidence-${randomUUID()}`);
 const apiPort = process.env.MOTION_EVIDENCE_API_PORT ?? '14317';
 const port = process.env.MOTION_EVIDENCE_WEB_PORT ?? '15173';
 const baseURL = `http://127.0.0.1:${port}`;
-const env = { MOTION_STUDIO_PORT: apiPort };
+// Expose the mock agent only in the disposable Playwright environment.
+const env = { MOTION_STUDIO_PORT: apiPort, MOTION_STUDIO_DEV: '1' };
 export default defineConfig({
   testDir: './e2e',
   workers: 1,

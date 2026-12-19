@@ -17,7 +17,11 @@ function loadSamples() {
     cwd: root,
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, MOTION_STUDIO_PORT: process.env.MOTION_EVIDENCE_API_PORT ?? '14317' },
+    env: {
+      ...process.env,
+      MOTION_STUDIO_DEV: '1',
+      MOTION_STUDIO_PORT: process.env.MOTION_EVIDENCE_API_PORT ?? '14317',
+    },
   })
     .trim()
     .split(/\s+/);
