@@ -1,0 +1,29 @@
+{
+  "name": "@motion-studio/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "motion-studio-mcp": "./src/mcp/stdio.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "mcp": "tsx src/mcp/stdio.ts",
+    "build": "echo server runs from source with tsx"
+  },
+  "dependencies": {
+    "@motion-studio/core": "workspace:*",
+    "@motion-studio/motion": "workspace:*",
+    "@motion-studio/sandbox": "workspace:*",
+    "@motion-studio/agents": "workspace:*",
+    "fastify": "5.12.10",
+    "@fastify/websocket": "11.3.8",
+    "@fastify/static": "11.0.0",
+    "zod": "4.6.7",
+    "tsx": "4.23.16"
+  }
+}

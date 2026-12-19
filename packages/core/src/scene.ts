@@ -1,0 +1,59 @@
+// The inert element tree a generated component returns for one frame. Produced inside the sandbox, validated by
+// trusted code (`validateSceneTree` in packages/sandbox), then turned into React elements by packages/motion.
+// Owner: lane G (generation).
+
+export const SCENE_TAGS = [
+  'AbsoluteFill',
+  'div',
+  'span',
+  'img',
+  'svg',
+  'g',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'path',
+  'polygon',
+  'polyline',
+  'text',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'defs',
+] as const;
+export type SceneTag = (typeof SCENE_TAGS)[number];
+
+export type SceneNode = {
+  type: SceneTag;
+  /** Validated attributes. `style` is a flat record of allowed CSS properties. `src` on img is `asset:<id>`. */
+  props: Record<string, string | number | boolean | Record<string, string | number>>;
+  children: (SceneNode | string | number)[];
+};
+
+/** Limits (ADR-005). Per clip sample, and aggregate across all generated clips in one composition frame. */
+export const SCENE_LIMITS = {
+  maxSourceBytes: 32 * 1024,
+  maxOutputBytesPerClip: 64 * 1024,
+  maxNodesPerClip: 512,
+  maxDepth: 24,
+  maxTextLength: 2000,
+  maxNodesPerFrame: 2560,
+  maxOutputBytesPerFrame: 1024 * 1024,
+  /** Wall-clock deadline for one clip sample inside QuickJS. */
+  sampleDeadlineMs: 50,
+  /** Aggregate wall-clock budget for all generated clips in one composition frame. */
+  frameBudgetMs: 120,
+  memoryBytes: 16 * 1024 * 1024,
+  stackBytes: 512 * 1024,
+} as const;
+
+/** Input a generated scene receives for each frame. `frame` is the SOURCE frame (unified clock). */
+export type SceneInput = {
+  frame: number;
+  duration: number;
+  fps: number;
+  width: number;
+  height: number;
+  props: Record<string, string | number | boolean>;
+};

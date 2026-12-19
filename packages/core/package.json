@@ -1,0 +1,14 @@
+{
+  "name": "@motion-studio/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "immer": "11.2.15",
+    "nanoid": "6.0.2",
+    "zod": "4.6.7"
+  }
+}

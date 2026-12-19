@@ -1,0 +1,19 @@
+# Gitleaks config for CI (.github/workflows/privacy.yml). Default rules plus a narrow allowlist for the fake
+# values tests use. Never allowlist .env files or real config paths.
+title = "motion-studio"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake test fixtures and placeholder values"
+paths = [
+  '''(^|/)fixtures/''',
+  '''(^|/)tests?/''',
+  '''\.test\.tsx?$''',
+]
+regexes = [
+  '''replace-with-[a-z0-9-]+''',
+  '''fake-[a-z0-9-]+''',
+  '''\b(?:test-token|devtoken)\b''',
+]

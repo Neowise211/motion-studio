@@ -1,0 +1,6 @@
+# Privacy guard allowlist (tools/privacy_guard.py, rules/privacy.md). Tier A: a PR with a finding may not widen it.
+# One entry per line: <path> <kind> <sha256>
+#   pattern findings: sha256 of the exact matched value (fake values only), e.g. `docs/x.md phone <sha256>`
+#   images: sha256 of the file bytes, e.g. `docs/assistant/flow.png image <sha256>`
+#   path findings: sha256 of the path itself
+# An entry allows that one value in that one file and nothing else.
