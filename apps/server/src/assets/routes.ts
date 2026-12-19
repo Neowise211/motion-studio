@@ -1,13 +1,13 @@
-import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { AssetSchema, newId } from '@motion-studio/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
-import { type DiskStore, writeAtomic } from '../projects/store';
-import { probe } from './probe';
+import type { DiskStore } from '../projects/store';
+import { MAX_UPLOAD, storeMedia } from './upload';
 
 const media = /^(image|video|audio)\/[a-z0-9.+-]+$/i;
 const query = z.object({ name: AssetSchema.shape.name });
@@ -22,25 +22,30 @@ function byteRange(header: string, size: number) {
 
 export function registerAssets(app: FastifyInstance, store: DiskStore) {
   app.register(async (uploads) => {
-    uploads.addContentTypeParser(media, { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
-    uploads.post<{ Params: { projectId: string } }>(
+    // This scope owns only the binary route. Never buffer JSON/text here at the media limit.
+    uploads.removeAllContentTypeParsers();
+    uploads.addContentTypeParser(media, (_request, stream, done) => done(null, stream));
+    uploads.post<{ Params: { projectId: string }; Body: Readable }>(
       '/api/projects/:projectId/assets',
-      { bodyLimit: 500 * 1024 * 1024 },
-      async (request) => {
+      { bodyLimit: MAX_UPLOAD },
+      async (request, reply) => {
         const { projectId } = request.params;
         const { name } = query.parse(request.query);
         const mime = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase() ?? '';
         const kind = media.exec(mime)?.[1];
-        if (!kind || mime.length > 100 || !Buffer.isBuffer(request.body) || !request.body.length)
+        if (!kind || mime.length > 100 || !request.body)
           throw invalid('Send nonempty image, video or audio bytes.');
         await store.require(projectId);
-        const sha256 = createHash('sha256').update(request.body).digest('hex');
         const dir = join(store.directory(projectId), 'media');
-        await mkdir(dir, { recursive: true, mode: 0o700 });
-        const path = join(dir, sha256);
-        const length = await writeAtomic(path, request.body, async (temp) =>
-          kind === 'image' ? null : probe(temp),
-        );
+        const { sha256, length } = await storeMedia(
+          dir,
+          request.body,
+          kind,
+          request.headers['content-length'],
+        ).catch((error) => {
+          reply.header('connection', 'close');
+          throw error;
+        });
         const asset = AssetSchema.parse({ id: newId('ast'), name, mime, kind, sha256, length });
         const {
           receipt: { revision },

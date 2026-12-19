@@ -25,11 +25,7 @@ import { missing } from '../http/errors';
 
 export type Publish = (projectId: string, event: ServerEvent) => void;
 
-export async function writeAtomic<T = void>(
-  path: string,
-  data: Buffer | string,
-  inspect?: (temp: string) => Promise<T>,
-) {
+async function writeAtomic(path: string, data: string) {
   const temp = `${path}.${randomUUID()}.tmp`;
   const file = await open(temp, 'wx', 0o600);
   try {
@@ -39,9 +35,7 @@ export async function writeAtomic<T = void>(
     } finally {
       await file.close();
     }
-    const result = await inspect?.(temp);
     await rename(temp, path);
-    return result;
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
