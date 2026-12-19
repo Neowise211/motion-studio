@@ -1,7 +1,11 @@
-// Registry of the five built-in templates. Owner: lane F (M3). Each component is a pure function of its props
-// (frame, duration, fps, width, height, props) and must use exactly the fields in BUILTIN_CATALOG (core).
-import type { BuiltinId } from '@motion-studio/core';
+import { BUILTIN_CATALOG, type BuiltinId } from '@motion-studio/core';
 import type { BuiltinDefinition } from '../index';
+import { Counter, EndCard, LowerThird, Quote, Title } from './templates';
 
-/** Filled by lane F in M3. Until then it is empty and the M3 acceptance tests are not enabled. */
-export const BUILTINS = {} as Record<BuiltinId, BuiltinDefinition>;
+export const BUILTINS: Record<BuiltinId, BuiltinDefinition> = {
+  title: { ...BUILTIN_CATALOG.title, component: Title },
+  lowerThird: { ...BUILTIN_CATALOG.lowerThird, component: LowerThird },
+  counter: { ...BUILTIN_CATALOG.counter, component: Counter },
+  quote: { ...BUILTIN_CATALOG.quote, component: Quote },
+  endCard: { ...BUILTIN_CATALOG.endCard, component: EndCard },
+};
