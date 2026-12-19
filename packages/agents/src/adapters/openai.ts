@@ -1,0 +1,98 @@
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { dynamicTool, stepCountIs, streamText, type ToolSet } from 'ai';
+import type { AgentAdapter } from '../contract';
+import { TOOL_DESCRIPTIONS, ToolInputSchemas, type ToolInputs } from '../tools';
+import { activeTools, promptFor } from './prompt';
+
+export type EndpointConfig = { baseURL: string; apiKey?: string; model: string };
+
+export function endpoint(config?: EndpointConfig): AgentAdapter {
+  return {
+    id: 'openai-compatible',
+    label: 'OpenAI-compatible',
+    async probe() {
+      if (config?.model) {
+        try {
+          const url = new URL(config.baseURL);
+          if (
+            ['http:', 'https:'].includes(url.protocol) &&
+            !url.username &&
+            !url.password &&
+            !url.search &&
+            !url.hash &&
+            (!config.apiKey || !url.host.includes(config.apiKey))
+          )
+            return { available: true, destination: url.host };
+        } catch {
+          /* invalid endpoint */
+        }
+      }
+      return { available: false, reason: 'Configure the endpoint and model.' };
+    },
+    async *run(turn, ctx, signal) {
+      if (!config || !(await this.probe()).available) throw new Error('Endpoint unavailable.');
+      const { model, baseURL, apiKey } = config;
+      const tools: ToolSet = {};
+      function define<N extends (typeof activeTools)[number]>(name: N) {
+        return dynamicTool({
+          description: TOOL_DESCRIPTIONS[name],
+          inputSchema: ToolInputSchemas[name],
+          execute: async (input) => ctx.tools.call(name, input as ToolInputs[N], signal),
+        });
+      }
+      for (const name of activeTools) tools[name] = define(name);
+      const result = streamText({
+        model: createOpenAICompatible({
+          name: 'motion',
+          baseURL,
+          apiKey,
+          fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
+        }).chatModel(model),
+        prompt: promptFor(turn),
+        tools,
+        stopWhen: stepCountIs(8),
+        abortSignal: signal,
+        maxRetries: 0,
+        onError: () => {},
+      });
+      let pending = '';
+      for await (const part of result.fullStream) {
+        switch (part.type) {
+          case 'text-delta': {
+            pending += part.text;
+            if (apiKey) pending = pending.replaceAll(apiKey, '[redacted]');
+            // Hold a possible key prefix across chunk boundaries.
+            let keep = Math.min(pending.length, (apiKey?.length || 1) - 1);
+            while (keep > 0 && !apiKey?.startsWith(pending.slice(-keep))) keep--;
+            const delta = pending.slice(0, pending.length - keep);
+            pending = pending.slice(delta.length);
+            if (delta) yield { kind: 'text', delta };
+            break;
+          }
+          case 'tool-result': {
+            const output = part.output;
+            const ok = !(output && typeof output === 'object' && 'ok' in output && output.ok === false);
+            yield { kind: 'tool', name: part.toolName, ok };
+            if (
+              part.toolName === 'edit_propose' &&
+              ok &&
+              output &&
+              typeof output === 'object' &&
+              'proposal' in output
+            )
+              yield { kind: 'proposal', id: (output.proposal as { id: string }).id };
+            break;
+          }
+          case 'tool-error':
+            yield { kind: 'tool', name: part.toolName, ok: false };
+            break;
+          case 'abort':
+          case 'error':
+            throw new Error('Endpoint request failed.');
+        }
+      }
+      if (pending) yield { kind: 'text', delta: pending };
+      yield { kind: 'done' };
+    },
+  };
+}
