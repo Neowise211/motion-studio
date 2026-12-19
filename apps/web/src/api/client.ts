@@ -47,7 +47,7 @@ const projects = '/api/projects';
 const projectPath = (id: string) => `${projects}/${encodeURIComponent(id)}`;
 type RevisionRequest = z.infer<typeof UndoBodySchema>;
 type Ack = { revision: number };
-type Summary = Pick<Project, 'id' | 'name' | 'preset'>;
+type Summary = Pick<Project, 'id' | 'name' | 'preset' | 'revision'> & { updatedAt: string };
 export const health = () => json<{ ok: boolean; name: string }>('/api/health');
 export const listProjects = () => json<{ projects: Summary[] }>(projects);
 export const createProject = async (body: z.infer<typeof CreateProjectBodySchema>) =>
@@ -72,6 +72,8 @@ export const createProposal = (body: ProposeInput) =>
   json<{ proposal: Proposal }>(`${projectPath(body.projectId)}/proposals`, body);
 export const listProposals = (id: string) => json<{ proposals: Proposal[] }>(`${projectPath(id)}/proposals`);
 const proposalPath = (id: string, key: string) => `${projectPath(id)}/proposals/${encodeURIComponent(key)}`;
+export const proposalCandidate = (id: string, key: string) =>
+  json<{ project: Project; baseRevision: number }>(`${proposalPath(id, key)}/candidate`);
 export const applyProposal = (id: string, key: string, body: RevisionRequest) =>
   json<Ack>(`${proposalPath(id, key)}/apply`, body);
 export const rejectProposal = (id: string, key: string) =>
