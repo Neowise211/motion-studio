@@ -56,14 +56,26 @@ function Transport({ project }: { project: Project }) {
       playhead.set(frame);
     };
     const onFrame: CallbackListener<'frameupdate'> = ({ detail }) => update(detail.frame);
-    const play = () => setPlaying(true);
-    const pause = () => setPlaying(false);
+    const syncPlaying = (active: boolean) => {
+      playhead.playing = active;
+      setPlaying(active);
+    };
+    const play = () => syncPlaying(true);
+    const pause = () => syncPlaying(false);
+    const previousToggle = playhead.toggle;
+    const toggle = () => ref.current?.toggle();
+    playhead.toggle = toggle;
+    syncPlaying(player.isPlaying());
     player.addEventListener('frameupdate', onFrame);
     player.addEventListener('play', play);
     player.addEventListener('pause', pause);
     player.addEventListener('ended', pause);
     update(player.getCurrentFrame());
     return () => {
+      if (playhead.toggle === toggle) {
+        playhead.toggle = previousToggle;
+        playhead.playing = false;
+      }
       player.removeEventListener('frameupdate', onFrame);
       player.removeEventListener('play', play);
       player.removeEventListener('pause', pause);
