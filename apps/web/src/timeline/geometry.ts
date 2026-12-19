@@ -92,10 +92,15 @@ export function draft(
 
 export function validDrop(project: Project, row: Clip[], c: Clip) {
   const track = project.tracks.find((t) => t.id === c.trackId);
-  return (
-    !!track &&
-    !track.locked &&
-    TRACK_ACCEPTS[track.kind].includes(c.kind) &&
-    visible(row, c.start, clipEnd(c)).every((other) => other.id === c.id)
-  );
+  if (!track || track.locked || !TRACK_ACCEPTS[track.kind].includes(c.kind)) return false;
+  const overlaps = visible(row, c.start, clipEnd(c)).filter((other) => other.id !== c.id);
+  // The incoming and outgoing overlap must both survive a trim.
+  const edges = Object.values(project.transitions).filter((t) => t.left === c.id || t.right === c.id);
+  if (overlaps.length !== edges.length || edges.reduce((sum, t) => sum + t.frames, 0) > c.length)
+    return false;
+  return edges.every((t) => {
+    const other = overlaps.find((o) => o.id === (t.left === c.id ? t.right : t.left));
+    if (!other || t.frames >= c.length) return false;
+    return t.left === c.id ? clipEnd(c) - other.start === t.frames : clipEnd(other) - c.start === t.frames;
+  });
 }
