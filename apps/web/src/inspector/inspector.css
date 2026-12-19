@@ -1,0 +1,81 @@
+.motion-inspector {
+  height: 100%;
+  overflow: auto;
+  padding: 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.motion-inspector fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+}
+.motion-inspector dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  border-block: 1px solid var(--border);
+  padding: 12px 0;
+  margin: 14px 0;
+}
+.motion-inspector dt,
+.motion-inspector label span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.motion-inspector dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.motion-inspector h3 {
+  font-size: 13px;
+  margin: 16px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.motion-fields,
+.motion-channels {
+  display: grid;
+  gap: 10px;
+}
+.motion-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.motion-channels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.motion-channels label {
+  display: grid;
+  gap: 4px;
+  text-transform: capitalize;
+}
+.motion-inspector :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  padding: 7px 9px;
+  accent-color: var(--accent);
+}
+.motion-inspector input[type="color"] {
+  padding: 1px 3px;
+  height: 30px;
+  cursor: pointer;
+}
+.motion-inspector textarea {
+  resize: vertical;
+}
+.motion-inspector :focus-visible {
+  outline: 2px solid var(--accent);
+}
+.motion-fields label:has(input:is([type="color"], [type="checkbox"])) {
+  grid-template-columns: 1fr 54px;
+  align-items: center;
+}
