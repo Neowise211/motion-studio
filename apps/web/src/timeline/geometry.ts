@@ -1,9 +1,11 @@
 import {
   type Clip,
+  type Command,
   checkOccupancy,
   clipEnd,
   MAX_FRAMES,
   type Project,
+  simulate,
   TRACK_ACCEPTS,
 } from '@motion-studio/core';
 
@@ -97,8 +99,15 @@ export function draft(
   return trim(c, mode, delta, limit ?? MAX_FRAMES);
 }
 
-export function validDrop(project: Project, c: Clip) {
+export function dropCommand({ id, start, trackId, length }: Clip, mode: Mode): Command {
+  return mode === 'move' ? { op: 'clip.move', id, start, trackId } : { op: 'clip.trim', id, start, length };
+}
+
+export function validDrop(project: Project, c: Clip, mode: Mode = 'move') {
   const track = project.tracks.find((t) => t.id === c.trackId);
   if (!track || track.locked || !TRACK_ACCEPTS[track.kind].includes(c.kind)) return false;
+  // Only the reducer knows how to resize or detach an existing transition.
+  if (Object.values(project.transitions).some((t) => t.left === c.id || t.right === c.id))
+    return simulate(project, [dropCommand(c, mode)]).ok;
   return !checkOccupancy({ clips: { ...project.clips, [c.id]: c }, transitions: project.transitions });
 }

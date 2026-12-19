@@ -14,10 +14,10 @@ import {
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
-import { addKey, transitionBatch } from './animation';
+import { addKey, nextMarkerLabel, transitionBatch } from './animation';
 import { ClipView } from './ClipView';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
-import { clamp, draft, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
+import { clamp, draft, dropCommand, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
 import './timeline.css';
 
@@ -58,7 +58,9 @@ function addMarker() {
         op: 'marker.set',
         id: newId('mrk'),
         at: playhead.frame,
-        label: `Marker ${Object.keys(useEditor.getState().project?.markers ?? {}).length + 1}`,
+        label: nextMarkerLabel(
+          Object.values(useEditor.getState().project?.markers ?? {}).map((m) => m.label),
+        ),
       },
     ],
     'Add marker',
@@ -257,15 +259,14 @@ function Board({ project }: { project: Project }) {
     });
     const trackId = row?.dataset.track;
     const next = draft(project, c, d.mode, trackId ?? c.trackId, dx, zoom, d.targets, playhead.frame);
-    const valid = !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next);
+    const valid =
+      !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next, d.mode);
     if (!finish) {
       setFloating({ clip: next, valid });
       return;
     }
     if (!valid || (next.start === c.start && next.length === c.length && next.trackId === c.trackId)) return;
-    if (d.mode === 'move')
-      send([{ op: 'clip.move', id: c.id, start: next.start, trackId: next.trackId }], 'Move clip');
-    else send([{ op: 'clip.trim', id: c.id, start: next.start, length: next.length }], 'Trim clip');
+    send([dropCommand(next, d.mode)], d.mode === 'move' ? 'Move clip' : 'Trim clip');
   }
   return (
     <div className="tl">
@@ -284,28 +285,30 @@ function Board({ project }: { project: Project }) {
         <button type="button" disabled={!selected.length} onClick={remove}>
           Delete
         </button>
-        <select
-          aria-label="Keyframe channel"
-          title="Alt-click a clip to add a key at the playhead"
-          value={channel}
-          onChange={(e) => setChannel(ChannelSchema.parse(e.target.value))}
-        >
-          {ChannelSchema.options.map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
-        <button type="button" title="Add marker (M)" onClick={addMarker}>
-          ⚑ Marker
-        </button>
-        <select
-          aria-label="Transition type"
-          value={kind}
-          onChange={(e) => setKind(TransitionSchema.shape.kind.parse(e.target.value))}
-        >
-          {TransitionSchema.shape.kind.options.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
-        </select>
+        <div className="tl-animation-tools">
+          <select
+            aria-label="Keyframe channel"
+            title="Alt-click a clip to add a key at the playhead"
+            value={channel}
+            onChange={(e) => setChannel(ChannelSchema.parse(e.target.value))}
+          >
+            {ChannelSchema.options.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+          <button type="button" title="Add marker (M)" onClick={addMarker}>
+            ⚑ Marker
+          </button>
+          <select
+            aria-label="Transition type"
+            value={kind}
+            onChange={(e) => setKind(TransitionSchema.shape.kind.parse(e.target.value))}
+          >
+            {TransitionSchema.shape.kind.options.map((option) => (
+              <option key={option}>{option}</option>
+            ))}
+          </select>
+        </div>
         <Help />
         <label>
           −

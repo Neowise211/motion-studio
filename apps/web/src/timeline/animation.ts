@@ -14,15 +14,27 @@ import {
 export function addKey(c: Clip, channel: Channel, frame: number): Command[] {
   if (!clipContains(c, frame)) return [];
   const at = sourceFrameAt(c, frame);
-  const existing = c.keys[channel]?.find((k) => k.at === at);
+  if (c.keys[channel]?.some((k) => k.at === at)) return [];
   return [
     {
       op: 'key.set',
       id: c.id,
       channel,
-      key: existing ?? { at, value: channelValueAt(c, channel, at), ease: 'linear' },
+      key: { at, value: channelValueAt(c, channel, at), ease: 'linear' },
     },
   ];
+}
+
+export function nextMarkerLabel(labels: string[]) {
+  let highest = 0n;
+  for (const label of labels) {
+    const match = /^Marker (\d+)$/.exec(label);
+    if (match?.[1]) {
+      const number = BigInt(match[1]);
+      if (number > highest) highest = number;
+    }
+  }
+  return `Marker ${highest + 1n}`;
 }
 
 // Limit the transition to the free frames between neighbouring overlap windows.
