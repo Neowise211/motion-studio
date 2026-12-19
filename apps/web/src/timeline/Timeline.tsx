@@ -68,9 +68,11 @@ function Board({ project }: { project: Project }) {
   const zoom = useEditor((s) => s.zoom);
   const selection = useEditor((s) => s.selection);
   const proposal = useEditor((s) => s.previewProposal);
-  const ghosts = useMemo(() => preview(project, proposal), [project, proposal]);
+  const candidate = useEditor((s) => s.previewProject);
+  const ghosts = useMemo(() => preview(project, proposal, candidate), [project, proposal, candidate]);
+  const ghostTracks = candidate && ghosts.length ? candidate.tracks : project.tracks;
   const rows = useMemo(() => indexTracks(project), [project]);
-  const tracks = useMemo(() => project.tracks.slice().reverse(), [project]);
+  const tracks = useMemo(() => ghostTracks.slice().reverse(), [ghostTracks]);
   const { line, clock } = useClock(zoom);
   const scroll = useRef<HTMLDivElement>(null);
   const corner = useRef<HTMLDivElement>(null);

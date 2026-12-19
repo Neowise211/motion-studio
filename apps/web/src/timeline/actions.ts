@@ -1,13 +1,4 @@
-import {
-  type Clip,
-  type Command,
-  clipEnd,
-  NotImplementedError,
-  newId,
-  type Project,
-  type Proposal,
-  simulate,
-} from '@motion-studio/core';
+import { type Clip, type Command, clipEnd, newId, type Project, type Proposal } from '@motion-studio/core';
 import { playhead, useEditor } from '../state/store';
 
 export function send(commands: Command[], label: string) {
@@ -41,19 +32,12 @@ export function concat(selected: Clip[]) {
       'Concat selected',
     );
 }
-export function preview(project: Project, proposal: Proposal | null) {
-  if (!proposal || proposal.projectId !== project.id || proposal.baseRevision !== project.revision) return [];
-  let candidate: Project | undefined;
-  try {
-    const result = simulate(project, proposal.commands);
-    if (result.ok) candidate = result.value.project;
-  } catch (error) {
-    if (!(error instanceof NotImplementedError)) throw error;
-  }
-  return proposal.changedIds.flatMap((id) => {
-    const added = proposal.commands.find((cmd) => cmd.op === 'clip.add' && cmd.clip.id === id);
-    const c =
-      candidate?.clips[id] ?? project.clips[id] ?? (added?.op === 'clip.add' ? added.clip : undefined);
-    return c ? [c] : [];
-  });
+export function preview(project: Project, proposal: Proposal | null, candidate: Project | null) {
+  if (
+    proposal?.status !== 'pending' ||
+    proposal.projectId !== project.id ||
+    proposal.baseRevision !== project.revision
+  )
+    return [];
+  return proposal.changedIds.flatMap((id) => candidate?.clips[id] ?? project.clips[id] ?? []);
 }
