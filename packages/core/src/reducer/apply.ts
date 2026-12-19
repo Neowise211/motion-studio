@@ -3,7 +3,7 @@ import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditErrorCode } from '../errors';
 import { materializeProps } from '../fields';
-import type { MotionClip, Project } from '../model';
+import type { MotionClip, Project, Transition } from '../model';
 import { clipEnd, sourceFrameAt } from '../time';
 import type { PreparedDefinitions } from '../writer';
 
@@ -21,7 +21,30 @@ function duplicate(...path: string[]): never {
   throw new Rejection('DUPLICATE_ID', 'Choose a new id.', path);
 }
 
-export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) {
+function overlap(p: Project, edge: Transition) {
+  const left = p.clips[edge.left];
+  const right = p.clips[edge.right];
+  if (!left || !right || left.trackId !== right.trackId) return 0;
+  return Math.max(0, clipEnd(left) - right.start);
+}
+
+// Wait for both ends of a group move before dropping edges. Explicit declarations
+// remain subject to exact occupancy validation, regardless of command order.
+export function reconcileTransitions(p: Project, edited: Set<string>, commands: readonly AnyCommand[]) {
+  if (!edited.size) return;
+  const explicit = new Set(commands.flatMap((c) => (c.op === 'transition.set' ? [c.transition.id] : [])));
+  for (const edge of Object.values(p.transitions)) {
+    if (explicit.has(edge.id) || !(edited.has(edge.left) || edited.has(edge.right))) continue;
+    const left = p.clips[edge.left];
+    const right = p.clips[edge.right];
+    if (!left || !right) continue;
+    const frames = overlap(p, edge);
+    if (frames >= 2 && frames < Math.min(left.length, right.length)) edge.frames = frames;
+    else delete p.transitions[edge.id];
+  }
+}
+
+export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions, edited: Set<string>) {
   function fillDefaults(clip: MotionClip) {
     const fields = fieldsFor(p, clip.component);
     // Keep unknown keys so strict validation can report them at the end of the batch.
@@ -155,10 +178,12 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       return;
     case 'clip.move':
       unlocked(c.trackId, 'trackId');
+      edited.add(c.id);
       clip.trackId = c.trackId;
       clip.start = c.start;
       return;
     case 'clip.trim':
+      edited.add(c.id);
       clip.in = sourceFrameAt(clip, c.start);
       clip.start = c.start;
       clip.length = c.length;
@@ -168,11 +193,12 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       if (c.at <= clip.start || c.at >= clipEnd(clip))
         throw new Rejection('OUT_OF_RANGE', 'Cut strictly inside the clip.', ['at']);
       for (const edge of Object.values(p.transitions)) {
+        const frames = edited.has(edge.left) || edited.has(edge.right) ? overlap(p, edge) : edge.frames;
         if (edge.left === clip.id) {
-          if (c.at >= clipEnd(clip) - edge.frames)
+          if (c.at >= clipEnd(clip) - frames)
             throw new Rejection('OUT_OF_RANGE', 'Cut before the outgoing transition.', ['at']);
           edge.left = c.rightId;
-        } else if (edge.right === clip.id && c.at <= clip.start + edge.frames) {
+        } else if (edge.right === clip.id && c.at <= clip.start + frames) {
           throw new Rejection('OUT_OF_RANGE', 'Cut after the incoming transition.', ['at']);
         }
       }
@@ -184,6 +210,7 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       right.length = clipEnd(clip) - c.at;
       clip.length = c.at - clip.start;
       p.clips[c.rightId] = right;
+      if (edited.has(clip.id)) edited.add(c.rightId);
       return;
     }
     case 'clip.value':

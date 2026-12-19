@@ -12,7 +12,7 @@ import {
   type UndoRequest,
 } from './history';
 import { FPS, PRESET_SIZE, type Preset, type Project, type Track } from './model';
-import { apply, Rejection } from './reducer/apply';
+import { apply, Rejection, reconcileTransitions } from './reducer/apply';
 import { validate } from './reducer/validate';
 
 enablePatches();
@@ -91,6 +91,7 @@ function run(
   let index = 0;
   try {
     const [next, patches, inversePatches] = immer.produceWithPatches(project, (draft) => {
+      const edited = new Set<string>();
       for (const [i, command] of commands.entries()) {
         index = i;
         const schema = command?.op === 'asset.register' ? InternalCommandSchema : CommandSchema;
@@ -108,8 +109,9 @@ function run(
                 : 'INVALID_INPUT';
           throw new Rejection(code, issue?.message ?? 'Check the command fields.', path);
         }
-        apply(draft, parsed.data, prepared);
+        apply(draft, parsed.data, prepared, edited);
       }
+      reconcileTransitions(draft, edited, commands);
       const error = validate(draft, commands);
       if (error) {
         index = error.commandIndex ?? 0;

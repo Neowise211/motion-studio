@@ -1,4 +1,4 @@
-import { original } from 'immer';
+import { isDraft, original } from 'immer';
 import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditError, EditErrorCode } from '../errors';
@@ -123,7 +123,8 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
   const conflict = checkOccupancy(p);
   if (conflict) {
     const ids = [...conflict.ids];
-    for (const edge of Object.values(original(p)?.transitions ?? {})) {
+    const before = isDraft(p) ? original(p) : undefined;
+    for (const edge of Object.values(before?.transitions ?? {})) {
       if (ids.includes(edge.left) && ids.includes(edge.right)) ids.push(edge.id);
     }
     report('OVERLAP', conflict.message, ids, 'start');

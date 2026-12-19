@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
-import { apply, projectWithVideo, tryApply, videoClip } from '../../../tests/acceptance/helpers';
-import { undo } from './writer';
+import { apply, projectWithVideo, trackId, tryApply, videoClip } from '../../../tests/acceptance/helpers';
+import { validate } from './reducer/validate';
+import { redo, undo } from './writer';
 
 const fade = {
   op: 'transition.set',
@@ -14,6 +15,68 @@ function setup() {
     fade,
   ]);
 }
+
+it('reports overlap on a plain project without calling original on a non-draft', () => {
+  const { project } = setup();
+  expect(validate({ ...project, transitions: {} }, [])).toMatchObject({ code: 'OVERLAP' });
+});
+
+it('resizes an attached edge with a move and replays both changes in one history step', () => {
+  const s = setup();
+  const next = apply(s, [{ op: 'clip.move', id: 'clip_b', trackId: trackId(s.project, 'video'), start: 28 }]);
+  expect(next.project.transitions.trn_fade).toEqual({ ...fade.transition, frames: 2 });
+  expect(next.past).toHaveLength(s.past.length + 1);
+  const restored = undo(next, {
+    projectId: s.project.id,
+    expectedRevision: next.project.revision,
+    requestId: 'req_back',
+  });
+  if (!restored.ok) throw Error(restored.error.message);
+  expect(restored.value.receipt.changedIds.sort()).toEqual(['clip_b', 'trn_fade']);
+  expect(restored.value.state.project).toMatchObject({
+    clips: s.project.clips,
+    transitions: s.project.transitions,
+  });
+  const replay = redo(restored.value.state, {
+    projectId: s.project.id,
+    expectedRevision: restored.value.receipt.revision,
+    requestId: 'req_again',
+  });
+  expect(replay).toMatchObject({
+    value: { state: { project: { clips: next.project.clips, transitions: next.project.transitions } } },
+  });
+});
+
+it('grows a transition on trim and removes it on a hard cut or change of track', () => {
+  const s = setup();
+  const trim = { op: 'clip.trim', id: 'clip_a', start: 0, length: 34 } as const;
+  expect(apply(s, [trim]).project.transitions.trn_fade?.frames).toBe(10);
+  expect(apply(s, [{ ...trim, length: 24 }]).project.transitions).toEqual({});
+  expect(
+    apply(s, [{ op: 'clip.move', id: 'clip_b', start: 24, trackId: trackId(s.project, 'overlay') }]).project
+      .transitions,
+  ).toEqual({});
+  expect(tryApply(s, [{ ...trim, length: 25 }])).toMatchObject({ error: { code: 'OVERLAP' } });
+});
+
+it('uses final positions across a group move and honors explicit declarations', () => {
+  const s = setup();
+  const move = { op: 'clip.move', id: 'clip_b', trackId: trackId(s.project, 'video'), start: 64 } as const;
+  const next = apply(s, [move, { ...move, id: 'clip_a', start: 42 }]);
+  expect(next.project.transitions.trn_fade?.frames).toBe(8);
+  expect(tryApply(s, [fade, { ...move, start: 25 }])).toMatchObject({ error: { code: 'OVERLAP' } });
+});
+
+it('checks a split against the resized window and follows the outgoing edge', () => {
+  const s = setup();
+  const trim = { op: 'clip.trim', id: 'clip_a', start: 0, length: 34 } as const;
+  const split = { op: 'clip.split', id: 'clip_a', rightId: 'clip_c', at: 26 } as const;
+  expect(tryApply(s, [trim, split])).toMatchObject({ error: { code: 'OUT_OF_RANGE' } });
+  expect(apply(s, [trim, { ...split, at: 20 }]).project.transitions.trn_fade).toMatchObject({
+    left: 'clip_c',
+    frames: 10,
+  });
+});
 
 it('rejects nested, duplicate, dangling and reversed transition declarations', () => {
   const s = setup();
