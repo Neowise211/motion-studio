@@ -5,46 +5,104 @@ import {
   clipEnd,
   MAX_FRAMES,
   type Project,
+  type Transition,
 } from '@motion-studio/core';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
-import { playhead, useEditor } from '../state/store';
+import { playhead } from '../state/store';
 import { send } from './actions';
-import { transitionBatch } from './animation';
+import { addKey, transitionBatch } from './animation';
 import { clamp, frames, visible } from './geometry';
 
-export function Diamonds({ clip, zoom, channel }: { clip: Clip; zoom: number; channel: Channel }) {
-  return ChannelSchema.options
-    .slice()
-    .sort((a, b) => Number(a === channel) - Number(b === channel))
-    .flatMap(
-      (name) =>
-        clip.keys[name]?.map((k) => {
-          const offset = k.at - clip.in;
-          if (offset < 0 || offset >= clip.length) return null;
-          const frame = clip.start + offset;
-          return (
-            <button
-              key={name + k.at}
-              className="tl-key"
-              data-channel={name}
-              data-at={k.at}
-              data-owner={clip.id}
-              type="button"
-              title={`${name} · ${frame}f · ${k.value}`}
-              style={{ left: frame * zoom }}
-              onClick={() => {
-                useEditor.getState().select([clip.id]);
-                playhead.seek(frame);
+export function KeyLanes({
+  clip,
+  zoom,
+  channel,
+  locked,
+}: {
+  clip: Clip;
+  zoom: number;
+  channel: Channel;
+  locked: boolean;
+}) {
+  const [focus, setFocus] = useState<{ name: Channel; at: number } | null>(null);
+  return ChannelSchema.options.map((name) => {
+    const keys = clip.keys[name]?.filter((k) => k.at >= clip.in && k.at < clip.in + clip.length) ?? [];
+    if (name !== channel && !keys.length) return null;
+    const current = focus?.name === name ? keys.find((k) => k.at === focus.at) : undefined;
+    return (
+      <div key={name} className="tl-row tl-keys">
+        <div className="tl-header">
+          <button
+            type="button"
+            disabled={locked}
+            title={`Add ${name} key at playhead`}
+            aria-label={`Add ${name} key at playhead`}
+            onClick={() => send(addKey(clip, name, playhead.frame), 'Set key')}
+          >
+            + ◆
+          </button>
+          <span>{name}</span>
+          {current && (
+            <input
+              key={`${current.at}:${current.value}`}
+              type="number"
+              step="any"
+              aria-label={`${name} key value`}
+              disabled={locked}
+              defaultValue={current.value}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') {
+                  e.currentTarget.value = String(current.value);
+                  e.currentTarget.blur();
+                }
               }}
-            >
-              ◆
-            </button>
-          );
-        }) ?? [],
+              onBlur={(e) => {
+                const value = e.currentTarget.valueAsNumber;
+                if (!Number.isFinite(value)) e.currentTarget.value = String(current.value);
+                else if (value !== current.value)
+                  send(
+                    [{ op: 'key.set', id: clip.id, channel: name, key: { ...current, value } }],
+                    'Edit key',
+                  );
+              }}
+            />
+          )}
+        </div>
+        <div className="tl-lane">
+          <div className="tl-curve" style={{ left: clip.start * zoom, width: clip.length * zoom }} />
+          {keys.map((k) => {
+            const frame = clip.start + k.at - clip.in;
+            const title = `${name} · source ${k.at}f · ${k.value}`;
+            return (
+              <button
+                key={k.at}
+                className="tl-key"
+                data-channel={name}
+                data-at={k.at}
+                data-owner={clip.id}
+                type="button"
+                aria-label={title}
+                title={title}
+                aria-pressed={current === k}
+                style={{ left: frame * zoom }}
+                onClick={() => {
+                  setFocus({ name, at: k.at });
+                  playhead.seek(frame);
+                }}
+              >
+                ◆
+              </button>
+            );
+          })}
+        </div>
+      </div>
     );
+  });
 }
 
 export function Cuts({
+  kind,
   row,
   project,
   zoom,
@@ -52,6 +110,7 @@ export function Cuts({
   to,
   locked,
 }: {
+  kind: Transition['kind'];
   row: Clip[];
   project: Project;
   zoom: number;
@@ -66,7 +125,7 @@ export function Cuts({
     if (!left) return null;
     const edge = edges.find((t) => t.right === right.id);
     if (!edge && clipEnd(left) !== right.start) return null;
-    const label = edge ? `Remove ${edge.kind} · ${edge.frames}f` : 'Add fade';
+    const label = edge ? `Remove ${edge.kind} · ${edge.frames}f` : `Add ${kind}`;
     const overLimit = row.length - index >= 100;
     return (
       <button
@@ -78,7 +137,7 @@ export function Cuts({
         disabled={locked || overLimit || (!edge && Math.min(left.length, right.length) < 3)}
         style={{ left: (right.start + (edge?.frames ?? 0) / 2) * zoom }}
         data-active={!!edge}
-        onClick={() => send(transitionBatch(row, index, edge), label)}
+        onClick={() => send(transitionBatch(row, index, edge, kind), label)}
       >
         {edge ? '◀▶' : '+'}
       </button>
@@ -122,6 +181,7 @@ export function Markers({ project, zoom }: { project: Project; zoom: number }) {
             key={m.id}
             type="button"
             className="tl-marker"
+            data-marker={m.id}
             title={m.label}
             style={{ left: (draft?.id === m.id ? draft.at : m.at) * zoom }}
             onPointerDown={(e) => {
@@ -161,8 +221,10 @@ export function Help() {
           'Shift + ←  →': 'Step ten frames',
           S: 'Split selection',
           M: 'Add marker',
+          K: 'Key selected clip',
+          'Click ◆': 'Seek and edit key value',
           'Alt + click clip': 'Key channel at playhead',
-          Delete: 'Remove focused key or selected clips',
+          Delete: 'Remove focused key, marker or selected clips',
           '⌘ / Ctrl + Z': 'Undo',
           'Shift + ⌘ / Ctrl + Z': 'Redo',
           Esc: 'Cancel drag',

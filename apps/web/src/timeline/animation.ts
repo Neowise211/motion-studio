@@ -26,7 +26,12 @@ export function addKey(c: Clip, channel: Channel, frame: number): Command[] {
 }
 
 // Limit the fade to the free frames between neighbouring overlap windows.
-export function transitionBatch(row: Clip[], index: number, edge?: Transition): Command[] {
+export function transitionBatch(
+  row: Clip[],
+  index: number,
+  edge?: Transition,
+  kind: Transition['kind'] = 'fade',
+): Command[] {
   const left = row[index - 1],
     right = row[index],
     last = row.at(-1);
@@ -54,7 +59,7 @@ export function transitionBatch(row: Clip[], index: number, edge?: Transition): 
       ? { op: 'transition.remove', id: edge.id }
       : {
           op: 'transition.set',
-          transition: { id: newId('trn'), left: left.id, right: right.id, kind: 'fade', frames },
+          transition: { id: newId('trn'), left: left.id, right: right.id, kind, frames },
         },
   ];
 }

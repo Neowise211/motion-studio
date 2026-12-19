@@ -34,7 +34,9 @@ it('clamps both ends and preserves source alignment', () => {
 it('windows half-open spans and rejects collisions and incompatible tracks', () => {
   const row = Array.from({ length: 500 }, (_, i) => ({ ...c, id: `clip_${i}`, start: i * 30 }));
   expect(visible(row, 30, 90)).toEqual(row.slice(1, 3));
-  expect(validDrop(project, row, c)).toBe(false);
-  expect(validDrop(project, [], { ...c, trackId: project.tracks[2]?.id ?? '' })).toBe(false);
-  expect(validDrop(project, [c], c)).toBe(true);
+  expect(validDrop({ ...project, clips: Object.fromEntries(row.map((item) => [item.id, item])) }, c)).toBe(
+    false,
+  );
+  expect(validDrop(project, { ...c, trackId: project.tracks[2]?.id ?? '' })).toBe(false);
+  expect(validDrop({ ...project, clips: { [c.id]: c } }, c)).toBe(true);
 });

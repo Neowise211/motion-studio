@@ -1,4 +1,11 @@
-import { type Clip, clipEnd, MAX_FRAMES, type Project, TRACK_ACCEPTS } from '@motion-studio/core';
+import {
+  type Clip,
+  checkOccupancy,
+  clipEnd,
+  MAX_FRAMES,
+  type Project,
+  TRACK_ACCEPTS,
+} from '@motion-studio/core';
 
 export const pixels = (frame: number, zoom: number) => frame * zoom;
 export const frames = (px: number, zoom: number) => Math.round(px / zoom);
@@ -90,17 +97,8 @@ export function draft(
   return trim(c, mode, delta, limit ?? MAX_FRAMES);
 }
 
-export function validDrop(project: Project, row: Clip[], c: Clip) {
+export function validDrop(project: Project, c: Clip) {
   const track = project.tracks.find((t) => t.id === c.trackId);
   if (!track || track.locked || !TRACK_ACCEPTS[track.kind].includes(c.kind)) return false;
-  const overlaps = visible(row, c.start, clipEnd(c)).filter((other) => other.id !== c.id);
-  // The incoming and outgoing overlap must both survive a trim.
-  const edges = Object.values(project.transitions).filter((t) => t.left === c.id || t.right === c.id);
-  if (overlaps.length !== edges.length || edges.reduce((sum, t) => sum + t.frames, 0) > c.length)
-    return false;
-  return edges.every((t) => {
-    const other = overlaps.find((o) => o.id === (t.left === c.id ? t.right : t.left));
-    if (!other || t.frames >= c.length) return false;
-    return t.left === c.id ? clipEnd(c) - other.start === t.frames : clipEnd(other) - c.start === t.frames;
-  });
+  return !checkOccupancy({ clips: { ...project.clips, [c.id]: c }, transitions: project.transitions });
 }

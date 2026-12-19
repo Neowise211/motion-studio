@@ -47,15 +47,16 @@ it('avoids triple overlaps and impossible cuts', () => {
   expect(transitionBatch([clip, { ...b, length: 2 }], 1)).toEqual([]);
 });
 
-it('keeps declared overlaps while trimming an outside edge', () => {
+it('follows core occupancy for declared overlaps when trimming an outside edge', () => {
   const right = { ...b, start: 32 };
   const project = {
     ...createProject({ name: 'Test', preset: '16:9' }),
+    clips: { [clip.id]: clip, [right.id]: right },
     tracks: [
       { id: 'trk_a', name: 'Captions', kind: 'caption' as const, locked: false, muted: false, hidden: false },
     ],
     transitions: { trn_a: { id: 'trn_a', left: clip.id, right: right.id, frames: 8, kind: 'fade' as const } },
   };
-  expect(validDrop(project, [clip, right], { ...right, length: 25 })).toBe(true);
-  expect(validDrop(project, [clip, right], { ...right, start: 40 })).toBe(false);
+  expect(validDrop(project, { ...right, length: 25 })).toBe(true);
+  expect(validDrop(project, { ...right, start: 40 })).toBe(false);
 });
