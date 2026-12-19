@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.vite/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.motion-studio/
+evidence/
+test-results/
+playwright-report/
+.DS_Store
+*.tsbuildinfo
+out/
+__pycache__/
+*.py[cod]
