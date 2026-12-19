@@ -146,7 +146,13 @@ it('adds a first key from the static value and inserts interpolated keys on the 
     [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 30, value: 30, ease: 'linear' } }],
     'Add keyframe',
   );
-  fireEvent.change(screen.getByLabelText('x'), { target: { value: '17' } });
+  const x = screen.getByLabelText('x');
+  dispatch.mockClear();
+  fireEvent.change(x, { target: { value: '1' } });
+  fireEvent.change(x, { target: { value: '17' } });
+  expect(dispatch).not.toHaveBeenCalled();
+  fireEvent.blur(x);
+  expect(dispatch).toHaveBeenCalledOnce();
   expect(dispatch).toHaveBeenLastCalledWith(
     [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 30, value: 17, ease: 'linear' } }],
     'Add keyframe',
@@ -157,7 +163,13 @@ it('updates the indicator on seek and preserves the current key easing during ed
   renderTrimmed();
   act(() => playhead.set(120));
   expect(button('Remove x keyframe').getAttribute('aria-pressed')).toBe('true');
-  fireEvent.change(screen.getByLabelText('x'), { target: { value: '63' } });
+  const x = screen.getByLabelText('x');
+  fireEvent.change(x, { target: { value: '6' } });
+  fireEvent.change(x, { target: { value: '63' } });
+  expect(dispatch).not.toHaveBeenCalled();
+  fireEvent.keyDown(x, { key: 'Enter' });
+  fireEvent.blur(x);
+  expect(dispatch).toHaveBeenCalledOnce();
   expect(dispatch).toHaveBeenCalledWith(
     [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 40, value: 63, ease: 'easeOut' } }],
     'Edit keyframe',
@@ -201,4 +213,29 @@ it('keeps the exact sample when adding a key from a rounded display', () => {
     [{ op: 'key.set', id: clip.id, channel: 'scale', key: { at: 1, value: 1 + 1 / 3, ease: 'linear' } }],
     'Add keyframe',
   );
+});
+
+it('keeps the focused input across seeks and discards stale drafts even on returning to the same frame', () => {
+  renderTrimmed();
+  const x = screen.getByLabelText('x') as HTMLInputElement;
+  x.focus();
+  fireEvent.change(x, { target: { value: '99' } });
+  act(() => playhead.set(120));
+  expect(screen.getByLabelText('x')).toBe(x);
+  expect(document.activeElement).toBe(x);
+  expect(x.value).toBe('50');
+  act(() => playhead.set(110));
+  expect(x.value).toBe('30');
+  fireEvent.blur(x);
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('ignores an empty or unchanged keyed value', () => {
+  renderTrimmed();
+  const x = screen.getByLabelText('x');
+  fireEvent.change(x, { target: { value: '' } });
+  fireEvent.keyDown(x, { key: 'Enter' });
+  fireEvent.change(x, { target: { value: '30.0' } });
+  fireEvent.blur(x);
+  expect(dispatch).not.toHaveBeenCalled();
 });
