@@ -1,0 +1,59 @@
+.motion-library {
+  height: 100%;
+  overflow: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.motion-library h3 {
+  font-size: 13px;
+  margin: 14px 0 6px;
+}
+.motion-library button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  padding: 8px;
+  cursor: pointer;
+}
+.motion-library button:first-of-type {
+  justify-content: center;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 650;
+}
+.motion-library button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.motion-library button:enabled:hover {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--text);
+}
+.motion-library b {
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  border-radius: 5px;
+  color: var(--accent);
+  font-size: 18px;
+  width: 40px;
+  height: 32px;
+}
+.motion-library small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.motion-library p {
+  line-height: 1.5;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0;
+}
