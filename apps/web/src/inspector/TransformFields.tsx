@@ -55,7 +55,8 @@ export function TransformFields({ clip }: { clip: Clip }) {
             <div key={channel} className="motion-channel">
               <label htmlFor={prefix + channel}>{label}</label>
               <NumericInput
-                key={keyed ? at : 'static'}
+                key={id}
+                keyframe={keyed ? at : undefined}
                 id={prefix + channel}
                 disabled={keyed && !inside}
                 step={channel === 'opacity' || channel === 'volume' || channel === 'scale' ? 0.01 : 1}

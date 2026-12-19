@@ -16,6 +16,7 @@ export type FieldsFormProps = {
 export function NumericInput({
   id,
   disabled,
+  keyframe,
   value,
   min,
   max,
@@ -24,13 +25,30 @@ export function NumericInput({
 }: {
   id?: string;
   disabled?: boolean;
+  /** Defer a keyed edit until blur or Enter and discard it if the source frame changes. */
+  keyframe?: number;
   value: number;
   min?: number;
   max?: number;
   step?: number;
   onChange: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ text: string; frame?: number } | null>(null);
+  if (draft && draft.frame !== keyframe) setDraft(null);
+
+  function emit(input: HTMLInputElement) {
+    if (
+      Number.isFinite(input.valueAsNumber) &&
+      !input.validity.rangeOverflow &&
+      !input.validity.rangeUnderflow
+    )
+      onChange(input.valueAsNumber);
+  }
+
+  function finish(input: HTMLInputElement) {
+    if (keyframe !== undefined && draft && !disabled && input.valueAsNumber !== value) emit(input);
+    setDraft(null);
+  }
   return (
     <input
       id={id}
@@ -39,17 +57,18 @@ export function NumericInput({
       min={min}
       max={max}
       step={step ?? 'any'}
-      value={draft ?? value}
+      value={draft?.text ?? value}
       onChange={({ currentTarget: input }) => {
-        setDraft(input.value);
-        if (
-          Number.isFinite(input.valueAsNumber) &&
-          !input.validity.rangeOverflow &&
-          !input.validity.rangeUnderflow
-        )
-          onChange(input.valueAsNumber);
+        setDraft({ text: input.value, frame: keyframe });
+        if (keyframe === undefined) emit(input);
       }}
-      onBlur={() => setDraft(null)}
+      onBlur={(event) => finish(event.currentTarget)}
+      onKeyDown={(event) => {
+        if (keyframe !== undefined && event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          finish(event.currentTarget);
+        }
+      }}
     />
   );
 }
