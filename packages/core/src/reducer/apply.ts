@@ -91,13 +91,45 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       return;
     }
     case 'transition.set':
-    case 'transition.remove':
-    case 'key.set':
-    case 'key.remove':
-      throw new Rejection('INVALID_INPUT', 'This command requires M5.', ['op']);
+    case 'transition.remove': {
+      const id = c.op === 'transition.set' ? c.transition.id : c.id;
+      const old = p.transitions[id];
+      if (old) {
+        editable(old.left);
+        editable(old.right);
+      }
+      if (c.op === 'transition.remove') {
+        if (!old) missing('id');
+        delete p.transitions[id];
+      } else {
+        for (const side of ['left', 'right'] as const) {
+          const endpoint = p.clips[c.transition[side]];
+          if (endpoint) unlocked(endpoint.trackId, 'transition', side);
+        }
+        p.transitions[id] = c.transition;
+      }
+      return;
+    }
   }
   const clip = editable(c.id);
   switch (c.op) {
+    case 'key.set': {
+      const { channel } = c;
+      clip.keys[channel] ??= [];
+      const keys = clip.keys[channel];
+      const i = keys.findIndex((k) => k.at >= c.key.at);
+      if (i < 0) keys.push(c.key);
+      else if (keys[i]?.at === c.key.at) keys[i] = c.key;
+      else keys.splice(i, 0, c.key);
+      return;
+    }
+    case 'key.remove': {
+      const keys = clip.keys[c.channel];
+      const i = keys?.findIndex((k) => k.at === c.at) ?? -1;
+      if (!keys || i < 0) missing('at');
+      keys.splice(i, 1);
+      return;
+    }
     case 'clip.remove':
       for (const edge of Object.values(p.transitions)) {
         if (edge.left === c.id || edge.right === c.id) {
@@ -122,6 +154,15 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) 
       if (p.clips[c.rightId]) duplicate('rightId');
       if (c.at <= clip.start || c.at >= clipEnd(clip))
         throw new Rejection('OUT_OF_RANGE', 'Cut strictly inside the clip.', ['at']);
+      for (const edge of Object.values(p.transitions)) {
+        if (edge.left === clip.id) {
+          if (c.at >= clipEnd(clip) - edge.frames)
+            throw new Rejection('OUT_OF_RANGE', 'Cut before the outgoing transition.', ['at']);
+          edge.left = c.rightId;
+        } else if (edge.right === clip.id && c.at <= clip.start + edge.frames) {
+          throw new Rejection('OUT_OF_RANGE', 'Cut after the incoming transition.', ['at']);
+        }
+      }
       // Newly inserted objects are not Immer proxies. Keep both halves independent even within this batch.
       const right = structuredClone(isDraft(clip) ? current(clip) : clip);
       right.id = c.rightId;
