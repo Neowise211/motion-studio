@@ -1,12 +1,15 @@
 import { BUILTIN_CATALOG, createProject, type MotionClip, materializeProps } from '@motion-studio/core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { playhead } from '../state/store';
 import { Inspector } from './Inspector';
 
 const { dispatch } = vi.hoisted(() => ({ dispatch: vi.fn(async () => ({ ok: true })) }));
-vi.mock('../state/store', () => {
+vi.mock('../state/store', async (importOriginal) => {
+  const { playhead } = await importOriginal<typeof import('../state/store')>();
   const state = () => ({ project: current(), selection: [clip.id], dispatch });
   return {
+    playhead,
     useEditor: Object.assign((selector: (s: ReturnType<typeof state>) => unknown) => selector(state()), {
       getState: state,
     }),
@@ -31,6 +34,8 @@ const current = vi.fn(() => fixture);
 afterEach(() => {
   current.mockReturnValue(fixture);
   cleanup();
+  playhead.set(0);
+  vi.restoreAllMocks();
   vi.useRealTimers();
   dispatch.mockClear();
 });
@@ -99,5 +104,101 @@ it('uses generated fields without executing the definition', async () => {
   expect(dispatch).toHaveBeenCalledWith(
     [{ op: 'clip.props', id: clip.id, patch: { active: true } }],
     'Edit props',
+  );
+});
+
+function renderTrimmed() {
+  const trimmed: MotionClip = {
+    ...clip,
+    start: 100,
+    in: 20,
+    length: 40,
+    values: { rotate: 12 },
+    keys: {
+      x: [
+        { at: 10, value: 0, ease: 'linear' },
+        { at: 20, value: 10, ease: 'linear' },
+        { at: 40, value: 50, ease: 'easeOut' },
+        { at: 60, value: 80, ease: 'linear' },
+      ],
+    },
+  };
+  current.mockReturnValue({ ...project, clips: { [clip.id]: trimmed } });
+  playhead.set(110);
+  render(<Inspector />);
+}
+function button(name: string) {
+  return screen.getByRole('button', { name }) as HTMLButtonElement;
+}
+
+it('adds a first key from the static value and inserts interpolated keys on the source clock', () => {
+  renderTrimmed();
+  for (const name of ['x', 'y', 'scale', 'rotation', 'opacity'])
+    expect(button(`Add ${name} keyframe`).getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(button('Add rotation keyframe'));
+  expect(dispatch).toHaveBeenCalledWith(
+    [{ op: 'key.set', id: clip.id, channel: 'rotate', key: { at: 30, value: 12, ease: 'linear' } }],
+    'Add keyframe',
+  );
+  expect((screen.getByLabelText('x') as HTMLInputElement).value).toBe('30');
+  fireEvent.click(button('Add x keyframe'));
+  expect(dispatch).toHaveBeenCalledWith(
+    [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 30, value: 30, ease: 'linear' } }],
+    'Add keyframe',
+  );
+  fireEvent.change(screen.getByLabelText('x'), { target: { value: '17' } });
+  expect(dispatch).toHaveBeenLastCalledWith(
+    [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 30, value: 17, ease: 'linear' } }],
+    'Add keyframe',
+  );
+});
+
+it('updates the indicator on seek and preserves the current key easing during editing', () => {
+  renderTrimmed();
+  act(() => playhead.set(120));
+  expect(button('Remove x keyframe').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.change(screen.getByLabelText('x'), { target: { value: '63' } });
+  expect(dispatch).toHaveBeenCalledWith(
+    [{ op: 'key.set', id: clip.id, channel: 'x', key: { at: 40, value: 63, ease: 'easeOut' } }],
+    'Edit keyframe',
+  );
+  fireEvent.click(button('Remove x keyframe'));
+  expect(dispatch).toHaveBeenLastCalledWith(
+    [{ op: 'key.remove', id: clip.id, channel: 'x', at: 40 }],
+    'Remove keyframe',
+  );
+});
+
+it('seeks visible keys only and disables edits past the exclusive end', () => {
+  const seek = vi.spyOn(playhead, 'seek');
+  renderTrimmed();
+  fireEvent.click(button('Previous x keyframe'));
+  fireEvent.click(button('Next x keyframe'));
+  expect(seek.mock.calls).toEqual([[100], [120]]);
+  act(() => playhead.set(100));
+  expect(button('Previous x keyframe').disabled).toBe(true);
+  act(() => playhead.set(120));
+  expect(button('Next x keyframe').disabled).toBe(true);
+  act(() => playhead.set(140));
+  expect(button('Add x keyframe').disabled).toBe(true);
+  expect((screen.getByLabelText('x') as HTMLInputElement).disabled).toBe(true);
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('keeps the exact sample when adding a key from a rounded display', () => {
+  const keys: MotionClip['keys'] = {
+    scale: [
+      { at: 0, value: 1, ease: 'linear' },
+      { at: 3, value: 2, ease: 'linear' },
+    ],
+  };
+  current.mockReturnValue({ ...project, clips: { [clip.id]: { ...clip, keys } } });
+  playhead.set(clip.start + 1);
+  render(<Inspector />);
+  expect((screen.getByLabelText('scale') as HTMLInputElement).value).toBe('1.3333');
+  fireEvent.click(button('Add scale keyframe'));
+  expect(dispatch).toHaveBeenCalledWith(
+    [{ op: 'key.set', id: clip.id, channel: 'scale', key: { at: 1, value: 1 + 1 / 3, ease: 'linear' } }],
+    'Add keyframe',
   );
 });

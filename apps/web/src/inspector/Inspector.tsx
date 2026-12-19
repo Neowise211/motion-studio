@@ -1,15 +1,8 @@
-import {
-  BUILTIN_CATALOG,
-  CHANNEL_DEFAULTS,
-  ChannelSchema,
-  type Fields,
-  fieldsFor,
-  type MotionClip,
-  type Props,
-} from '@motion-studio/core';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { BUILTIN_CATALOG, type Fields, fieldsFor, type MotionClip, type Props } from '@motion-studio/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
-import { FieldsForm, NumericInput } from './FieldsForm';
+import { FieldsForm } from './FieldsForm';
+import { TransformFields } from './TransformFields';
 import './inspector.css';
 
 function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: Fields; projectId: string }) {
@@ -64,7 +57,6 @@ function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: F
 }
 
 export function Inspector() {
-  const prefix = useId();
   const project = useEditor((s) => s.project);
   const selection = useEditor((s) => s.selection);
   const clip = selection.length === 1 && selection[0] ? project?.clips[selection[0]] : undefined;
@@ -98,24 +90,7 @@ export function Inspector() {
         {clip.kind === 'motion' && fields && (
           <MotionFields key={clip.component.id} projectId={project.id} clip={clip} fields={fields} />
         )}
-        <h3>Transform</h3>
-        <div className="motion-channels">
-          {ChannelSchema.options.map((channel) => (
-            <label htmlFor={prefix + channel} key={channel}>
-              <span>{channel}</span>
-              <NumericInput
-                id={prefix + channel}
-                step={channel === 'opacity' || channel === 'volume' || channel === 'scale' ? 0.01 : 1}
-                value={clip.values[channel] ?? CHANNEL_DEFAULTS[channel]}
-                onChange={(value) =>
-                  void useEditor
-                    .getState()
-                    .dispatch([{ op: 'clip.value', id: clip.id, channel, value }], 'Edit transform')
-                }
-              />
-            </label>
-          ))}
-        </div>
+        <TransformFields clip={clip} />
       </fieldset>
     </div>
   );

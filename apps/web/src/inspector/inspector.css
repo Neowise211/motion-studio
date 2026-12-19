@@ -20,7 +20,8 @@
   margin: 14px 0;
 }
 .motion-inspector dt,
-.motion-inspector label span {
+.motion-inspector label span,
+.motion-channel label {
   color: var(--muted);
   font-size: 12px;
 }
@@ -43,14 +44,6 @@
   display: grid;
   gap: 5px;
   min-width: 0;
-}
-.motion-channels {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.motion-channels label {
-  display: grid;
-  gap: 4px;
-  text-transform: capitalize;
 }
 .motion-inspector :is(input, textarea, select) {
   width: 100%;
@@ -75,7 +68,52 @@
 .motion-inspector :focus-visible {
   outline: 2px solid var(--accent);
 }
+.motion-transform,
+.motion-keys {
+  display: flex;
+  align-items: center;
+}
+.motion-transform {
+  justify-content: space-between;
+}
+.motion-transform small {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.motion-channel {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 54px minmax(0, 1fr) 78px;
+  gap: 6px;
+}
+.motion-channel label {
+  text-transform: capitalize;
+}
+.motion-keys button {
+  width: 26px;
+  height: 30px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.motion-keys button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--bg);
+}
+.motion-keys button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .motion-fields label:has(input:is([type="color"], [type="checkbox"])) {
   grid-template-columns: 1fr 54px;
   align-items: center;
+}
+.motion-keys button:hover:enabled {
+  background: var(--border);
 }
