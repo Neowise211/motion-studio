@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
-// Locked acceptance tests run only for milestones listed in tests/acceptance/enabled.json.
-// A lane appends its milestone there in the PR that makes those tests pass.
+// Locked acceptance tests run only for entries listed in tests/acceptance/enabled.json: a milestone directory
+// ("m3") or one test file ("m2/commands.test.ts"). A lane appends its entry in the PR that makes those tests pass.
 const enabled: string[] = JSON.parse(
   readFileSync(new URL('./tests/acceptance/enabled.json', import.meta.url), 'utf8'),
 ).milestones;
@@ -27,7 +27,9 @@ export default defineConfig({
       {
         test: {
           name: 'acceptance',
-          include: enabled.map((m) => `tests/acceptance/${m}/**/*.test.{ts,tsx}`),
+          include: enabled.map((e) =>
+            /\.test\.tsx?$/.test(e) ? `tests/acceptance/${e}` : `tests/acceptance/${e}/**/*.test.{ts,tsx}`,
+          ),
           environment: 'node',
         },
       },

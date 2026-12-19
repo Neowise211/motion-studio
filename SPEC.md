@@ -71,12 +71,14 @@ Milestones 1 to 6 are merged with green CI and an accepted cross-model review, a
 | Motion rendering types, `BUILTINS`                                     | `packages/motion/src/index.ts`, `src/builtins/index.ts`  |
 | AgentAdapter, ToolPort, tools                                          | `packages/agents/src/{contract,tools}.ts`                |
 | Inspector form: `FieldsForm({fields, values, onChange})`               | `apps/web/src/inspector/FieldsForm.tsx`                  |
+| Server batch preparation: `prepareBatch(commands)` | `apps/server/src/prepare.ts` |
+| Web store: `useEditor` (dispatch, undo, redo, selection, zoom, preview proposal), `playhead` | `apps/web/src/state/store.ts` |
 
 Agent prompt contract: the server's preamble for every agent run includes the project id (`prj_...`), the current revision, the tool list and a short guide to the command vocabulary and generated TSX. CLI adapters get the MCP endpoint per invocation, and the token only through an env var or a mode-600 temp file, never argv.
 
 ## Milestones and locked acceptance tests
 
-Locked tests live in `tests/acceptance/m<N>/`. CI runs a milestone's tests once it is listed in `tests/acceptance/enabled.json`. The lane that makes them pass appends the milestone in its PR. **No lane may modify or delete a locked test** (CI check `tools/check-locked-tests.mjs`; only the lead can lift it, with the `locked-tests-change` label). A lane that edits a locked test to make it pass is reverted.
+Locked tests live in `tests/acceptance/m<N>/`. CI runs them once they are listed in `tests/acceptance/enabled.json`, either as a milestone directory (`"m3"`) or as one file (`"m2/commands.test.ts"`). The lane that makes a file pass appends that file in its PR. **No lane may modify or delete a locked test** (CI check `tools/check-locked-tests.mjs`; only the lead can lift it, with the `locked-tests-change` label). A lane that edits a locked test to make it pass is reverted.
 
 | M   | Scope                                                                                                                                       | Locked tests                                                                  | Evidence besides tests                                                                            |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -99,11 +101,11 @@ Paths are exclusive. A lane owns its colocated `*.test.ts(x)` and CSS. Shared fi
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | A integration | `apps/web/src/{app,state,api}/**`, `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/e2e/**`, `apps/web/playwright.config.ts`, `samples/**` | M2 to M6: app shell, store, API client and SSE, sample projects, Playwright evidence harness     |
 | B domain      | `packages/core/src/{writer,history,time,occupancy}.ts` plus new internal files under `packages/core/src/reducer/**`                                   | M2 writer, M5 keys, transitions, markers                                                         |
-| C server      | `apps/server/src/{app,main}.ts`, `apps/server/src/{projects,assets,http}/**`                                                                          | M2 persistence, routes, Host and Origin guard, SSE, assets; M4 server prepare of `motion.define` |
+| C server | `apps/server/src/{app,main,index}.ts`, `apps/server/src/{projects,assets,http}/**` | M2 persistence, routes, Host and Origin guard, SSE, assets (calls `prepareBatch` from `prepare.ts` before `commit`) |
 | D timeline    | `apps/web/src/timeline/**`                                                                                                                            | M2 timeline UI (gestures, snapping, concat); M5 keyframe, transition and marker UI, shortcuts    |
 | E playback    | `packages/motion/src/**` except `builtins/` and `generated/`, `apps/web/src/player/**`, `apps/server/src/render/**`                                   | M2 Player and `TimelineComposition`; M7 export and still                                         |
 | F templates   | `packages/core/src/catalog.ts`, `packages/motion/src/builtins/**`, `apps/web/src/{inspector,library}/**`                                              | M3                                                                                               |
-| G generation  | `packages/sandbox/**`, `packages/motion/src/generated/**`, `packages/core/src/scene.ts`                                                               | M4                                                                                               |
+| G generation | `packages/sandbox/**`, `packages/motion/src/generated/**`, `packages/core/src/scene.ts`, `apps/server/src/prepare.ts` | M4 |
 | H BYOA        | `packages/agents/**`, `apps/server/src/{agents,mcp,proposals}/**`, `apps/web/src/chat/**`                                                             | M6                                                                                               |
 
 Dependencies:
