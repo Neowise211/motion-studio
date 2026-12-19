@@ -22,7 +22,10 @@ const disabled = [
   'goals',
 ];
 type Cli = 'claude' | 'codex';
-async function argsFor(id: Cli, dir: string, mcp: McpEndpoint) {
+// Codex 0.179 dispatches MCP calls through its code-mode exec cell.
+// Disabling code_mode_host breaks MCP. Only Motion Studio's proposal-level
+// tools may run without an interactive approval in non-interactive exec.
+export async function argsFor(id: Cli, dir: string, mcp: McpEndpoint) {
   if (id === 'codex')
     return [
       'exec',
@@ -39,6 +42,8 @@ async function argsFor(id: Cli, dir: string, mcp: McpEndpoint) {
       ...disabled.flatMap((flag) => ['--disable', flag]),
       '-C',
       dir,
+      '-c',
+      'mcp_servers.motion_studio.default_tools_approval_mode="approve"',
       '-c',
       `mcp_servers.motion_studio.url=${JSON.stringify(mcp.url)}`,
       '-c',

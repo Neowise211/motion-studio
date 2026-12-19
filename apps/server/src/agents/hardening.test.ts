@@ -57,11 +57,28 @@ it.each([
   [401, 'NOT_SIGNED_IN', /sign in/i],
   [504, 'TIMEOUT', /timed out/i],
   [500, 'ENDPOINT_ERROR', /endpoint failed/i],
+  [200, 'TOOL_FAILURE', /tool failed/i],
 ] as const)('redacts HTTP %i errors in logs, status and SSE', async (status, code, message) => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ms-redact-'));
   const apiKey = newId('req');
   const server = createServer((req, res) => {
     req.resume();
+    if (status === 200) {
+      const chunk = (delta: object, finish_reason: string | null) =>
+        `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: 'test', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+      const call = {
+        index: 0,
+        id: 'call_1',
+        type: 'function',
+        function: { name: 'timeline_read', arguments: JSON.stringify({ projectId: newId('prj') }) },
+      };
+      res
+        .writeHead(200, { 'content-type': 'text/event-stream' })
+        .end(
+          `${chunk({ role: 'assistant', tool_calls: [call] }, null) + chunk({}, 'tool_calls')}data: [DONE]\n\n`,
+        );
+      return;
+    }
     res
       .writeHead(status, { 'content-type': 'application/json' })
       .end(JSON.stringify({ error: { message: apiKey } }));
@@ -102,7 +119,7 @@ it.each([
     expect(events).toContain('"type":"chat.error"');
     expect(events).toContain(code);
     expect(log).toHaveBeenCalledWith(
-      expect.objectContaining({ code, httpStatus: status }),
+      expect.objectContaining({ code, httpStatus: status === 200 ? undefined : status }),
       expect.any(String),
     );
     expect(JSON.stringify([events, run, log.mock.calls])).not.toContain(apiKey);

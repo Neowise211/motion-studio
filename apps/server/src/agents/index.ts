@@ -128,7 +128,12 @@ export const registerAgents: RouteModule = async (app, ctx) => {
           finish('error', new AgentFailure('TOOL_FAILURE', 'tool result'));
         else finish('done');
       } catch (error) {
-        finish('error', classifyFailure(error, provider === 'openai-compatible'));
+        finish(
+          'error',
+          provider === 'mock'
+            ? new AgentFailure('TOOL_FAILURE', 'tool result')
+            : classifyFailure(error, provider === 'openai-compatible'),
+        );
       } finally {
         clearTimeout(timeout);
       }

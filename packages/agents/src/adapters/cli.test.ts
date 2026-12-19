@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseLine } from './cli';
+import { argsFor, parseLine } from './cli';
 
 it('skips non-JSON banners and malformed lines while preserving valid events', () => {
   const lines = [
@@ -36,4 +36,32 @@ it('recognizes failed MCP calls even when the CLI command completed', () => {
   expect([...parseLine(JSON.stringify({ type: 'item.completed', item }))]).toEqual([
     { kind: 'tool', name: 'edit_propose', ok: false },
   ]);
+});
+
+it('grants noninteractive approval only to the editor MCP server and keeps host tools disabled', async () => {
+  const args = await argsFor('codex', 'empty', {
+    url: 'http://127.0.0.1:4317/mcp',
+    tokenEnvVar: 'MOTION_STUDIO_MCP_TOKEN',
+    token: 'test-value',
+  });
+  const overrides = args.flatMap((arg, i) => (arg === '-c' ? [args[i + 1]] : []));
+  expect(overrides.filter((arg) => arg?.includes('approval'))).toEqual([
+    'mcp_servers.motion_studio.default_tools_approval_mode="approve"',
+  ]);
+  expect(overrides).toContain('web_search="disabled"');
+  const disabled = args.flatMap((arg, i) => (arg === '--disable' ? [args[i + 1]] : []));
+  expect(disabled).toEqual(
+    expect.arrayContaining([
+      'goals',
+      'shell_tool',
+      'unified_exec',
+      'apps',
+      'plugins',
+      'browser_use',
+      'computer_use',
+      'multi_agent',
+    ]),
+  );
+  expect(disabled).not.toContain('code_mode_host');
+  expect(args.join(' ')).not.toContain('test-value');
 });
