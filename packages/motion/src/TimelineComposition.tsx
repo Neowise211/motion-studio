@@ -11,6 +11,7 @@ import {
 import { type CSSProperties, useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } from 'remotion';
 import { BUILTINS } from './builtins';
+import { GeneratedClip } from './generated/GeneratedClip';
 import type { TimelineInputProps } from './index';
 
 export function timelineMetadata(project: Project) {
@@ -20,6 +21,7 @@ export function timelineMetadata(project: Project) {
 
 function layers(project: Project) {
   const incoming = new Map(Object.values(project.transitions).map((edge) => [edge.right, edge]));
+  const outgoing = new Map(Object.values(project.transitions).map((edge) => [edge.left, edge]));
   const all = Object.values(project.clips);
   return project.tracks.flatMap((track) => {
     if (track.hidden) return [];
@@ -29,6 +31,7 @@ function layers(project: Project) {
       .map((clip) => ({
         clip,
         muted: track.muted,
+        outgoing: outgoing.get(clip.id),
         transition: incoming.get(clip.id),
       }));
   });
@@ -39,19 +42,27 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
   const frame = useCurrentFrame();
   return (
     <AbsoluteFill style={{ backgroundColor: 'black', overflow: 'hidden' }}>
-      {ordered.map(
-        (layer) =>
-          clipContains(layer.clip, frame) && (
-            <Sequence key={layer.clip.id} from={layer.clip.start} durationInFrames={layer.clip.length}>
-              <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
-            </Sequence>
-          ),
-      )}
+      {ordered.map((layer) => {
+        const { clip } = layer;
+        // Warm media decoders for one second. Hidden scenes must not consume QuickJS frame budgets.
+        const ahead = 'assetId' in clip ? project.fps : 0;
+        if (!clipContains(clip, frame) && !(frame < clip.start && frame >= clip.start - ahead)) return null;
+        return (
+          <Sequence key={clip.id} from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
+            <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 }
 
-type LayerProps = TimelineInputProps & { clip: Clip; muted: boolean; transition?: Transition };
+type LayerProps = TimelineInputProps & {
+  clip: Clip;
+  muted: boolean;
+  outgoing?: Transition;
+  transition?: Transition;
+};
 
 function reveal(edge: Transition | undefined, local: number): CSSProperties {
   if (!edge || local >= edge.frames) return {};
@@ -67,15 +78,17 @@ function reveal(edge: Transition | undefined, local: number): CSSProperties {
 }
 
 function ClipFrame(layer: LayerProps) {
-  const { clip, transition } = layer;
+  const { clip, transition, outgoing } = layer;
   const local = useCurrentFrame();
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
+  const fadeIn = transition ? Math.min(1, local / (transition.frames - 1)) : 1;
+  const fadeOut = outgoing ? Math.min(1, (clip.length - 1 - local) / (outgoing.frames - 1)) : 1;
   const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)`;
   return (
     <AbsoluteFill style={{ overflow: 'hidden', ...reveal(transition, local) }}>
       <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
-        <Content {...layer} frame={frame} volume={Math.max(0, value('volume'))} />
+        <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * fadeIn * fadeOut} />
       </AbsoluteFill>
     </AbsoluteFill>
   );
@@ -113,18 +126,25 @@ function Content({
     );
   }
   if (clip.kind === 'motion') {
-    const Component = clip.component.type === 'builtin' && BUILTINS[clip.component.id]?.component;
-    if (!Component) return <Placeholder label={`${clip.component.type} · ${clip.component.id}`} />;
-    return (
-      <Component
-        frame={frame}
-        duration={clip.designDurationInFrames}
-        props={clip.props}
-        fps={project.fps}
-        width={project.width}
-        height={project.height}
-      />
-    );
+    const input = {
+      frame,
+      duration: clip.designDurationInFrames,
+      props: clip.props,
+      fps: project.fps,
+      width: project.width,
+      height: project.height,
+    };
+    if (clip.component.type === 'generated') {
+      const definition = project.components[clip.component.id];
+      if (definition)
+        return (
+          <GeneratedClip {...input} compiled={definition.compiled} assetUrls={assetUrls} clipId={clip.id} />
+        );
+    } else {
+      const Component = BUILTINS[clip.component.id]?.component;
+      if (Component) return <Component {...input} />;
+    }
+    return <Placeholder label={`Missing component · ${clip.component.id}`} />;
   }
   const src = assetUrls[clip.assetId];
   if (!src) return <Placeholder label={`Missing asset · ${clip.assetId}`} />;
