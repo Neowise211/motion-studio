@@ -1,4 +1,301 @@
-// Placeholder slot. Owner: Timeline (lane D). Replace the body; keep the export name.
+import {
+  type Clip,
+  clipEnd,
+  MAX_FRAMES,
+  type Project,
+  projectDuration,
+  type Track,
+} from '@motion-studio/core';
+import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { playhead, useEditor } from '../state/store';
+import { concat, preview, remove, send, split } from './actions';
+import { ClipView } from './ClipView';
+import { clamp, draft, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
+import { Ruler, useClock } from './Ruler';
+import './timeline.css';
+
+const zoomRange = (n: number) => clamp(n, 0.25, 24);
+const switches = [
+  ['locked', 'Lock', 'M6 10V7a4 4 0 0 1 8 0v3 M4 10h12v8H4z'],
+  ['muted', 'Mute', 'M2 8h4l5-4v12l-5-4H2z M14 7l5 6m0-6-5 6'],
+  ['hidden', 'Hide', 'M1 10Q10-3 19 10Q10 23 1 10Z M13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
+] as const;
+function Header({ track }: { track: Track }) {
+  return (
+    <div className="tl-header">
+      <strong title={track.name}>{track.name}</strong>
+      {switches.map(([field, label, path]) => (
+        <button
+          type="button"
+          key={field}
+          title={`${label} ${track.name}`}
+          aria-label={`${label} ${track.name}`}
+          aria-pressed={track[field]}
+          onClick={() =>
+            send([{ op: 'track.update', id: track.id, [field]: !track[field] }], `${label} track`)
+          }
+        >
+          <svg aria-hidden="true" viewBox="0 0 20 20">
+            <path d={path} />
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type Drag = {
+  pointer: number;
+  clip: Clip;
+  mode: Mode;
+  x: number;
+  y: number;
+  targets: number[];
+  base: Project;
+  zoom: number;
+  shift: boolean;
+};
+
 export function Timeline() {
-  return <div className="slot-placeholder">Timeline (lane D)</div>;
+  const project = useEditor((s) => s.project);
+  return project ? (
+    <Board key={project.id} project={project} />
+  ) : (
+    <div className="tl-empty">Open a project to edit its timeline</div>
+  );
+}
+function Board({ project }: { project: Project }) {
+  const zoom = useEditor((s) => s.zoom);
+  const selection = useEditor((s) => s.selection);
+  const proposal = useEditor((s) => s.previewProposal);
+  const ghosts = useMemo(() => preview(project, proposal), [project, proposal]);
+  const rows = useMemo(() => indexTracks(project), [project]);
+  const tracks = useMemo(() => project.tracks.slice().reverse(), [project]);
+  const { line, clock } = useClock(zoom);
+  const scroll = useRef<HTMLDivElement>(null);
+  const corner = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const [floating, setFloating] = useState<{ clip: Clip; valid: boolean } | null>(null);
+  const [view, setView] = useState({ left: 0, width: 800 });
+  const selected = selection.flatMap((id) => project.clips[id] ?? []).sort((a, b) => a.start - b.start);
+  const from = (view.left - 160) / zoom,
+    to = (view.left + view.width + 160) / zoom;
+  const duration = useMemo(
+    () =>
+      Math.max(
+        projectDuration(project),
+        ...ghosts.map(clipEnd),
+        ...Object.values(project.markers).map((m) => m.at),
+      ),
+    [project, ghosts],
+  );
+  useLayoutEffect(() => {
+    const el = scroll.current,
+      header = corner.current;
+    if (!el || !header) return;
+    const measure = () =>
+      setView({ left: el.scrollLeft, width: Math.max(1, el.clientWidth - header.offsetWidth) });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    el.addEventListener('scroll', measure);
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (!drag.current)
+        useEditor.getState().setZoom(zoomRange(useEditor.getState().zoom * Math.exp(-e.deltaY * 0.005)));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', measure);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, []);
+  const cancel = useCallback(() => {
+    drag.current = null;
+    setFloating(null);
+  }, []);
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        cancel();
+        return;
+      }
+      if (
+        e.defaultPrevented ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        drag.current ||
+        e.isComposing ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true]'))
+      )
+        return;
+      if (e.key.toLowerCase() === 's') split();
+      else if (e.key === 'Delete' || e.key === 'Backspace') remove();
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener('keydown', key);
+    window.addEventListener('blur', cancel);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('blur', cancel);
+    };
+  }, [cancel]);
+  function begin(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || drag.current || !(e.target instanceof HTMLElement)) return;
+    const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
+    const clip = id && project.clips[id];
+    if (!clip) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      clip,
+      pointer: e.pointerId,
+      mode: (e.target.dataset.edge as Mode) || 'move',
+      x: e.clientX + e.currentTarget.scrollLeft,
+      y: e.clientY,
+      targets: edges(project, id),
+      base: project,
+      zoom,
+      shift: e.shiftKey,
+    };
+  }
+  function update(e: PointerEvent<HTMLDivElement>, finish: boolean) {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    if (finish) cancel();
+    if (d.base !== useEditor.getState().project || zoom !== d.zoom) {
+      cancel();
+      return;
+    }
+    const dx = e.clientX + e.currentTarget.scrollLeft - d.x;
+    const c = d.clip;
+    if (Math.hypot(dx, e.clientY - d.y) < 3) {
+      setFloating(null);
+      if (finish)
+        useEditor
+          .getState()
+          .select(
+            d.shift
+              ? selection.includes(c.id)
+                ? selection.filter((id) => id !== c.id)
+                : [...selection, c.id]
+              : [c.id],
+          );
+      return;
+    }
+    const row = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-track]')).find((el) => {
+      const box = el.getBoundingClientRect();
+      return e.clientY >= box.top && e.clientY < box.bottom;
+    });
+    const trackId = row?.dataset.track;
+    const next = draft(project, c, d.mode, trackId ?? c.trackId, dx, zoom, d.targets, playhead.frame);
+    const valid =
+      !!trackId &&
+      !tracks.find((t) => t.id === c.trackId)?.locked &&
+      validDrop(project, rows.get(next.trackId) ?? [], next);
+    if (!finish) {
+      setFloating({ clip: next, valid });
+      return;
+    }
+    if (!valid || (next.start === c.start && next.length === c.length && next.trackId === c.trackId)) return;
+    if (d.mode === 'move')
+      send([{ op: 'clip.move', id: c.id, start: next.start, trackId: next.trackId }], 'Move clip');
+    else send([{ op: 'clip.trim', id: c.id, start: next.start, length: next.length }], 'Trim clip');
+  }
+  return (
+    <div className="tl">
+      <div className="tl-tools">
+        <output ref={clock} aria-live="off" />
+        <button type="button" disabled={!selected.length} onClick={split} title="Split at playhead (S)">
+          Split
+        </button>
+        <button
+          type="button"
+          disabled={selected.length < 2 || selected.some((c) => c.trackId !== selected[0]?.trackId)}
+          onClick={() => concat(selected)}
+        >
+          Concat selected
+        </button>
+        <button type="button" disabled={!selected.length} onClick={remove}>
+          Delete
+        </button>
+        <label>
+          −
+          <input
+            type="range"
+            aria-label="Timeline zoom"
+            min=".25"
+            max="24"
+            step=".25"
+            value={zoom}
+            onChange={(e) => useEditor.getState().setZoom(Number(e.target.value))}
+          />
+          +
+        </label>
+      </div>
+      <div
+        className="tl-scroll"
+        ref={scroll}
+        onPointerDown={begin}
+        onPointerMove={(e) => update(e, false)}
+        onPointerUp={(e) => update(e, true)}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
+      >
+        <div
+          className="tl-sheet"
+          style={{
+            width:
+              'calc(var(--head) + ' +
+              Math.ceil(Math.min(MAX_FRAMES * zoom, Math.max(duration * zoom + view.width, view.width * 2))) +
+              'px)',
+          }}
+        >
+          <div className="tl-top">
+            <div ref={corner} className="tl-header">
+              30 FPS
+            </div>
+            <Ruler {...view} zoom={zoom} />
+          </div>
+          {tracks.map((track) => {
+            const row = rows.get(track.id) ?? [];
+            const f = floating?.clip;
+            return (
+              <div
+                className="tl-row"
+                key={track.id}
+                data-track={track.id}
+                data-dim={track.hidden || track.muted}
+              >
+                <Header track={track} />
+                <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>
+                  {visible(row, from, to).map((c) => (
+                    <ClipView key={c.id} id={c.id} zoom={zoom} />
+                  ))}
+                  {ghosts
+                    .filter((c) => c.trackId === track.id && clipEnd(c) > from && c.start < to)
+                    .map((c) => (
+                      <ClipView key={`ghost${c.id}`} id={c.id} ghost={c} zoom={zoom} />
+                    ))}
+                  {f?.trackId === track.id && (
+                    <div
+                      className="tl-draft"
+                      data-valid={floating?.valid}
+                      style={{ transform: `translateX(${f.start * zoom}px)`, width: f.length * zoom }}
+                    >
+                      {f.start} · {f.length}f
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <div className="tl-line" ref={line} />
+        </div>
+      </div>
+    </div>
+  );
 }
