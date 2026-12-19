@@ -4,6 +4,7 @@
     "m4/sandbox.test.ts",
     "m3/inspector.test.tsx",
     "m3/builtins.test.tsx",
-    "m5/keys-transitions-markers.test.ts"
+    "m5/keys-transitions-markers.test.ts",
+    "m2/server.test.ts"
   ]
 }
