@@ -30,6 +30,13 @@ it('requires authentication before parsing and revokes grants on abort', async (
   try {
     const base = await app.listen({ host: '127.0.0.1', port: 0 });
     expect((await fetch(`${base}/mcp`, { method: 'POST', body: 'bad' })).status).toBe(401);
+    for (const invalid of [newId('req'), 'short']) {
+      const response = await fetch(`${base}/mcp`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${invalid}` },
+      });
+      expect(response.status).toBe(401);
+    }
     const call = () =>
       fetch(`${base}/mcp`, {
         method: 'POST',

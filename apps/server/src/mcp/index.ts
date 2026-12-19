@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmod, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -44,13 +44,16 @@ export function grant(ctx: ServerContext, tools: ToolPort, signal: AbortSignal) 
 }
 
 export const registerMcp: RouteModule = async (app, ctx) => {
-  const operator = await operatorToken(ctx);
+  const operator = Buffer.from(await operatorToken(ctx));
   const runs = new Map<string, ToolPort>();
   sessions.set(ctx, runs);
   const external = toolPort(ctx);
   const authorize = (header?: string) => {
     const token = /^Bearer (\S+)$/i.exec(header ?? '')?.[1];
-    return token === operator ? external : runs.get(token ?? '');
+    if (!token) return;
+    const supplied = Buffer.from(token);
+    if (supplied.length === operator.length && timingSafeEqual(supplied, operator)) return external;
+    return runs.get(token);
   };
   app.post(
     '/mcp',

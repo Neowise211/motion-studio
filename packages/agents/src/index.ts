@@ -5,5 +5,6 @@ export * from './adapters/cli';
 export * from './adapters/mock';
 export * from './adapters/openai';
 export * from './contract';
+export * from './failures';
 export * from './port';
 export * from './tools';

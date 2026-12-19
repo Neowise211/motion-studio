@@ -9,6 +9,7 @@ import {
   staleRevision,
 } from '@motion-studio/core';
 import type { FastifyReply } from 'fastify';
+import { retainFinished } from '../agents/retention';
 import type { RouteModule, ServerContext } from '../context';
 
 export function failure(reply: FastifyReply, status: number, code: EditError['code'], message: string) {
@@ -23,6 +24,7 @@ type Scope = {
 };
 class Proposals {
   readonly items = new Map<string, Proposal>();
+  private readonly finished = retainFinished(this.items);
   readonly applying = new Set<string>();
   constructor(readonly ctx: ServerContext) {}
   read(projectId: string, id: string) {
@@ -32,6 +34,7 @@ class Proposals {
   update(p: Proposal, status: Proposal['status'], error?: EditError) {
     const proposal = { ...p, status, error };
     this.items.set(p.id, proposal);
+    if (status !== 'pending') this.finished(p.id);
     this.ctx.publish(p.projectId, { type: 'proposal', proposal });
     return proposal;
   }

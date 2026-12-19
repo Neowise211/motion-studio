@@ -1,11 +1,20 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type AgentAdapter, cli, type EndpointConfig, endpoint, mock } from '@motion-studio/agents';
+import {
+  type AgentAdapter,
+  AgentFailure,
+  classifyFailure,
+  cli,
+  type EndpointConfig,
+  endpoint,
+  mock,
+} from '@motion-studio/agents';
 import { ChatBodySchema, newId, type ServerEvent } from '@motion-studio/core';
 import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { grant } from '../mcp';
 import { failure, toolPort } from '../proposals';
+import { retainFinished } from './retention';
 
 async function settings(ctx: ServerContext): Promise<EndpointConfig | undefined> {
   const configured = ctx.options.agents?.openai;
@@ -40,12 +49,13 @@ type Params = { projectId: string; runId: string };
 export const registerAgents: RouteModule = async (app, ctx) => {
   const options = ctx.options.agents;
   const adapters: AgentAdapter[] = [
-    mock,
+    ...(process.env.MOTION_STUDIO_DEV === '1' || process.env.NODE_ENV === 'test' ? [mock] : []),
     cli('codex', options?.codexBin ?? process.env.MOTION_CODEX_BIN),
     cli('claude', options?.claudeBin ?? process.env.MOTION_CLAUDE_BIN),
     endpoint(await settings(ctx)),
   ];
   const runs = new Map<string, { projectId: string; run: Run; cancel: () => void }>();
+  const finished = retainFinished(runs);
   app.addHook('onClose', async () => {
     for (const entry of runs.values()) entry.cancel();
   });
@@ -69,13 +79,16 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     const controller = new AbortController();
     const { signal } = controller;
     const publish = (event: ServerEvent) => ctx.publish(projectId, event);
-    const finish = (status: Run['status'], message?: string) => {
+    const finish = (status: Run['status'], failure?: AgentFailure) => {
       if (run.status !== 'running') return;
       run.status = status;
+      finished(runId);
       controller.abort();
-      if (message) {
+      if (failure) {
+        const { code, message, reason, httpStatus } = failure;
+        app.log.warn({ provider, runId, code, reason, httpStatus }, 'Agent turn failed');
         run.error = message;
-        publish({ type: 'chat.error', runId, code: 'AGENT_ERROR', message });
+        publish({ type: 'chat.error', runId, code, message });
       }
       publish({ type: 'chat.done', runId });
     };
@@ -91,23 +104,31 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       },
     });
     async function start(agent: AgentAdapter, revision: number) {
-      const timeout = setTimeout(() => finish('error', 'Agent timed out.'), 180000);
+      const timeout = setTimeout(() => finish('error', new AgentFailure('TIMEOUT', 'deadline')), 180000);
       try {
         signal.throwIfAborted();
         const mcp = grant(ctx, tools, signal);
         const turn = { runId, projectId, revision, prompt, history: [] };
+        const failedTools = new Set<string>();
         for await (const event of agent.run(turn, { tools, mcp }, signal)) {
           signal.throwIfAborted();
           if (event.kind === 'text') {
             run.text += event.delta;
             publish({ type: 'chat.text', runId, delta: event.delta });
-          } else if (event.kind === 'tool')
+          } else if (event.kind === 'tool') {
+            if (event.ok === false) failedTools.add(event.name);
+            if (event.ok === true) failedTools.delete(event.name);
             publish({ type: 'chat.tool', runId, name: event.name, ok: event.ok });
-          else if (event.kind === 'error') finish('error', event.message);
+          } else if (event.kind === 'error') {
+            finish('error', new AgentFailure('TOOL_FAILURE', 'tool result'));
+            return;
+          }
         }
-        finish('done');
-      } catch {
-        finish('error', 'Agent could not complete this turn. Check configuration and sign-in.');
+        if (failedTools.size && !run.proposalIds.length)
+          finish('error', new AgentFailure('TOOL_FAILURE', 'tool result'));
+        else finish('done');
+      } catch (error) {
+        finish('error', classifyFailure(error, provider === 'openai-compatible'));
       } finally {
         clearTimeout(timeout);
       }
