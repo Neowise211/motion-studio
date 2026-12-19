@@ -1,7 +1,7 @@
 import { SCENE_LIMITS as limits, type Result, type SceneInput, type SceneNode } from '@motion-studio/core';
 import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule, Scope } from 'quickjs-emscripten-core';
 import variant from '#variant';
-import { prelude } from './prelude.generated';
+import { basicPrelude, fullPrelude, motionPrelude } from './prelude.generated';
 import { inspectTree, reject } from './validate';
 
 export type RenderBudget = { deadlineMs?: number };
@@ -10,7 +10,32 @@ export interface SceneRunner {
   beginFrame(): void;
 }
 
-let modulePromise: Promise<QuickJSWASMModule> | undefined;
+// render() is synchronous. Keep one clean standby so even the very next
+// sibling can render after an Emscripten abort. All runners see the swap.
+let active: QuickJSWASMModule | undefined;
+let spare: QuickJSWASMModule | undefined;
+let loading: Promise<void> | undefined;
+function replenish() {
+  if (spare) return;
+  loading ??= (async () => {
+    try {
+      while (!spare) {
+        const instance = await newQuickJSWASMModuleFromVariant(variant);
+        if (active) spare = instance;
+        else active = instance;
+      }
+    } finally {
+      loading = undefined;
+    }
+  })();
+  return loading;
+}
+function recover() {
+  void replenish()?.catch(() => {
+    // Retry initialization on the next render.
+  });
+}
+
 const encoder = new TextEncoder();
 // Capture serialization before module evaluation. A guest exception may itself
 // be a proxy or contain throwing accessors. Never inspect or dump it.
@@ -18,35 +43,70 @@ const invoke = `((parse, stringify) => input => {
  const output = stringify(exports.default(parse(input)));
  return typeof output === "string" && output.length <= ${limits.maxOutputBytesPerClip} ? output : "";
 })(JSON.parse, JSON.stringify)`;
-// The guest deadline starts AFTER the trusted prelude has been evaluated: the prelude's cost is the same for every
-// scene and must not eat the scene's own budget (on a slow CI runner a cold prelude alone took most of 50 ms).
-// The prelude itself still runs under a hard ceiling (`end`), and the whole sample still counts against the
-// aggregate frame budget.
-function evaluate(module: QuickJSWASMModule, compiled: string, input: string, end: number, guestMs: number) {
+class GuestException extends Error {}
+class MissingHelper extends Error {}
+type Budget = { end: number; guestMs: number; deadline: number };
+
+// Only a hint. Computed helper access triggers one fresh run with all
+// helpers, charging both attempts to the same guest and frame budgets.
+function selectPrelude(compiled: string) {
+  if (compiled.includes('interpolateColors')) return fullPrelude;
+  return /interpolate|spring|Easing/.test(compiled) ? motionPrelude : basicPrelude;
+}
+function evaluate(
+  module: QuickJSWASMModule,
+  compiled: string,
+  input: string,
+  budget: Budget,
+  prelude: string,
+): string {
   return Scope.withScope((scope) => {
     const runtime = scope.manage(module.newRuntime());
     runtime.setMemoryLimit(limits.memoryBytes);
     runtime.setMaxStackSize(limits.stackBytes);
-    let deadline = end;
-    runtime.setInterruptHandler(() => performance.now() >= deadline);
+    runtime.setInterruptHandler(() => performance.now() >= budget.deadline);
     const ctx = scope.manage(runtime.newContext());
     function checked(result: ReturnType<typeof ctx.evalCode>) {
       if (result.error) {
         scope.manage(result.error);
-        throw new Error('Guest exception');
+        throw new GuestException();
       }
       return scope.manage(result.value);
     }
-    checked(ctx.evalCode(prelude, 'helpers.js', { type: 'global' }));
+    const probe = checked(ctx.evalCode(prelude, 'helpers.js', { type: 'global' }));
     const fn = checked(ctx.evalCode(invoke, 'invoke.js', { type: 'global' }));
-    deadline = Math.min(end, performance.now() + guestMs);
-    checked(ctx.evalCode(compiled, 'scene.js', { type: 'global' }));
-    const output = checked(ctx.callFunction(fn, ctx.undefined, scope.manage(ctx.newString(input))));
-    return ctx.getString(output);
+    // Arm the guest deadline only after trusted setup.
+    const start = performance.now();
+    budget.deadline = Math.min(budget.end, start + budget.guestMs);
+    let result: string | undefined;
+    try {
+      checked(ctx.evalCode(compiled, 'scene.js', { type: 'global' }));
+      const output = checked(ctx.callFunction(fn, ctx.undefined, scope.manage(ctx.newString(input))));
+      result = ctx.getString(output);
+    } catch (error) {
+      if (!(error instanceof GuestException)) throw error;
+    }
+    if (prelude !== fullPrelude && ctx.eq(checked(ctx.callFunction(probe, ctx.undefined)), ctx.true)) {
+      const now = performance.now();
+      if (now < budget.deadline) {
+        budget.guestMs -= now - start;
+        throw new MissingHelper();
+      }
+    }
+    if (result === undefined) throw new GuestException();
+    return result;
   });
 }
 
-type Sample = { value: SceneNode; bytes: number; nodes: number };
+// FNV-1a over UTF-16 code units. Verify both strings on hits so a
+// collision can only cause a cache miss, never return a different tree.
+function hash(text: string) {
+  let value = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) value = Math.imul(value ^ text.charCodeAt(i), 0x01000193);
+  return value;
+}
+
+type Sample = { compiled: string; json: string; value: SceneNode; bytes: number; nodes: number };
 export async function createSceneRunner(): Promise<SceneRunner> {
   return makeRunner();
 }
@@ -57,8 +117,7 @@ export async function createCachedSceneRunner(): Promise<SceneRunner> {
   return makeRunner(new Map());
 }
 async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
-  modulePromise ??= newQuickJSWASMModuleFromVariant(variant);
-  const module = await modulePromise;
+  await replenish();
   let nodes = 0,
     bytes = 0,
     spent = 0;
@@ -80,19 +139,31 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
       if (!Number.isFinite(deadline) || deadline <= 0) return reject('Invalid scene deadline.');
       const guestMs = Math.min(deadline, limits.sampleDeadlineMs);
       const end = start + remaining;
+      const clock = { end, guestMs, deadline: end };
       try {
         const json = JSON.stringify(input);
-        // Full content identity avoids hash collisions. Cache lifetime is scoped to this prelude/module.
-        const key = cache ? JSON.stringify([compiled, json]) : '';
+        const key = cache ? `${hash(compiled)}:${hash(json)}` : '';
         let sample = cache?.get(key);
-        if (!sample) {
-          const raw = evaluate(module, compiled, json, end, guestMs);
+        if (!sample || sample.compiled !== compiled || sample.json !== json) {
+          if (!active) {
+            recover();
+            return reject('Scene sandbox is recovering.');
+          }
+          let raw: string;
+          try {
+            raw = evaluate(active, compiled, json, clock, selectPrelude(compiled));
+          } catch (error) {
+            if (!(error instanceof MissingHelper) || 'disposeError' in error) throw error;
+            clock.deadline = end;
+            raw = evaluate(active, compiled, json, clock, fullPrelude);
+          }
+          if (performance.now() >= clock.deadline) return reject('Scene timed out.');
           const size = encoder.encode(raw).length;
           if (!raw || size > limits.maxOutputBytesPerClip)
             return reject('Invalid or oversized scene output.');
           const tree = inspectTree(JSON.parse(raw));
           if (!tree.ok) return tree;
-          sample = { value: tree.value, bytes: size, nodes: tree.nodes };
+          sample = { compiled, json, value: tree.value, bytes: size, nodes: tree.nodes };
           if (cache) {
             if (cache.size >= 96) cache.delete(cache.keys().next().value ?? '');
             cache.set(key, sample);
@@ -106,10 +177,21 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
           performance.now() - start >= remaining
         )
           return exhausted();
-        if (performance.now() >= end) return reject('Scene timed out.');
         return { ok: true, value: sample.value };
-      } catch {
-        return reject(performance.now() >= end ? 'Scene timed out.' : 'Scene failed in the sandbox.');
+      } catch (error) {
+        // Scope appends teardown errors to the original exception. Never
+        // inspect guest handles, only the host error emitted by Emscripten.
+        if (
+          error instanceof WebAssembly.RuntimeError ||
+          (error instanceof Error && error.message.includes('Aborted('))
+        ) {
+          active = spare;
+          spare = undefined;
+          recover();
+        }
+        return reject(
+          performance.now() >= clock.deadline ? 'Scene timed out.' : 'Scene failed in the sandbox.',
+        );
       } finally {
         spent += performance.now() - start;
       }

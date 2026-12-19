@@ -1,6 +1,7 @@
 import { SCENE_LIMITS as limits } from '@motion-studio/core';
+import { QuickJSRuntime, QuickJSWASMModule } from 'quickjs-emscripten-core';
 import { Easing, interpolateColors, random } from 'remotion';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { compileDefinition, createSceneRunner, validateSceneTree } from './index';
 import { createCachedSceneRunner } from './runner';
 
@@ -115,4 +116,68 @@ it('rejects malformed styles, external SVG paints, raw markup and invalid text',
   expect(
     validateSceneTree({ type: 'span', props: {}, children: ['x'.repeat(limits.maxTextLength), 'y'] }).ok,
   ).toBe(false);
+});
+
+it('replaces a module that aborts while disposing a failed sample for all live runners', async () => {
+  const runner = await createSceneRunner();
+  const sibling = await createCachedSceneRunner();
+  const runtimes = vi.spyOn(QuickJSWASMModule.prototype, 'newRuntime');
+  const dispose = QuickJSRuntime.prototype.dispose;
+  const cleanup = vi.spyOn(QuickJSRuntime.prototype, 'dispose').mockImplementationOnce(function (
+    this: QuickJSRuntime,
+  ) {
+    dispose.call(this);
+    throw new WebAssembly.RuntimeError('Aborted(list_empty(gc_obj_list))');
+  });
+  try {
+    expect(runner.render(compile('throw 1;'), input).ok).toBe(false);
+    const good = compile('return <div>ok</div>;');
+    expect(sibling.render(good, input).ok).toBe(true);
+    expect(runner.render(good, input).ok).toBe(true);
+    const [failed, replacement, reused] = runtimes.mock.contexts;
+    expect(replacement).not.toBe(failed);
+    expect(reused).toBe(replacement);
+  } finally {
+    cleanup.mockRestore();
+    runtimes.mockRestore();
+  }
+});
+
+it('distinguishes a guest timeout from an exception within the frame budget', async () => {
+  const runner = await createSceneRunner();
+  expect(runner.render(compile('while (true) {}'), input, { deadlineMs: 5 })).toMatchObject({
+    ok: false,
+    error: { message: 'Scene timed out.' },
+  });
+  expect(runner.render(compile('throw 1;'), input)).toMatchObject({
+    ok: false,
+    error: { message: 'Scene failed in the sandbox.' },
+  });
+});
+
+it('resolves computed Remotion helper reads even when the scene catches the first access', async () => {
+  const runner = await createSceneRunner();
+  for (const object of ['globalThis', 'require("remotion")']) {
+    const code = compile(`try {
+      const helper = ${object}[["inter","polate","Colors"].join("")];
+      return <div>{helper(.5,[0,1],["#000","#fff"])}</div>;
+    } catch { return <div>missing</div>; }`);
+    expect(runner.render(code, input)).toMatchObject({
+      ok: true,
+      value: { children: [interpolateColors(0.5, [0, 1], ['#000', '#fff'])] },
+    });
+  }
+});
+
+it('checks content on cache hits even when serialized scene inputs hash alike', async () => {
+  const runner = await createCachedSceneRunner();
+  const scene = compileDefinition('export default ({props}) => <div>{props.id}</div>');
+  if (!scene.ok) throw new Error(scene.error.message);
+  // These props produce the same FNV-1a hash with the input above.
+  for (const id of ['ru7ulf', '1j2l3x3', 'ru7ulf']) {
+    expect(runner.render(scene.value.compiled, { ...input, props: { id } })).toMatchObject({
+      ok: true,
+      value: { children: [id] },
+    });
+  }
 });

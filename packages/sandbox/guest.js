@@ -1,11 +1,7 @@
 // Guest only. Bundle the implementation modules behind the pinned remotion/no-react
 // and remotion exports so the rest of Remotion (including React) never enters QuickJS.
 
-import { Easing } from 'helpers/easing.js';
-import { interpolate } from 'helpers/interpolate.js';
-import { interpolateColors } from 'helpers/interpolate-colors.js';
 import { random } from 'helpers/random.js';
-import { spring } from 'helpers/spring/index.js';
 
 for (const name of [
   'Date',
@@ -29,7 +25,13 @@ Math.random = () => {
   throw new Error('Use random(seed)');
 };
 const AbsoluteFill = 'AbsoluteFill';
-const helpers = Object.freeze({ AbsoluteFill, interpolate, random, spring, Easing, interpolateColors });
+const helpers = { AbsoluteFill, random };
+if (WITH_MOTION) {
+  helpers.interpolate = require('helpers/interpolate.js').interpolate;
+  helpers.spring = require('helpers/spring/index.js').spring;
+  helpers.Easing = require('helpers/easing.js').Easing;
+}
+if (WITH_COLORS) helpers.interpolateColors = require('helpers/interpolate-colors.js').interpolateColors;
 function Fragment({ children }) {
   return { type: 'div', props: { style: { display: 'contents' } }, children };
 }
@@ -52,3 +54,25 @@ Object.assign(globalThis, {
     return helpers;
   },
 });
+
+// Computed lookups can miss the host's prelude selection hint. Keep a
+// private record even if the scene catches the error or replaces the getter.
+let missing = false;
+for (const name of ['interpolate', 'spring', 'Easing', 'interpolateColors']) {
+  if (Object.hasOwn(helpers, name)) continue;
+  const descriptor = {
+    configurable: true,
+    enumerable: true,
+    get() {
+      missing = true;
+      throw new Error('Missing helper');
+    },
+  };
+  Object.defineProperty(helpers, name, descriptor);
+  Object.defineProperty(globalThis, name, descriptor);
+}
+Object.freeze(helpers);
+globalThis.takeProbe = () => {
+  delete globalThis.takeProbe;
+  return () => missing;
+};
