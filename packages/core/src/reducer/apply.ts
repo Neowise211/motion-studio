@@ -1,0 +1,153 @@
+import { current, isDraft } from 'immer';
+import type { AnyCommand } from '../commands';
+import type { EditErrorCode } from '../errors';
+import type { Project } from '../model';
+import { clipEnd, sourceFrameAt } from '../time';
+import type { PreparedDefinitions } from '../writer';
+
+export class Rejection {
+  constructor(
+    readonly code: EditErrorCode,
+    readonly message: string,
+    readonly path: (string | number)[],
+  ) {}
+}
+function missing(field: string): never {
+  throw new Rejection('NOT_FOUND', 'Choose an existing item.', [field]);
+}
+function duplicate(...path: string[]): never {
+  throw new Rejection('DUPLICATE_ID', 'Choose a new id.', path);
+}
+
+export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions) {
+  const unlocked = (id: string, ...path: string[]) => {
+    if (p.tracks.find((t) => t.id === id)?.locked)
+      throw new Rejection('TRACK_LOCKED', 'Unlock the track first.', path);
+  };
+  const editable = (id: string) => {
+    const clip = p.clips[id] ?? missing('id');
+    unlocked(clip.trackId, 'id');
+    return clip;
+  };
+  switch (c.op) {
+    case 'project.rename':
+      p.name = c.name;
+      return;
+    case 'track.add': {
+      if (p.tracks.some((t) => t.id === c.id)) duplicate('id');
+      const { op, index = p.tracks.length, ...track } = c;
+      if (index > p.tracks.length)
+        throw new Rejection('OUT_OF_RANGE', 'Choose a valid track position.', ['index']);
+      p.tracks.splice(index, 0, { ...track, muted: false, hidden: false, locked: false });
+      return;
+    }
+    case 'track.update': {
+      const track = p.tracks.find((t) => t.id === c.id) ?? missing('id');
+      for (const key of ['locked', 'hidden', 'muted', 'name'] as const) {
+        if (c[key] !== undefined) Object.assign(track, { [key]: c[key] });
+      }
+      return;
+    }
+    case 'asset.register':
+      if (p.assets[c.asset.id]) duplicate('asset', 'id');
+      p.assets[c.asset.id] = c.asset;
+      return;
+    case 'motion.define': {
+      if (p.components[c.id]) duplicate('id');
+      const compiled = prepared[c.id]?.compiled;
+      if (!compiled || compiled.length > 256 * 1024)
+        throw new Rejection('COMPILE_ERROR', 'Prepare the component before applying it.', ['source']);
+      const { op, ...definition } = c;
+      p.components[c.id] = { ...definition, compiled };
+      return;
+    }
+    case 'marker.set':
+      p.markers[c.id] = { id: c.id, at: c.at, label: c.label };
+      return;
+    case 'marker.remove':
+      if (!p.markers[c.id]) missing('id');
+      delete p.markers[c.id];
+      return;
+    case 'clip.add':
+      if (p.clips[c.clip.id]) duplicate('clip', 'id');
+      unlocked(c.clip.trackId, 'clip', 'trackId');
+      p.clips[c.clip.id] = c.clip;
+      return;
+    case 'clips.concat': {
+      const packed = new Set(c.ids);
+      if (packed.size !== c.ids.length) duplicate('ids');
+      unlocked(c.trackId, 'trackId');
+      let start = c.start;
+      for (const [index, id] of c.ids.entries()) {
+        if (!p.clips[id]) throw new Rejection('NOT_FOUND', 'Choose existing clips to pack.', ['ids', index]);
+        const clip = editable(id);
+        clip.trackId = c.trackId;
+        clip.start = start;
+        start = clipEnd(clip);
+      }
+      for (const edge of Object.values(p.transitions)) {
+        if (packed.has(edge.left) && packed.has(edge.right)) delete p.transitions[edge.id];
+      }
+      return;
+    }
+    case 'transition.set':
+    case 'transition.remove':
+    case 'key.set':
+    case 'key.remove':
+      throw new Rejection('INVALID_INPUT', 'This command requires M5.', ['op']);
+  }
+  const clip = editable(c.id);
+  switch (c.op) {
+    case 'clip.remove':
+      for (const edge of Object.values(p.transitions)) {
+        if (edge.left === c.id || edge.right === c.id) {
+          editable(edge.left);
+          editable(edge.right);
+          delete p.transitions[edge.id];
+        }
+      }
+      delete p.clips[c.id];
+      return;
+    case 'clip.move':
+      unlocked(c.trackId, 'trackId');
+      clip.trackId = c.trackId;
+      clip.start = c.start;
+      return;
+    case 'clip.trim':
+      clip.in = sourceFrameAt(clip, c.start);
+      clip.start = c.start;
+      clip.length = c.length;
+      return;
+    case 'clip.split': {
+      if (p.clips[c.rightId]) duplicate('rightId');
+      if (c.at <= clip.start || c.at >= clipEnd(clip))
+        throw new Rejection('OUT_OF_RANGE', 'Cut strictly inside the clip.', ['at']);
+      // Newly inserted objects are not Immer proxies. Keep both halves independent even within this batch.
+      const right = structuredClone(isDraft(clip) ? current(clip) : clip);
+      right.id = c.rightId;
+      right.start = c.at;
+      right.in = sourceFrameAt(clip, c.at);
+      right.length = clipEnd(clip) - c.at;
+      clip.length = c.at - clip.start;
+      p.clips[c.rightId] = right;
+      return;
+    }
+    case 'clip.value':
+      clip.values[c.channel] = c.value;
+      return;
+    case 'caption.text':
+      if (clip.kind !== 'caption') throw new Rejection('INVALID_INPUT', 'Choose a caption clip.', ['id']);
+      clip.text = c.text;
+      return;
+    case 'clip.component':
+    case 'clip.props':
+    case 'clip.retime':
+      if (clip.kind !== 'motion') throw new Rejection('INVALID_INPUT', 'Choose a motion clip.', ['id']);
+      if (c.op === 'clip.component') {
+        clip.component = c.component;
+        clip.props = c.props;
+      } else if (c.op === 'clip.props') Object.assign(clip.props, c.patch);
+      else clip.designDurationInFrames = c.designDurationInFrames;
+      return;
+  }
+}
