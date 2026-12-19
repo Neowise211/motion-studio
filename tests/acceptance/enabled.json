@@ -6,6 +6,7 @@
     "m3/builtins.test.tsx",
     "m5/keys-transitions-markers.test.ts",
     "m2/server.test.ts",
-    "m6/byoa.test.ts"
+    "m6/byoa.test.ts",
+    "m7/export.test.ts"
   ]
 }

@@ -41,7 +41,14 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
   const ordered = useMemo(() => layers(project), [project]);
   const frame = useCurrentFrame();
   return (
-    <AbsoluteFill style={{ backgroundColor: 'black', overflow: 'hidden' }}>
+    <AbsoluteFill
+      style={{
+        backgroundColor: 'black',
+        overflow: 'hidden',
+        font: '13px system-ui, -apple-system, sans-serif',
+        color: '#e6e7ea',
+      }}
+    >
       {ordered.map((layer) => {
         const { clip } = layer;
         // Warm media decoders for one second. Hidden scenes must not consume QuickJS frame budgets.
