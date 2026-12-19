@@ -15,6 +15,7 @@ export type FieldsFormProps = {
 // Preserve partial input such as "-" until a finite, in-range value is available.
 export function NumericInput({
   id,
+  disabled,
   value,
   min,
   max,
@@ -22,6 +23,7 @@ export function NumericInput({
   onChange,
 }: {
   id?: string;
+  disabled?: boolean;
   value: number;
   min?: number;
   max?: number;
@@ -32,6 +34,7 @@ export function NumericInput({
   return (
     <input
       id={id}
+      disabled={disabled}
       type="number"
       min={min}
       max={max}
