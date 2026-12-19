@@ -103,6 +103,7 @@
   left: 0;
   z-index: 3;
   flex: 0 0 var(--head);
+  min-width: 0;
   height: 100%;
   border-right: 1px solid var(--rule);
   gap: 2px;
@@ -433,6 +434,8 @@
     gap: 2px;
   }
   .tl-keys input {
-    width: 38px;
+    width: 36px;
+    padding-inline: 1px;
+    appearance: textfield;
   }
 }

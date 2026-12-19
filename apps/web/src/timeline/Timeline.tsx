@@ -14,7 +14,7 @@ import {
 import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
-import { addKey } from './animation';
+import { addKey, transitionBatch } from './animation';
 import { ClipView } from './ClipView';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
 import { clamp, draft, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
@@ -171,6 +171,16 @@ function Board({ project }: { project: Project }) {
         const clip = project && selection.length === 1 && project.clips[selection[0] ?? ''];
         if (clip && !project.tracks.find((t) => t.id === clip.trackId)?.locked)
           send(addKey(clip, channel, playhead.frame), 'Set key');
+      } else if (e.key.toLowerCase() === 't') {
+        const clip = selection.length === 1 ? project.clips[selection[0] ?? ''] : undefined;
+        if (clip && !project.tracks.find((t) => t.id === clip.trackId)?.locked) {
+          const row = rows.get(clip.trackId) ?? [];
+          const edge = Object.values(project.transitions).find((t) => t.left === clip.id);
+          send(
+            transitionBatch(row, row.indexOf(clip) + 1, edge, kind),
+            edge ? 'Remove transition' : 'Add transition',
+          );
+        }
       } else if (e.key.toLowerCase() === 's') split();
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         const target = e.target;
@@ -178,6 +188,7 @@ function Board({ project }: { project: Project }) {
           send([{ op: 'marker.remove', id: target.dataset.marker }], 'Remove marker');
         } else if (target instanceof HTMLElement && target.dataset.owner) {
           const { owner, channel, at } = target.dataset;
+          if (project.tracks.find((t) => t.id === project.clips[owner]?.trackId)?.locked) return;
           send(
             [{ op: 'key.remove', id: owner, channel: ChannelSchema.parse(channel), at: Number(at) }],
             'Remove key',
@@ -192,7 +203,7 @@ function Board({ project }: { project: Project }) {
       window.removeEventListener('keydown', key);
       window.removeEventListener('blur', cancel);
     };
-  }, [cancel, channel]);
+  }, [cancel, channel, kind, project, rows, selection]);
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current || !(e.target instanceof HTMLElement)) return;
     const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;

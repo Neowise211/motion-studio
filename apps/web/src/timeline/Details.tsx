@@ -10,7 +10,7 @@ import {
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
 import { playhead } from '../state/store';
 import { send } from './actions';
-import { addKey, transitionBatch } from './animation';
+import { addKey, transitionBatch, transitionDelta } from './animation';
 import { clamp, frames, visible } from './geometry';
 
 export function KeyLanes({
@@ -134,7 +134,7 @@ export function Cuts({
         type="button"
         title={overLimit ? 'Too many clips to move in one batch' : label}
         aria-label={label}
-        disabled={locked || overLimit || (!edge && Math.min(left.length, right.length) < 3)}
+        disabled={locked || !transitionDelta(row, index, edge)}
         style={{ left: (right.start + (edge?.frames ?? 0) / 2) * zoom }}
         data-active={!!edge}
         onClick={() => send(transitionBatch(row, index, edge, kind), label)}
@@ -222,6 +222,7 @@ export function Help() {
           S: 'Split selection',
           M: 'Add marker',
           K: 'Key selected clip',
+          T: 'Toggle transition after selection',
           'Click ◆': 'Seek and edit key value',
           'Alt + click clip': 'Key channel at playhead',
           Delete: 'Remove focused key, marker or selected clips',

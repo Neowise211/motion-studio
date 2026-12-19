@@ -39,7 +39,7 @@ for (const [index, sample] of [
     await page.keyboard.press('k');
     await expect(diamonds).toHaveCount(1);
     await page.keyboard.press('m');
-    const marker = page.locator('.tl-marker');
+    const marker = page.locator('.tl-marker').filter({ hasText: /Marker \d+/ });
     await expect(marker).toHaveCount(1);
     await page.getByLabel('Seek timeline').click({ position: { x: 72, y: 12 } });
     await page.getByRole('button', { name: 'Add opacity key at playhead' }).click();
@@ -59,8 +59,15 @@ for (const [index, sample] of [
     await page.locator('[data-clip]').first().press('Enter');
     await expect(diamonds).toHaveCount(2);
     await expect(marker).toHaveCount(1);
-    await fade.click();
+    await page.keyboard.press('t');
     await expect(fade).toHaveCount(0);
+    const box = await marker.boundingBox();
+    if (!box) throw Error('Missing marker');
+    await page.mouse.move(box.x + 4, box.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 24, box.y + 4);
+    await page.mouse.up();
+    await expect(marker).toHaveCSS('left', '188px');
     await marker.press('Delete');
     await expect(marker).toHaveCount(0);
     await diamonds.first().press('Delete');

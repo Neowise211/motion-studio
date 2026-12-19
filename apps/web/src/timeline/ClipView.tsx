@@ -16,12 +16,10 @@ function description(c: Clip, p: Project) {
 export const ClipView = memo(function ClipView({
   id,
   ghost,
-
   zoom,
 }: {
   id: string;
   ghost?: Clip;
-
   zoom: number;
 }) {
   const confirmed = useEditor((s) => s.project?.clips[id]);

@@ -25,17 +25,12 @@ export function addKey(c: Clip, channel: Channel, frame: number): Command[] {
   ];
 }
 
-// Limit the fade to the free frames between neighbouring overlap windows.
-export function transitionBatch(
-  row: Clip[],
-  index: number,
-  edge?: Transition,
-  kind: Transition['kind'] = 'fade',
-): Command[] {
+// Limit the transition to the free frames between neighbouring overlap windows.
+export function transitionDelta(row: Clip[], index: number, edge?: Transition) {
   const left = row[index - 1],
     right = row[index],
     last = row.at(-1);
-  if (!left || !right || !last || row.length - index >= 100) return [];
+  if (!left || !right || !last || row.length - index >= 100) return 0;
   const before = row[index - 2],
     after = row[index + 1];
   const frames =
@@ -47,9 +42,23 @@ export function transitionBatch(
       before ? right.start - clipEnd(before) : Infinity,
       after ? after.start - right.start : Infinity,
     );
-  if (frames < 2 || clipEnd(left) - right.start !== (edge?.frames ?? 0)) return [];
+  if (frames < 2 || clipEnd(left) - right.start !== (edge?.frames ?? 0)) return 0;
   const delta = edge ? frames : -frames;
-  if (clipEnd(last) + delta > MAX_FRAMES) return [];
+  if (clipEnd(last) + delta > MAX_FRAMES) return 0;
+  return delta;
+}
+
+export function transitionBatch(
+  row: Clip[],
+  index: number,
+  edge?: Transition,
+  kind: Transition['kind'] = 'fade',
+): Command[] {
+  const delta = transitionDelta(row, index, edge);
+  const left = row[index - 1],
+    right = row[index];
+  if (!delta || !left || !right) return [];
+  const frames = Math.abs(delta);
   const moves: Command[] = row
     .slice(index)
     .map((c) => ({ op: 'clip.move', id: c.id, trackId: c.trackId, start: c.start + delta }));
