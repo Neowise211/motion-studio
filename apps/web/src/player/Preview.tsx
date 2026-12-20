@@ -4,6 +4,7 @@ import { type CallbackListener, Player, type PlayerRef } from '@remotion/player'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { assetUrlsFor } from './assetUrls';
+import { CanvasGizmo } from './CanvasGizmo';
 import './Preview.css';
 
 export function Preview() {
@@ -113,6 +114,7 @@ function Transport({
           style={{ width: '100%', height: '100%' }}
           moveToBeginningWhenEnded={false}
         />
+        <CanvasGizmo project={project} playing={playing} disabled={Boolean(proposalId)} />
       </div>
       <div className="ms-transport">
         <span role="timer" ref={clock} aria-label="Current timecode" />
