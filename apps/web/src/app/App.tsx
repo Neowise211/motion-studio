@@ -7,6 +7,7 @@ import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
 import { Export } from './Export';
+import { HistoryDrawer } from './HistoryDrawer';
 
 function historyShortcut(event: KeyboardEvent) {
   if (
@@ -156,6 +157,7 @@ export function App() {
             ↷
           </button>
         </div>
+        <HistoryDrawer />
         <NewProject />
         <Export />
       </header>
