@@ -78,6 +78,25 @@ const scenes: Scene[] = [
     },
   },
   {
+    // Several avatars on one row (call tiles); the unresolved image id shows a placeholder, never its text.
+    file: 'calltiles',
+    panel: {
+      width: 1100,
+      content:
+        '@avatar:2 **Ada**   @avatar:5 **Kofi**   @img:ast_missing **Noor**\n~Three people in the call~',
+    },
+  },
+  {
+    // Text with buttons and an icon group on the same row.
+    file: 'inline',
+    panel: {
+      width: 1100,
+      chrome: 'header',
+      title: 'Start call',
+      content: '**Zoom** {minus plus}\nEveryone ready? (Cancel) (*Start*)\nPlans for today (!Leave!)',
+    },
+  },
+  {
     file: 'icons',
     // A small panel with the whole icon set on one toolbar-like grid, plus three icon clips on top.
     panel: {

@@ -150,7 +150,11 @@ export type ToolOutputs = {
   };
   motion_read: { id: string; name: string; source: string; fields: unknown };
   edit_propose:
-    | { ok: true; proposal: Proposal }
+    | {
+        ok: true;
+        proposal: Proposal /** Soft layout hints (at most 10); never blocking. */;
+        hints?: string[];
+      }
     | { ok: false; error: import('@motion-studio/core').EditError };
   proposal_read: Proposal;
   frame_preview: { pngBase64: string; frame: number; revision: number; note?: string };
@@ -177,7 +181,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'List built-in motion templates, the template library (component {type:"template",id}) and generated components with the props (fields) each accepts.',
   motion_read: 'Read the TSX source and fields of a generated motion component.',
   edit_propose:
-    'Propose an ordered batch of commands (clip.add, clip.trim, clip.split, clip.move, clips.concat, clip.props, motion.define, key.set, transition.set, ...) with a short rationale. key.set channel: x, y, scale, rotate, rotateX, rotateY, opacity, or `prop:<numberField>` to animate a number field of a motion clip over time (e.g. `prop:amplitude`, values within the field min and max). transition.set accepts optional options {direction left|right|up|down, edge none|soft|glow|halftone|wavy, edgeColor, edgeColor2 (hex), edgeWidth 0-400px, waves 0-12, amplitude px, centerX/centerY 0-1, easing linear|easeIn|easeOut|easeInOut} for wipe, wave, slide, push, iris (see docs/transitions.md). The user previews and applies it. Errors name the failing command index. For long videos pass baseProposalId (your previous PENDING proposal, same expectedRevision): the batch is validated after that proposal, so it can use the clips, tracks and assets it creates; frame_preview of the new proposalId shows the whole chain. The user applies a chain in order.',
+    'Propose an ordered batch of commands (clip.add, clip.trim, clip.split, clip.move, clips.concat, clip.props, motion.define, key.set, transition.set, ...) with a short rationale. key.set channel: x, y, scale, rotate, rotateX, rotateY, opacity, or `prop:<numberField>` to animate a number field of a motion clip over time (e.g. `prop:amplitude`, values within the field min and max). transition.set accepts optional options {direction left|right|up|down, edge none|soft|glow|halftone|wavy, edgeColor, edgeColor2 (hex), edgeWidth 0-400px, waves 0-12, amplitude px, centerX/centerY 0-1, easing linear|easeIn|easeOut|easeInOut} for wipe, wave, slide, push, iris (see docs/transitions.md). The user previews and applies it. Errors name the failing command index. For long videos pass baseProposalId (your previous PENDING proposal, same expectedRevision): the batch is validated after that proposal, so it can use the clips, tracks and assets it creates; frame_preview of the new proposalId shows the whole chain. The user applies a chain in order. A successful result may include `hints` (soft layout advice such as text that is too small for the frame); consider them and re-propose if they apply.',
   proposal_read: 'Read a proposal status: pending, applied, rejected or stale.',
   frame_preview:
     'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal (for a stacked one the still includes every proposal it builds on). Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',

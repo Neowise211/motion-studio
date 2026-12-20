@@ -24,6 +24,8 @@ text and never throws. A literal `\n` in a single-line value is treated as a lin
 | `[[Pill: Off v]]` | Pill badge; a trailing ` v` adds a chevron |
 
 A row made only of buttons, toolbars and pills may mix them: `{mic video screen} [[Call: On v]] (!Leave!)`.
+They may also follow text on the same row; the text stays on the left and the group is pushed right:
+`Everyone ready? (Cancel) (*Start*)`, `**Title** {minus plus}`. Only a trailing run of valid groups counts: `Meet (at noon) then go` stays plain text.
 
 ## Inline
 
@@ -31,11 +33,14 @@ A row made only of buttons, toolbars and pills may mix them: `{mic video screen}
 - `:iconName:` inline icon, any name of the `icon` template: hash, chevronDown, chevronRight, close, minus, plus,
   pencil, expand, headphones, mic, micOff, video, screen, hand, smile, more, list, search, star, heart, check,
   checkSquare, square, doc, canvas, thread, bell, send, user, users, record. Unknown names stay as typed.
+- `@img:<assetId>` and `@avatar:<n>` work anywhere in a row, several per row, and draw an avatar circle inline (call tiles:
+  `@img:<id> **Ada**   @img:<id> **Kofi**`). With a single token at the start of a row followed by text it is a message row (see above).
+  An id that is not a project image shows a grey placeholder circle. An internal id (`ast_...`) is never printed as text.
 - `@Mention` becomes a chip in the accent colour (not inside words, so `ann@example.com` stays plain).
 
 ## Size
 
-Sizes are in frame pixels at 1920x1080: the defaults (`width` 1100, `fontSize` 30, `padding` 32, `radius` 24) look right on a
+Sizes are in frame pixels at 1920x1080: the defaults (`width` 1100, `fontSize` 30 (30-40 is right for panel text), `padding` 32, `radius` 24) look right on a
 full HD frame with no edits. Use `scale` (0.25-4, default 1) to zoom the whole panel around its centre (chrome, text, icons,
 avatars, radius, shadow) instead of retuning every size. The `icon` template defaults to `size` 64.
 

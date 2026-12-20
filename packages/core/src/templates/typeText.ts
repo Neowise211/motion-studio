@@ -254,9 +254,10 @@ export const typeText: TemplateManifest = {
       min: 8,
       max: 300,
       step: 1,
-      default: 64,
+      default: 96,
       label: 'Font size',
-      description: 'Text size in pixels, 8 to 300.',
+      description:
+        'Text size in pixels, 8 to 300. On a 1920x1080 frame a headline is 90-110 px and secondary text 56-72 px.',
     },
     fontWeight: {
       type: 'enum',

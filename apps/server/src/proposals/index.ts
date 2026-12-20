@@ -19,6 +19,7 @@ import { attachmentsFor } from '../agents/attachments';
 import type { RouteModule, ServerContext } from '../context';
 import { generateImage } from '../image-gen/generate';
 import { verifyStoredImage } from '../image-gen/verify';
+import { layoutHints } from './hints';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
 
@@ -294,7 +295,8 @@ class Proposals {
         return { ok: false, error: { code: 'INTERNAL', message: 'Could not save proposal.' } };
       }
       scope?.created(proposal.id);
-      return { ok: true, proposal };
+      const hints = layoutHints(sim.value.project, sim.value.changedIds);
+      return { ok: true, proposal, ...(hints.length > 0 ? { hints } : {}) };
     });
   }
 }
