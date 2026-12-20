@@ -11,14 +11,14 @@ import {
   UndoBodySchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
-import type { RouteModule } from '../context';
+import type { RouteModule, ServerContext } from '../context';
 import { HttpError, invalid, missing } from '../http/errors';
 import { RenderEngine } from './engine';
 import { etaSeconds } from './tuning';
 
-type Status = Extract<ServerEvent, { type: 'export' }>;
-type Job = { projectId: string; requestId: string; revision: number; status: Status };
-const terminal = new Set<Status['phase']>(['done', 'error', 'cancelled']);
+export type ExportStatus = Extract<ServerEvent, { type: 'export' }>;
+type Job = { projectId: string; requestId: string; revision: number; status: ExportStatus };
+const terminal = new Set<ExportStatus['phase']>(['done', 'error', 'cancelled']);
 type Route = { Params: { projectId: string } };
 const start = UndoBodySchema.extend({ format: z.literal('mp4') });
 const preview = z.strictObject({
@@ -26,6 +26,36 @@ const preview = z.strictObject({
   scale: z.number().min(0.1).max(1).default(1),
   proposalId: IdSchema.optional(),
 });
+
+type RenderService = {
+  startExport(
+    projectId: string,
+    body: { expectedRevision: number; requestId: string },
+    log?: { error: (obj: object, msg: string) => void },
+  ): Promise<{ jobId: string }>;
+  getExportStatus(projectId: string, jobId: string): ExportStatus | undefined;
+};
+
+const renderServices = new WeakMap<ServerContext, RenderService>();
+
+export function startExport(
+  ctx: ServerContext,
+  projectId: string,
+  body: { expectedRevision: number; requestId: string },
+  log?: { error: (obj: object, msg: string) => void },
+): Promise<{ jobId: string }> {
+  const service = renderServices.get(ctx);
+  if (!service) throw new HttpError(503, { code: 'INTERNAL', message: 'Renderer unavailable.' });
+  return service.startExport(projectId, body, log);
+}
+
+export function getExportStatus(
+  ctx: ServerContext,
+  projectId: string,
+  jobId: string,
+): ExportStatus | undefined {
+  return renderServices.get(ctx)?.getExportStatus(projectId, jobId);
+}
 
 function failureDetails(cause: unknown) {
   if (cause instanceof Error) return { message: cause.message, stack: cause.stack };
@@ -141,17 +171,12 @@ export const registerRender: RouteModule = (app, ctx) => {
       throw cause;
     }
   });
-  app.get<{ Params: { projectId: string; jobId: string } }>(
-    '/api/projects/:projectId/exports/:jobId',
-    async (req) => {
-      const job = jobs.get(req.params.jobId);
-      if (!job || job.projectId !== req.params.projectId) throw missing('Export not found.');
-      return job.status;
-    },
-  );
-  app.post<Route>('/api/projects/:projectId/exports', async (req) => {
-    const { expectedRevision, requestId } = start.parse(req.body);
-    const project = await snapshot(req.params.projectId);
+  async function startExportJob(
+    projectId: string,
+    { expectedRevision, requestId }: { expectedRevision: number; requestId: string },
+    log?: { error: (obj: object, msg: string) => void },
+  ) {
+    const project = await snapshot(projectId);
     for (const job of jobs.values()) {
       if (job.projectId !== project.id || job.requestId !== requestId) continue;
       if (job.revision !== expectedRevision)
@@ -173,7 +198,7 @@ export const registerRender: RouteModule = (app, ctx) => {
     };
     if (jobs.size >= 128) jobs.delete(jobs.keys().next().value as string);
     jobs.set(jobId, job);
-    function update(phase: Status['phase'], progress: number, extra: Partial<Status> = {}) {
+    function update(phase: ExportStatus['phase'], progress: number, extra: Partial<ExportStatus> = {}) {
       // done, error and cancelled are final. Remotion workers can still report progress after renderMedia
       // rejected; such a late report must not turn a failed job back into "rendering".
       if (terminal.has(job.status.phase)) return;
@@ -200,7 +225,7 @@ export const registerRender: RouteModule = (app, ctx) => {
         update('done', 1, { outputPath });
       } catch (cause) {
         const details = failureDetails(cause);
-        req.log.error({ message: details.message, stack: details.stack }, 'Export render failed');
+        log?.error({ message: details.message, stack: details.stack }, 'Export render failed');
         await rm(temp, { force: true }).catch(() => {});
         const scene = sceneFailure(details.message);
         update(closing ? 'cancelled' : 'error', job.status.progress, {
@@ -210,6 +235,24 @@ export const registerRender: RouteModule = (app, ctx) => {
     }
     active = run().finally(release);
     return { jobId };
+  }
+  function getStatus(projectId: string, jobId: string) {
+    const job = jobs.get(jobId);
+    if (!job || job.projectId !== projectId) return undefined;
+    return job.status;
+  }
+  renderServices.set(ctx, { startExport: startExportJob, getExportStatus: getStatus });
+  app.get<{ Params: { projectId: string; jobId: string } }>(
+    '/api/projects/:projectId/exports/:jobId',
+    async (req) => {
+      const status = getStatus(req.params.projectId, req.params.jobId);
+      if (!status) throw missing('Export not found.');
+      return status;
+    },
+  );
+  app.post<Route>('/api/projects/:projectId/exports', async (req) => {
+    const { expectedRevision, requestId } = start.parse(req.body);
+    return startExportJob(req.params.projectId, { expectedRevision, requestId }, req.log);
   });
   app.addHook('preClose', async () => {
     closing = true;

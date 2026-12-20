@@ -29,6 +29,21 @@ export const TOOL_NAMES = [
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
+/**
+ * Opt-in finish tools (never included in default `TOOL_NAMES` so M6 remains strictly proposal-only).
+ * Exposed on `/mcp` only when the corresponding setting/env flag is enabled.
+ */
+export const OPT_IN_TOOL_NAMES = [
+  'proposal_apply',
+  'asset_import',
+  'project_export',
+  'export_status',
+] as const;
+export const FINISH_TOOL_NAMES = OPT_IN_TOOL_NAMES;
+export type OptInToolName = (typeof OPT_IN_TOOL_NAMES)[number];
+export type AnyToolName = ToolName | OptInToolName;
+export const ALL_TOOL_NAMES = [...TOOL_NAMES, ...OPT_IN_TOOL_NAMES] as const;
+
 export const TIMELINE_SECTIONS = ['assets', 'components', 'clips', 'transitions', 'markers'] as const;
 export type TimelineSection = (typeof TIMELINE_SECTIONS)[number];
 
@@ -85,6 +100,36 @@ export const ToolInputSchemas = {
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
+
+export const OptInToolInputSchemas = {
+  /** Apply a pending proposal (and optionally its pending baseProposalId chain) when autoApplyProposals is enabled. */
+  proposal_apply: z.strictObject({
+    projectId: IdSchema,
+    proposalId: IdSchema,
+    applyChain: z.boolean().default(false),
+  }),
+  /** Import a local image, video or audio file from inside importRoots when allowAssetImport is enabled. */
+  asset_import: z.strictObject({
+    projectId: IdSchema,
+    path: z.string().min(1).max(4096),
+    name: z.string().trim().min(1).max(160).optional(),
+  }),
+  /** Trigger an MP4 export via the render engine when allowAgentExport is enabled. */
+  project_export: z.strictObject({
+    projectId: IdSchema,
+    wait: z.boolean().default(false),
+    timeoutSeconds: z.number().int().min(1).max(600).default(120),
+  }),
+  /** Check the status of an export job when allowAgentExport is enabled. */
+  export_status: z.strictObject({
+    projectId: IdSchema,
+    jobId: z.string().min(1).max(128),
+  }),
+} satisfies Record<OptInToolName, z.ZodType>;
+
+export type OptInToolInputs = { [K in OptInToolName]: z.input<(typeof OptInToolInputSchemas)[K]> };
+export const AllToolInputSchemas = { ...ToolInputSchemas, ...OptInToolInputSchemas };
+export type AllToolInputs = ToolInputs & OptInToolInputs;
 
 type CatalogEntry = {
   id: string;
@@ -195,6 +240,62 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
 };
 
+export type ExportToolResult = {
+  jobId: string;
+  status: 'queued' | 'bundling' | 'rendering' | 'encoding' | 'done' | 'error' | 'cancelled';
+  progress: number;
+  outputPath?: string;
+  error?: string;
+};
+
+export type OptInToolOutputs = {
+  proposal_apply:
+    | { ok: true; revision: number; appliedProposalIds: string[]; proposal: Proposal }
+    | { ok: false; error: import('@motion-studio/core').EditError };
+  asset_import: {
+    asset: Asset;
+    command: { op: 'asset.register'; asset: Asset };
+    revision: number;
+  };
+  project_export: ExportToolResult;
+  export_status: ExportToolResult;
+};
+
+export type AllToolOutputs = ToolOutputs & OptInToolOutputs;
+
+export const OPT_IN_TOOL_DESCRIPTIONS: Record<OptInToolName, string> = {
+  proposal_apply:
+    'Apply a pending proposal through the single writer (requires autoApplyProposals / MOTION_AUTO_APPLY=1). Set applyChain: true to apply the pending baseProposalId ancestors in dependency order. Returns { ok, revision, appliedProposalIds, proposal } or { ok: false, error }.',
+  asset_import:
+    'Import a local image (png, jpg, jpeg, webp, gif), video (mp4, mov, webm) or audio (mp3, m4a, wav, ogg, flac) file from inside the configured importRoots (requires allowAssetImport / MOTION_ALLOW_ASSET_IMPORT=1). Stores the file with sha256 dedup and registers it via the single writer. Returns { asset, command, revision } where revision is the new project revision; use revision as expectedRevision in your next edit_propose and reference asset.id directly.',
+  project_export:
+    'Start an MP4 export via the render engine (requires allowAgentExport / MOTION_ALLOW_AGENT_EXPORT=1). Set wait: true to poll until completion up to timeoutSeconds (default 120, max 600). Returns { jobId, status, progress, outputPath?, error? }.',
+  export_status:
+    'Read the current status, progress, outputPath and error of an export job (requires allowAgentExport / MOTION_ALLOW_AGENT_EXPORT=1).',
+};
+
+export const ALL_TOOL_DESCRIPTIONS: Record<AnyToolName, string> = {
+  ...TOOL_DESCRIPTIONS,
+  ...OPT_IN_TOOL_DESCRIPTIONS,
+};
+
+export function isOptInToolName(name: string): name is OptInToolName {
+  return (OPT_IN_TOOL_NAMES as readonly string[]).includes(name);
+}
+
+/** Actionable error message explaining how to enable a gated finish tool. */
+export function disabledOptInToolMessage(name: OptInToolName): string {
+  switch (name) {
+    case 'proposal_apply':
+      return 'proposal_apply is disabled. Enable autoApplyProposals in config.json (or set MOTION_AUTO_APPLY=1) to allow agents to apply proposals.';
+    case 'asset_import':
+      return 'asset_import is disabled. Enable allowAssetImport and configure importRoots in config.json (or set MOTION_ALLOW_ASSET_IMPORT=1 and MOTION_IMPORT_ROOTS=/dir1:/dir2).';
+    case 'project_export':
+    case 'export_status':
+      return `${name} is disabled. Enable allowAgentExport in config.json (or set MOTION_ALLOW_AGENT_EXPORT=1) to allow agents to export projects.`;
+  }
+}
+
 export { CommandSchema };
 
 /** An error whose message is safe and useful to show the agent (unlike unexpected failures, which stay generic). */
@@ -206,8 +307,8 @@ export class ToolError extends Error {}
  * as `anyOf` (Codex flattens `oneOf` branches it cannot read). Used by the MCP server and the OpenAI-compatible
  * adapter so every agent sees the same schema.
  */
-export function toolJsonSchema(name: ToolName): { type: 'object'; [key: string]: unknown } {
-  return z.toJSONSchema(ToolInputSchemas[name], {
+export function toolJsonSchema(name: AnyToolName): { type: 'object'; [key: string]: unknown } {
+  return z.toJSONSchema(AllToolInputSchemas[name], {
     target: 'draft-2020-12',
     io: 'input',
     override: ({ zodSchema, jsonSchema }) => {

@@ -12,6 +12,11 @@ import { catalogSearch } from './catalog';
 import type { ToolPort } from './contract';
 import { guideRead } from './guide';
 import {
+  disabledOptInToolMessage,
+  OptInToolInputSchemas,
+  type OptInToolInputs,
+  type OptInToolName,
+  type OptInToolOutputs,
   type PublicSnapshot,
   TIMELINE_SECTIONS,
   type TimelineSummary,
@@ -180,8 +185,35 @@ export interface ToolStore {
   ): Promise<ToolOutputs['image_generate']>;
   /** Chat attachments of the project (lane FX10). Absent when the host has no attachment storage. */
   attachment?(projectId: string, name: string, signal: AbortSignal): Promise<ToolOutputs['attachment_read']>;
+  /** Opt-in finish tool handlers (gated by user settings / env flags). */
+  applyProposal?(
+    input: z.output<(typeof OptInToolInputSchemas)['proposal_apply']>,
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs['proposal_apply']>;
+  importAsset?(
+    input: z.output<(typeof OptInToolInputSchemas)['asset_import']>,
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs['asset_import']>;
+  exportProject?(
+    input: z.output<(typeof OptInToolInputSchemas)['project_export']>,
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs['project_export']>;
+  exportStatus?(
+    input: z.output<(typeof OptInToolInputSchemas)['export_status']>,
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs['export_status']>;
 }
-export function projectTools(store: ToolStore, scope?: string): ToolPort {
+
+/** ToolPort extended with opt-in finish tool dispatch (keeps the default `ToolPort` contract M6-safe). */
+export interface FinishToolPort extends ToolPort {
+  callOptIn<N extends OptInToolName>(
+    name: N,
+    input: OptInToolInputs[N],
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs[N]>;
+}
+
+export function projectTools(store: ToolStore, scope?: string): FinishToolPort {
   const builtins = Object.values(BUILTIN_CATALOG);
   // Examples are large; catalog_search serves them. Everything else stays so existing readers keep working.
   const templates = Object.values(TEMPLATE_CATALOG).map(({ examples: _examples, ...rest }) => rest);
@@ -233,9 +265,35 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     return readTimeline(project, ToolInputSchemas.timeline_read.parse(input), builtins, templates);
   }
+  async function invokeOptIn(
+    name: OptInToolName,
+    raw: unknown,
+    signal: AbortSignal,
+  ): Promise<OptInToolOutputs[OptInToolName]> {
+    signal.throwIfAborted();
+    const input = OptInToolInputSchemas[name].parse(raw);
+    if (scope !== undefined && scope !== input.projectId) throw new Error('Project outside this run.');
+    if (name === 'proposal_apply') {
+      if (!store.applyProposal) throw new ToolError(disabledOptInToolMessage(name));
+      return store.applyProposal(OptInToolInputSchemas.proposal_apply.parse(input), signal);
+    }
+    if (name === 'asset_import') {
+      if (!store.importAsset) throw new ToolError(disabledOptInToolMessage(name));
+      return store.importAsset(OptInToolInputSchemas.asset_import.parse(input), signal);
+    }
+    if (name === 'project_export') {
+      if (!store.exportProject) throw new ToolError(disabledOptInToolMessage(name));
+      return store.exportProject(OptInToolInputSchemas.project_export.parse(input), signal);
+    }
+    if (!store.exportStatus) throw new ToolError(disabledOptInToolMessage(name));
+    return store.exportStatus(OptInToolInputSchemas.export_status.parse(input), signal);
+  }
   return {
     async call<N extends ToolName>(name: N, input: ToolInputs[N], signal: AbortSignal) {
       return structuredClone(await invoke(name, input, signal)) as ToolOutputs[N];
+    },
+    async callOptIn<N extends OptInToolName>(name: N, input: OptInToolInputs[N], signal: AbortSignal) {
+      return structuredClone(await invokeOptIn(name, input, signal)) as OptInToolOutputs[N];
     },
   };
 }
