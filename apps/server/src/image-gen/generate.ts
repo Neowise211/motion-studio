@@ -4,6 +4,7 @@ import { type Asset, AssetSchema, newId } from '@motion-studio/core';
 import { z } from 'zod';
 import { storeMedia } from '../assets/upload';
 import type { ServerContext } from '../context';
+import { DOWNLOAD_TIMEOUT_MS, fetchImageUrl, ImageDownloadError } from './fetch-url';
 import { type ImageEndpoint, readImageEndpoint } from './settings';
 import { sniffImage } from './verify';
 
@@ -74,17 +75,17 @@ async function readBounded(response: Response, max: number, tooLarge: string): P
   return Buffer.concat(chunks);
 }
 
-async function fetchImageUrl(url: string): Promise<Buffer> {
-  if (!/^https?:\/\//i.test(url))
-    throw new ImageGenError('The image endpoint returned an unsupported URL.', 502);
-  let response: Response;
+async function downloadImage(url: string, endpoint: ImageEndpoint): Promise<Buffer> {
   try {
-    response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
-  } catch {
-    throw new ImageGenError('Could not download the generated image.', 502);
+    return await fetchImageUrl(url, {
+      endpointBaseURL: endpoint.baseURL,
+      maxBytes: MAX_IMAGE_BYTES,
+      timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    });
+  } catch (error) {
+    if (error instanceof ImageDownloadError) throw new ImageGenError(error.message, 502);
+    throw error;
   }
-  if (!response.ok || !response.body) throw new ImageGenError('Could not download the generated image.', 502);
-  return readBounded(response, MAX_IMAGE_BYTES, 'The generated image is larger than 25 MiB.');
 }
 
 async function requestImage(
@@ -133,7 +134,7 @@ async function requestImage(
       throw new ImageGenError('The generated image is larger than 25 MiB.', 502);
     return bytes;
   }
-  if (typeof item?.url === 'string' && item.url) return fetchImageUrl(item.url);
+  if (typeof item?.url === 'string' && item.url) return downloadImage(item.url, endpoint);
   throw new ImageGenError('The image endpoint returned no image.', 502);
 }
 

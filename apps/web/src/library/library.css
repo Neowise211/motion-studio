@@ -120,7 +120,7 @@
   flex-direction: column;
   gap: 7px;
 }
-.generate-audio,
+.generate-audio label,
 .generate-image label {
   display: flex;
   flex-direction: column;
@@ -140,19 +140,19 @@
   border-radius: 5px;
   padding: 6px;
 }
-.generate-audio,
+.generate-audio textarea,
 .generate-image textarea {
   min-height: 56px;
   resize: vertical;
 }
-.generate-audio,
+.generate-audio details,
 .generate-image details {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
 }
-.generate-audio,
+.generate-audio details[open] summary,
 .generate-image details[open] summary {
   margin-bottom: 4px;
 }
