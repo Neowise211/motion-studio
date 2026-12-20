@@ -49,7 +49,7 @@ export const SCENE_LIMITS = {
   /** Aggregate wall-clock budget for all generated clips in one composition frame, prelude included. */
   frameBudgetMs: 250,
   memoryBytes: 16 * 1024 * 1024,
-  stackBytes: 512 * 1024,
+  stackBytes: 96 * 1024,
 } as const;
 
 /** Input a generated scene receives for each frame. `frame` is the SOURCE frame (unified clock). */

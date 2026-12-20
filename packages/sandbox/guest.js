@@ -45,14 +45,54 @@ function overflow() {
   tooDeep = true;
   throw new RangeError('Element nesting limit exceeded');
 }
+// Never recurse through guest arrays. Keep one cursor per level, even
+// for wide lists, and visit siblings in JSX order.
+const isArray = Array.isArray;
+function flatten(values) {
+  const result = [];
+  const stack = [{ values, index: 0 }];
+  while (stack.length) {
+    const cursor = stack[stack.length - 1];
+    if (cursor.index >= cursor.values.length) {
+      stack.pop();
+      continue;
+    }
+    const value = cursor.values[cursor.index++];
+    if (isArray(value)) {
+      if (stack.length > maxDepth) overflow();
+      stack.push({ values: value, index: 0 });
+    } else if (value != null && typeof value !== 'boolean') {
+      result.push(value);
+    }
+  }
+  return result;
+}
+
+// Plain objects can bypass h(). Walk enumerable data before native
+// serialization without invoking accessors twice. The runtime stack cap
+// also covers dynamic values from getters, proxies and toJSON.
+const keys = Object.keys;
+const describe = Object.getOwnPropertyDescriptor;
+globalThis.checkOutputDepth = (root) => {
+  const stack = [];
+  let value = root;
+  while (true) {
+    if (value !== null && typeof value === 'object') {
+      if (stack.length >= maxDepth) overflow();
+      stack.push({ value, keys: keys(value), index: 0 });
+    }
+    while (stack.length && stack[stack.length - 1].index >= stack[stack.length - 1].keys.length) stack.pop();
+    if (!stack.length) return;
+    const cursor = stack[stack.length - 1];
+    value = describe(cursor.value, cursor.keys[cursor.index++])?.value;
+  }
+};
 function Fragment({ children }) {
   return { type: 'div', props: { style: { display: 'contents' } }, children };
 }
 function h(type, attrs, ...nested) {
   const { key: _key, children: supplied, ...props } = attrs ?? {};
-  const children = (nested.length ? nested : [supplied])
-    .flat(Infinity)
-    .filter((x) => x != null && typeof x !== 'boolean');
+  const children = flatten(nested.length ? nested : [supplied]);
   if (typeof type === 'function' && type !== Fragment) {
     if (callDepth >= maxDepth) overflow();
     callDepth++;

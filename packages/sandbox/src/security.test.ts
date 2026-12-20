@@ -242,3 +242,36 @@ it('retries descriptor reads of computed helpers with the full prelude', async (
     }
   }
 });
+
+it.each([
+  ['nested child arrays', 'let a=[]; for(let i=0;i<1e3;i++) a=[a]; return <div>{a}</div>;'],
+  ['plain object output', 'let a={}; for(let i=0;i<1e3;i++) a={a}; return a;'],
+  ['plain object children', 'let a={}; for(let i=0;i<1e3;i++) a={a}; return <div>{a}</div>;'],
+  ['deep JSON.parse', "return JSON.parse('['.repeat(1e5)+']'.repeat(1e5));"],
+])('rejects %s without replacing the module', async (name, body) => {
+  const runner = await createSceneRunner();
+  const runtimes = vi.spyOn(QuickJSWASMModule.prototype, 'newRuntime');
+  try {
+    expect(runner.render(compile(body), input)).toEqual({
+      ok: false,
+      error: {
+        message:
+          name === 'deep JSON.parse'
+            ? 'Scene failed in the sandbox.'
+            : 'Scene element nesting exceeds 64 levels.',
+      },
+    });
+    runner.beginFrame();
+    expect(runner.render(compile('return <div>ok</div>;'), input).ok).toBe(true);
+    expect(runtimes.mock.contexts).toHaveLength(2);
+    expect(runtimes.mock.contexts[1]).toBe(runtimes.mock.contexts[0]);
+  } finally {
+    runtimes.mockRestore();
+  }
+});
+
+it('preserves order and skips empty JSX children while flattening', async () => {
+  const runner = await createSceneRunner();
+  const scene = compile('return <div>{[1, [false, null, ["two", [], true]], 3]}{4}</div>;');
+  expect(runner.render(scene, input)).toMatchObject({ ok: true, value: { children: [1, 'two', 3, 4] } });
+});

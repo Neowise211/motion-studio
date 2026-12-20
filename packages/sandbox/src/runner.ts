@@ -45,10 +45,15 @@ function recover() {
 const encoder = new TextEncoder();
 // Capture serialization before module evaluation. A guest exception may itself
 // be a proxy or contain throwing accessors. Never inspect or dump it.
-const invoke = `((parse, stringify) => input => {
- const output = stringify(exports.default(parse(input)));
+const invoke = `((parse, stringify, checkDepth) => {
+ delete globalThis.checkOutputDepth;
+ return input => {
+ const scene = exports.default(parse(input));
+ checkDepth(scene);
+ const output = stringify(scene);
  return typeof output === "string" && output.length <= ${limits.maxOutputBytesPerClip} ? output : "";
-})(JSON.parse, JSON.stringify)`;
+ }
+})(JSON.parse, JSON.stringify, globalThis.checkOutputDepth)`;
 class GuestException extends Error {}
 class MissingHelper extends Error {}
 class NestingError extends Error {
@@ -74,6 +79,7 @@ function evaluate(
   return Scope.withScope((scope) => {
     const runtime = scope.manage(module.newRuntime());
     runtime.setMemoryLimit(limits.memoryBytes);
+    // Limit is below both the 5 MiB WASM shadow stack and the host call stack that WASM recursion consumes (see PR).
     runtime.setMaxStackSize(limits.stackBytes);
     runtime.setInterruptHandler(() => performance.now() >= budget.deadline);
     const ctx = scope.manage(runtime.newContext());
@@ -206,6 +212,7 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
           active = spare;
           spare = undefined;
           recover();
+          return reject('Scene sandbox aborted.');
         }
         if (error instanceof NestingError)
           return reject(`Scene element nesting exceeds ${error.limit} levels.`);
