@@ -40,14 +40,20 @@ it('reduces 80 samples to one peak, across odd chunk boundaries', () => {
   const bytes = samples([...Array(80).fill(0), ...Array(79).fill(100), -32768]);
   reducer.push(bytes.subarray(0, 7));
   reducer.push(bytes.subarray(7));
-  expect([...reducer.finish()]).toEqual([0, 255]);
+  expect([...reducer.finish().values]).toEqual([0, 255]);
 });
 
-it('never emits more than the cap', () => {
+it('preserves early peaks and a partial tail across repeated window doubling', () => {
   const reducer = new PeakReducer();
   const block = samples(Array(80 * 1000).fill(1));
-  for (let i = 0; i < 101; i++) reducer.push(block);
-  expect(reducer.finish().length).toBe(MAX_PEAKS);
+  block.writeInt16LE(-32768, 160);
+  for (let i = 0; i < 200; i++) reducer.push(block);
+  reducer.push(samples([16384]));
+  const { values, perSecond } = reducer.finish();
+  expect(perSecond).toBe(25);
+  expect(values.length).toBe(MAX_PEAKS / 2 + 1);
+  expect(values[0]).toBe(255);
+  expect(values.at(-1)).toBe(128);
 });
 
 async function stubFfmpeg(script: string) {
@@ -96,12 +102,30 @@ it.skipIf(process.platform === 'win32')(
     expect(bytes[0]).toBe(128);
     expect(bytes[99]).toBe(0);
     expect(await readdir(join(dir, 'projects', url.split('/').pop() as string, 'media'))).toContain(
-      `${asset.sha256}.peaks`,
+      `${asset.sha256}.v2.peaks`,
     );
     // The sidecar answers without ffmpeg.
     await rm(bin, { recursive: true, force: true });
     const again = await app.inject({ url: `${url}/assets/${asset.id}/peaks` });
     expect(again.rawPayload.equals(bytes)).toBe(true);
+    await rm(probe, { recursive: true, force: true });
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'serves the reduced rate on first decode and cache hits',
+  async () => {
+    const bin = await stubFfmpeg(
+      `node -e 'const b=Buffer.alloc(8000*1002*2);b.writeInt16LE(-32768,b.length-2);process.stdout.write(b)'`,
+    );
+    const { asset, probe } = await addAudio('long');
+    for (let i = 0; i < 2; i++) {
+      const response = await app.inject({ url: `${url}/assets/${asset.id}/peaks?v=2` });
+      expect(response.headers['x-peaks-per-second']).toBe('50');
+      expect(response.rawPayload.length).toBe(50100);
+      expect(response.rawPayload.at(-1)).toBe(255);
+      await rm(bin, { recursive: true, force: true });
+    }
     await rm(probe, { recursive: true, force: true });
   },
 );
@@ -115,7 +139,7 @@ it.skipIf(process.platform === 'win32')('reports unknown assets and failed decod
 });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-it.skipIf(!hasFfmpeg)('decodes a real generated tone', async () => {
+it.skipIf(!hasFfmpeg)('decodes a real tone through the tail beyond 1000 seconds', async () => {
   const { computePeaks } = await import('./peaks');
   const file = join(dir, 'tone.wav');
   const made = spawnSync('ffmpeg', [
@@ -124,12 +148,12 @@ it.skipIf(!hasFfmpeg)('decodes a real generated tone', async () => {
     '-f',
     'lavfi',
     '-i',
-    'sine=frequency=440:duration=1',
+    'sine=frequency=440:sample_rate=8000:duration=1002',
     file,
   ]);
   expect(made.status).toBe(0);
-  const peaks = await computePeaks(file);
-  expect(peaks.length).toBeGreaterThanOrEqual(99);
-  expect(peaks.length).toBeLessThanOrEqual(101);
-  expect(Math.max(...peaks)).toBeGreaterThan(20);
+  const { values, perSecond } = await computePeaks(file);
+  expect(values.length).toBe(1002 * perSecond);
+  expect(values.length).toBeLessThanOrEqual(MAX_PEAKS);
+  expect(Math.min(...values.slice(1000 * perSecond))).toBeGreaterThan(20);
 });

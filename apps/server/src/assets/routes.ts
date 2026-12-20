@@ -6,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
 import type { DiskStore } from '../projects/store';
-import { ensurePeaks, PEAKS_PER_SECOND } from './peaks';
+import { ensurePeaks } from './peaks';
 import { MAX_UPLOAD, storeMedia } from './upload';
 
 const media = /^(image|video|audio)\/[a-z0-9.+-]+$/i;
@@ -72,10 +72,10 @@ export function registerAssets(app: FastifyInstance, store: DiskStore) {
       });
       return reply
         .type('application/octet-stream')
-        .header('X-Peaks-Per-Second', PEAKS_PER_SECOND)
+        .header('X-Peaks-Per-Second', peaks.perSecond)
         .header('X-Content-Type-Options', 'nosniff')
         .header('Cache-Control', 'private, max-age=31536000, immutable')
-        .send(Buffer.from(peaks));
+        .send(Buffer.from(peaks.values));
     },
   );
 

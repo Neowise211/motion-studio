@@ -1,10 +1,10 @@
 import type { MediaClip } from '@motion-studio/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { assetPeaks } from '../api/client';
+import { type AudioPeaks, assetPeaks } from '../api/client';
 import { MAX_COLUMNS, waveformColumns } from './columns';
 
 // Peaks are immutable per asset (keyed by content), so cache the request for the page's lifetime.
-const cache = new Map<string, Promise<Uint8Array>>();
+const cache = new Map<string, Promise<AudioPeaks>>();
 function peaksFor(projectId: string, assetId: string) {
   const key = `${projectId}/${assetId}`;
   let found = cache.get(key);
@@ -25,7 +25,7 @@ export function Waveform({
   clip: Pick<MediaClip, 'assetId' | 'in' | 'length' | 'values' | 'keys'>;
   zoom: number;
 }) {
-  const [peaks, setPeaks] = useState<Uint8Array>();
+  const [peaks, setPeaks] = useState<AudioPeaks>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const { assetId, in: offset, length, values, keys } = clip;
   useEffect(() => {
