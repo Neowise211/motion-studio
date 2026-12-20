@@ -1,6 +1,7 @@
 import { componentName, type Fields, fieldsFor, type MotionClip, type Props } from '@motion-studio/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
+import { AudioFields } from './AudioFields';
 import { FieldsForm } from './FieldsForm';
 import { TransformFields } from './TransformFields';
 import './inspector.css';
@@ -93,7 +94,11 @@ export function Inspector() {
         {clip.kind === 'motion' && fields && (
           <MotionFields key={clip.component.id} projectId={project.id} clip={clip} fields={fields} />
         )}
-        <TransformFields clip={clip} />
+        {clip.kind === 'audio' ? (
+          <AudioFields clip={clip} fps={project.fps} />
+        ) : (
+          <TransformFields clip={clip} />
+        )}
       </fieldset>
     </div>
   );
