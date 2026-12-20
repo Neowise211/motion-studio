@@ -8,14 +8,18 @@ import { Avatar } from './Avatar';
 import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
+import { ChapterCard } from './ChapterCard';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
+import { EndCardPro } from './EndCardPro';
 import { Icon } from './Icon';
+import { LowerThirdPro } from './LowerThirdPro';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { TestimonialCard } from './TestimonialCard';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  chapterCard: define('chapterCard', ChapterCard),
+  lowerThirdPro: define('lowerThirdPro', LowerThirdPro),
+  testimonialCard: define('testimonialCard', TestimonialCard),
+  endCardPro: define('endCardPro', EndCardPro),
 });
