@@ -63,7 +63,7 @@ class Proposals {
     if (!state) return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown project.' } };
     if (state.project.revision !== baseRevision)
       return { ok: false, error: staleRevision(baseRevision, state.project.revision) };
-    const prepared = this.ctx.prepare(commands);
+    const prepared = await this.ctx.prepare(commands);
     if (!prepared.ok) return prepared;
     const sim = simulate(state.project, commands, prepared.value);
     if (!sim.ok) return sim;
@@ -162,7 +162,7 @@ export const registerProposals: RouteModule = (app, ctx) => {
         if (p.status !== 'pending' || service.applying.has(p.id))
           return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'This proposal is no longer pending.');
         if (action === 'reject') return { proposal: service.update(p, 'rejected') };
-        const prepared = ctx.prepare(p.commands);
+        const prepared = await ctx.prepare(p.commands);
         if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
         if (action === 'candidate') {
           const sim = simulate(state.project, p.commands, prepared.value);

@@ -36,7 +36,7 @@ export function registerProjects(app: FastifyInstance, store: DiskStore) {
     if (batch.projectId !== request.params.projectId)
       throw invalid('The batch projectId must match the URL.');
     await store.require(batch.projectId);
-    const prepared = unwrap(prepareBatch(batch.commands));
+    const prepared = unwrap(await prepareBatch(batch.commands));
     return unwrap(await store.commit(batch.projectId, batch, { kind: 'user' }, prepared)).receipt;
   });
   for (const action of ['undo', 'redo'] as const) {
