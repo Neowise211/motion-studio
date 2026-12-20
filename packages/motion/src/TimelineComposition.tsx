@@ -51,7 +51,7 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
     const cameras = track.filter(({ clip }) => isCamera(clip));
     if (cameras.length) {
       content = [
-        <AbsoluteFill key={`camera-${cameras[0]?.clip.trackId}`} style={cameraStyle(cameras, frame)}>
+        <AbsoluteFill key={`camera-${cameras[0]?.clip.trackId}`} style={cameraStyle(project, cameras, frame)}>
           {content}
         </AbsoluteFill>,
       ];
@@ -89,9 +89,11 @@ function isCamera(clip: Clip) {
 
 type CameraLayer = Pick<LayerProps, 'clip' | 'transition'>;
 
-function cameraPose(clip: Clip, frame: number) {
-  const props = clip.kind === 'motion' ? clip.props : {};
-  const value = (channel: Channel) => channelValueAt(clip, channel, sourceFrameAt(clip, frame));
+function cameraPose(project: Project, clip: Clip, frame: number) {
+  const source = sourceFrameAt(clip, frame);
+  // Pivot and blur are number/boolean props: read the keyed values at this frame, like any other component.
+  const props = clip.kind === 'motion' ? propsAt(clip, fieldsFor(project, clip.component), source) : {};
+  const value = (channel: Channel) => channelValueAt(clip, channel, source);
   const scale = value('scale');
   const rotate = value('rotate');
   const radians = (rotate * Math.PI) / 180;
@@ -104,16 +106,16 @@ function cameraPose(clip: Clip, frame: number) {
   return { x, y, scale, rotate, opacity: value('opacity'), blur: props.motionBlur ? 1 : 0 };
 }
 
-function blendedPose(cameras: CameraLayer[], frame: number) {
+function blendedPose(project: Project, cameras: CameraLayer[], frame: number) {
   // Sorted by start, so the incoming camera owns the overlap.
   const active = cameras.findLast(({ clip }) => clipContains(clip, frame));
   if (!active) return;
   const { clip, transition } = active;
-  const right = cameraPose(clip, frame);
+  const right = cameraPose(project, clip, frame);
   if (!transition || frame >= clip.start + transition.frames) return right;
   const outgoing = cameras.find(({ clip }) => clip.id === transition.left);
   if (!outgoing) return right;
-  const left = cameraPose(outgoing.clip, frame);
+  const left = cameraPose(project, outgoing.clip, frame);
   const progress = (frame - clip.start) / (transition.frames - 1);
   const mix = (key: keyof typeof right) => left[key] * (1 - progress) + right[key] * progress;
   return {
@@ -126,11 +128,11 @@ function blendedPose(cameras: CameraLayer[], frame: number) {
   };
 }
 
-function cameraStyle(cameras: CameraLayer[], frame: number): CSSProperties {
-  const pose = blendedPose(cameras, frame);
+function cameraStyle(project: Project, cameras: CameraLayer[], frame: number): CSSProperties {
+  const pose = blendedPose(project, cameras, frame);
   if (!pose) return {};
   const { x, y, scale, rotate, opacity, blur } = pose;
-  const previous = blur ? (blendedPose(cameras, frame - 1) ?? pose) : pose;
+  const previous = blur ? (blendedPose(project, cameras, frame - 1) ?? pose) : pose;
   const speed = Math.hypot(x - previous.x, y - previous.y);
   return {
     opacity,
