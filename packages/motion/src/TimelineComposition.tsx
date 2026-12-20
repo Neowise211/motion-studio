@@ -90,7 +90,15 @@ function isCamera(clip: Clip) {
 
 type CameraLayer = Pick<LayerProps, 'clip' | 'trackIndex' | 'outgoing' | 'transition'>;
 
-function CameraGroup({ camera, cameras, children }: { camera: CameraLayer; cameras: CameraLayer[]; children: ReactNode }) {
+function CameraGroup({
+  camera,
+  cameras,
+  children,
+}: {
+  camera: CameraLayer;
+  cameras: CameraLayer[];
+  children: ReactNode;
+}) {
   const frame = useCurrentFrame();
   const valueAt = (clip: Clip, channel: Channel) => channelValueAt(clip, channel, sourceFrameAt(clip, frame));
   const value = (channel: Channel) => {
@@ -100,15 +108,27 @@ function CameraGroup({ camera, cameras, children }: { camera: CameraLayer; camer
     const progress = Math.max(0, Math.min(1, (frame - camera.clip.start) / (edge.frames - 1)));
     return valueAt(left, channel) * (1 - progress) + valueAt(camera.clip, channel) * progress;
   };
-  const source = sourceFrameAt(camera.clip, frame);
   const scale = value('scale');
   const props = camera.clip.kind === 'motion' ? camera.clip.props : {};
   const originX = Number(props.originX ?? 0);
   const originY = Number(props.originY ?? 0);
   const transform = `translate(${value('x') + originX * (1 - scale)}px, ${value('y') + originY * (1 - scale)}px) scale(${scale}) rotate(${value('rotate')}deg)`;
   const previous = sourceFrameAt(camera.clip, Math.max(camera.clip.start, frame - 1));
-  const speed = Math.hypot(value('x') - channelValueAt(camera.clip, 'x', previous), value('y') - channelValueAt(camera.clip, 'y', previous));
-  return <AbsoluteFill style={{ opacity: value('opacity'), transform, filter: props.motionBlur ? `blur(${Math.min(6, speed / 2)}px)` : undefined }}>{children}</AbsoluteFill>;
+  const speed = Math.hypot(
+    value('x') - channelValueAt(camera.clip, 'x', previous),
+    value('y') - channelValueAt(camera.clip, 'y', previous),
+  );
+  return (
+    <AbsoluteFill
+      style={{
+        opacity: value('opacity'),
+        transform,
+        filter: props.motionBlur ? `blur(${Math.min(6, speed / 2)}px)` : undefined,
+      }}
+    >
+      {children}
+    </AbsoluteFill>
+  );
 }
 
 type LayerProps = TimelineInputProps & {

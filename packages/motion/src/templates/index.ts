@@ -4,8 +4,8 @@ import { TEMPLATE_CATALOG } from '@motion-studio/core';
 import type { ComponentType } from 'react';
 import type { MotionComponentProps, TemplateDefinition } from '../index';
 import { Background } from './Background';
-import { Checkbox } from './Checkbox';
 import { Camera } from './Camera';
+import { Checkbox } from './Checkbox';
 import { Pointer } from './Pointer';
 import { Scribble } from './Scribble';
 
