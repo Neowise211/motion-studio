@@ -1,11 +1,13 @@
-import { interpolate } from 'remotion';
+import { Img, interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
+import { useBundledFont } from './fonts';
 
 const n = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const s = (value: unknown, fallback: string) => (typeof value === 'string' ? value : fallback);
 
 export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
+  const stack = useBundledFont('Inter', 600);
   const width = n(props.width, 1100),
     height = n(props.height, 700),
     radius = n(props.radius, 22);
@@ -14,7 +16,10 @@ export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
   const t =
     entrance === 'none'
       ? 1
-      : interpolate(frame, [0, enterFrames], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+      : interpolate(frame, [0, enterFrames], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        });
   const scale = entrance === 'pop' ? 0.92 + t * 0.08 : 1;
   const translateY = entrance === 'rise' ? (1 - t) * 28 : 0;
   const imageId = s(props.image, '');
@@ -40,7 +45,7 @@ export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
         opacity: t,
         display: 'flex',
         flexDirection: 'column',
-        fontFamily: 'Inter, Arial, sans-serif',
+        fontFamily: stack,
       }}
     >
       <div
@@ -58,20 +63,39 @@ export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
         {props.trafficLights !== false && (
           <div style={{ display: 'flex', gap: 8 }}>
             {['#ff5f57', '#febc2e', '#28c840'].map((color) => (
-              <span key={color} style={{ width: 12, height: 12, borderRadius: '50%', background: color }} />
+              <span
+                key={color}
+                style={{
+                  width: 12,
+                  height: 12,
+                  borderRadius: '50%',
+                  background: color,
+                }}
+              />
             ))}
           </div>
         )}
-        <span style={{ marginLeft: props.trafficLights !== false ? 8 : 0, fontSize: 16, fontWeight: 600 }}>
+        <span
+          style={{
+            marginLeft: props.trafficLights !== false ? 8 : 0,
+            fontSize: 16,
+            fontWeight: 600,
+          }}
+        >
           {s(props.title, 'Untitled')}
         </span>
       </div>
       <div style={{ position: 'relative', flex: 1, overflow: 'hidden' }}>
         {imageUrl && (
-          <img
+          <Img
             src={imageUrl}
-            alt=""
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+            }}
           />
         )}
       </div>
@@ -91,7 +115,12 @@ export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
             {['one', 'two', 'three', 'four', 'five'].slice(0, footerButtons).map((key) => (
               <span
                 key={key}
-                style={{ width: 20, height: 20, borderRadius: '50%', background: 'rgba(255,255,255,.35)' }}
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: '50%',
+                  background: 'rgba(255,255,255,.35)',
+                }}
               />
             ))}
           </div>

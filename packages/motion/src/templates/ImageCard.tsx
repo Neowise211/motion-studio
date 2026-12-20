@@ -1,4 +1,4 @@
-import { interpolate } from 'remotion';
+import { Img, interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
@@ -39,9 +39,8 @@ export function ImageCard({ frame, props, assetUrls }: MotionComponentProps) {
       }}
     >
       {imageUrl && (
-        <img
+        <Img
           src={imageUrl}
-          alt=""
           style={{
             display: 'block',
             width: '100%',

@@ -1,4 +1,4 @@
-import { interpolate } from 'remotion';
+import { Img, interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
@@ -31,23 +31,28 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
     frequency = n(props.waveFrequency, 2);
   const rows = Math.ceil(height / cell),
     cols = Math.ceil(width / cell);
+  const uniform = s(props.mode, 'luminance') === 'uniform';
   const dots = [];
-  for (let y = 0; y < rows; y++)
-    for (let x = 0; x < cols; x++) {
-      const value = n(props.density, 0.5);
-      dots.push(
-        <circle
-          key={`${x}-${y}`}
-          cx={x * cell + cell / 2}
-          cy={y * cell + cell / 2}
-          r={Math.max(0.5, value * cell * 0.48)}
-        />,
-      );
-    }
+  if (uniform)
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        const value = n(props.density, 0.5);
+        dots.push(
+          <circle
+            key={`${x}-${y}`}
+            cx={x * cell + cell / 2}
+            cy={y * cell + cell / 2}
+            r={Math.max(0.5, value * cell * 0.48)}
+          />,
+        );
+      }
   const wave = Array.from({ length: 25 }, (_, i) => {
     const x = (i / 24) * width;
     const y =
-      height - reveal * (height + amplitude) + Math.sin((i / 24) * Math.PI * 2 * frequency) * amplitude;
+      height +
+      amplitude -
+      reveal * (height + 2 * amplitude) +
+      Math.sin((i / 24) * Math.PI * 2 * frequency) * amplitude;
     return `${x}px ${y}px`;
   });
   wave.push(`${width}px ${height}px`, `0px ${height}px`);
@@ -67,19 +72,34 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
         borderRadius: n(props.radius, 0),
         overflow: 'hidden',
         position: 'relative',
-        background: s(props.paperColor, '#f4efe6'),
       }}
     >
-      <div style={{ position: 'absolute', inset: 0, clipPath: revealClip }}>
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          clipPath: revealClip,
+          background: s(props.paperColor, '#f4efe6'),
+        }}
+      >
         {imageUrl && s(props.mode, 'luminance') === 'luminance' && (
           <div
             data-testid="halftone-group"
-            style={{ position: 'absolute', inset: 0, isolation: 'isolate', opacity: 1 - mix }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              isolation: 'isolate',
+              opacity: 1 - mix,
+            }}
           >
             <div
               data-testid="halftone-ink"
               aria-hidden="true"
-              style={{ position: 'absolute', inset: 0, background: s(props.inkColor, '#111') }}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: s(props.inkColor, '#111'),
+              }}
             />
             <div
               data-testid="halftone-luminance"
@@ -93,13 +113,11 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
                 mixBlendMode: 'screen',
               }}
             >
-              <div
+              <Img
                 data-testid="halftone-source"
+                src={imageUrl}
                 style={{
                   ...imageStyle,
-                  backgroundImage: `url(${imageUrl})`,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
                   filter: `grayscale(1) blur(${cell / 6}px)`,
                 }}
               />
@@ -132,7 +150,7 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
             />
           </div>
         )}
-        {s(props.mode, 'luminance') === 'uniform' && (
+        {uniform && (
           <svg
             width={width}
             height={height}
@@ -150,7 +168,7 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
           </svg>
         )}
         {imageUrl && (
-          <img src={imageUrl} alt="" style={{ ...imageStyle, opacity: mix, clipPath: undefined }} />
+          <Img data-testid="halftone-image" src={imageUrl} style={{ ...imageStyle, opacity: mix }} />
         )}
       </div>
     </div>

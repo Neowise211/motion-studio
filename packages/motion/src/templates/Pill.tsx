@@ -1,5 +1,6 @@
 import { interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
+import { useBundledFont } from './fonts';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
 const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
@@ -14,7 +15,7 @@ export function Pill({ frame, props }: MotionComponentProps) {
             extrapolateRight: 'clamp',
           })
         : 1;
-  const font = s(props.fontFamily, 'Inter');
+  const stack = useBundledFont(s(props.fontFamily, 'Inter'), 500);
   return (
     <div
       style={{
@@ -27,7 +28,8 @@ export function Pill({ frame, props }: MotionComponentProps) {
         color: s(props.color, '#111827'),
         border: `1px solid ${s(props.borderColor, '#e5e7eb')}`,
         fontSize: n(props.fontSize, 36),
-        fontFamily: `${font}, Arial, sans-serif`,
+        fontFamily: stack,
+        fontWeight: 500,
         transform: `scale(${dip})`,
         transformOrigin: 'center',
       }}
