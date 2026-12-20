@@ -1,7 +1,7 @@
 import { TEMPLATE_CATALOG } from '@motion-studio/core';
 import { describe, expect, it } from 'vitest';
 import { ICON_NAMES, ICONS, iconElements, isIconName } from './icons';
-import { MAX_ROWS, parseInline, parseMarkup, spansText } from './uiMarkup';
+import { MAX_ROWS, parseInline, parseMarkup, type Span, spansText } from './uiMarkup';
 
 const one = (line: string) => parseMarkup(line)[0];
 
@@ -178,5 +178,77 @@ describe('inline avatars, trailing actions and raw ids', () => {
     expect(parseMarkup('Meet (at noon) then go')[0]).toMatchObject({ kind: 'text' });
     expect((parseMarkup('Meet (at noon) then go')[0] as { actions?: unknown }).actions).toBeUndefined();
     expect((parseMarkup('Hi {nope}')[0] as { actions?: unknown }).actions).toBeUndefined();
+  });
+});
+
+describe('no internal id is ever visible text', () => {
+  const ID = 'ast_abc123';
+  const visible = (value: unknown, out: string[] = []): string[] => {
+    if (Array.isArray(value)) for (const v of value) visible(v, out);
+    else if (value && typeof value === 'object') {
+      const o = value as Record<string, unknown>;
+      if (o.t === 'avatar' || o.kind === 'img') return out; // ids are data for avatars only
+      for (const [k, v] of Object.entries(o)) {
+        if (typeof v === 'string' && (k === 'text' || k === 'label')) out.push(v);
+        else visible(v, out);
+      }
+    }
+    return out;
+  };
+  const slots = [
+    `${ID}`,
+    `@${ID}`,
+    `@img:${ID}`,
+    `Photo (${ID})`,
+    `**${ID}**`,
+    `~${ID}~`,
+    `x ${ID} y`,
+    `clip_a1b2 cmp_x9 prj_77`,
+  ];
+  const templates = [
+    (x: string) => x,
+    (x: string) => `# ${x}`,
+    (x: string) => `## ${x}`,
+    (x: string) => `- ${x}`,
+    (x: string) => `> ${x}`,
+    (x: string) => `>> ${x}`,
+    (x: string) => `[ ] ${x}`,
+    (x: string) => `[x] ${x}`,
+    (x: string) => `--- ${x}`,
+    (x: string) => `@avatar:2 ${x} | ${x}`,
+    (x: string) => `@avatar:2 **${x}** | body ${x}`,
+    (x: string) => `[card :doc: **${x}** ~${x}~]`,
+    (x: string) => `(${x})`,
+    (x: string) => `(*${x}*) (!${x}!)`,
+    (x: string) => `[[${x} v]]`,
+    (x: string) => `Ready? [[${x}]] (${x})`,
+    (x: string) => `Ready? (Cancel) (*${x}*)`,
+    (x: string) => `Hi (${x})`,
+  ];
+
+  it('strips ids from every slot of every row kind', () => {
+    for (const make of templates)
+      for (const slot of slots) {
+        const rows = parseMarkup(make(slot));
+        for (const text of visible(rows)) {
+          expect(text, make(slot)).not.toMatch(/\b(ast|clip|cmp|prj)_/);
+        }
+      }
+  });
+
+  it('keeps surrounding words and collapses leftover whitespace', () => {
+    expect(spansText((parseMarkup('see clip_x1 now')[0] as unknown as { spans: Span[] }).spans)).toBe(
+      'see now',
+    );
+    expect(parseMarkup('--- clip_a1b2 New')[0]).toEqual({ kind: 'divider', label: 'New' });
+    expect(JSON.stringify(parseMarkup('(*clip_a1b2 Go*)'))).not.toContain('clip_');
+  });
+
+  it('shows the placeholder avatar for @ast_ mentions and Photo (ast_)', () => {
+    const a = parseMarkup('Ping @ast_abc123 please')[0] as { spans: Array<{ t: string }> };
+    expect(a.spans.some((s) => s.t === 'avatar')).toBe(true);
+    const b = parseMarkup('Photo (ast_abc123)')[0] as { spans: Array<{ t: string }>; actions?: unknown };
+    expect(b.actions).toBeUndefined();
+    expect(b.spans.some((s) => s.t === 'avatar')).toBe(true);
   });
 });

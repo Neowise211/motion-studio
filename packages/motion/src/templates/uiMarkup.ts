@@ -36,6 +36,19 @@ const isWord = (ch: string | undefined) => ch !== undefined && /[\p{L}\p{N}_]/u.
 
 /** An internal asset id must never be shown as text: it becomes an image avatar (placeholder when unresolved). */
 const RAW_ID = /^ast_[\w-]+/;
+/** Internal id tokens (also behind `@`, `@img:`, `@avatar:`): never visible text, whatever syntax carried them. */
+const ID_TOKEN =
+  /(?<![\p{L}\p{N}_])(?:@(?:img:|avatar:)?)?(?:ast|clip|cmp|prj|trk|req|prop|mrk|trn)_[A-Za-z0-9-]+/gu;
+export const hasIdToken = (text: string) => new RegExp(ID_TOKEN.source, 'u').test(text);
+/** Removes id tokens and collapses the whitespace they leave behind. */
+export function stripIds(text: string): string {
+  if (!hasIdToken(text)) return text;
+  return text
+    .replace(ID_TOKEN, '')
+    .replace(/ {2,}/g, ' ')
+    .replace(/\( *\)/g, '')
+    .replace(/ +([.,;:!?])/g, '$1');
+}
 
 /** Inline syntax: `**bold**`, `~muted~`, `:iconName:`, `@Mention`, `@img:<id>`, `@avatar:<n>`. Unmatched markers stay literal. */
 export function parseInline(src: string, style: SpanStyle = NONE, depth = 0): Span[] {
@@ -76,10 +89,11 @@ export function parseInline(src: string, style: SpanStyle = NONE, depth = 0): Sp
       }
     }
     if (ch === '@' && !isWord(src[i - 1])) {
-      const tok = /^@(avatar|img):([\w-]+)/.exec(src.slice(i, i + 96));
-      if (tok) {
+      const tok = /^@(?:(avatar|img):)?([\w-]+)/.exec(src.slice(i, i + 96));
+      const kind = tok?.[1] ?? (tok && RAW_ID.test(tok[2] as string) ? 'img' : undefined);
+      if (tok && kind) {
         flush();
-        out.push({ t: 'avatar', avatar: toAvatar(tok[1] as string, tok[2] as string), ...style });
+        out.push({ t: 'avatar', avatar: toAvatar(kind, tok[2] as string), ...style });
         i += tok[0].length;
         continue;
       }
@@ -146,13 +160,16 @@ function parseBar(line: string): BarItem[] | null {
   let rest = line.trim();
   while (rest) {
     let m: RegExpExecArray | null;
-    if ((m = /^\(([^()]+)\)/.exec(rest))) items.push(parseButton(m[1] as string));
-    else if ((m = /^\{([^{}]*)\}/.exec(rest))) {
+    if ((m = /^\(([^()]+)\)/.exec(rest))) {
+      if (hasIdToken(m[1] as string)) return null;
+      items.push(parseButton(m[1] as string));
+    } else if ((m = /^\{([^{}]*)\}/.exec(rest))) {
       const toolbar = parseToolbar(m[1] as string);
       if (!toolbar) return null;
       items.push(toolbar);
     } else if ((m = /^\[\[([^[\]]+)\]\]/.exec(rest))) {
       const text = (m[1] as string).trim();
+      if (hasIdToken(text)) return null;
       const chevron = /(^|\s)v$/.test(text);
       items.push({ kind: 'pill', label: chevron ? text.replace(/\s*v$/, '') : text, chevron });
     } else return null;
@@ -238,6 +255,51 @@ function parseLine(raw: string): Row {
   return { kind: 'text', spans: parseInline(line) };
 }
 
+function cleanSpans(spans: Span[]): Span[] {
+  const out: Span[] = [];
+  for (const span of spans) {
+    if (span.t === 'text' || span.t === 'mention') {
+      const text = stripIds(span.text);
+      if (text.trim() === '' && text !== span.text) continue;
+      out.push(text === span.text ? span : { ...span, text });
+    } else out.push(span);
+  }
+  return out;
+}
+
+function cleanBar(items: BarItem[]): BarItem[] {
+  return items.flatMap((item): BarItem[] => {
+    if (item.kind === 'toolbar') return [item];
+    const label = stripIds(item.label).trim();
+    return label ? [{ ...item, label }] : [];
+  });
+}
+
+/** The one final step over every visible text segment of every row kind: no internal id is ever shown. */
+export function sanitizeRow(row: Row): Row {
+  switch (row.kind) {
+    case 'spacer':
+      return row;
+    case 'divider':
+      return { ...row, label: stripIds(row.label).trim() };
+    case 'bar': {
+      const items = cleanBar(row.items);
+      return items.length > 0 ? { ...row, items } : { kind: 'spacer' };
+    }
+    case 'message':
+      return { ...row, header: cleanSpans(row.header), body: cleanSpans(row.body) };
+    case 'card':
+      return { ...row, title: cleanSpans(row.title), subtitle: cleanSpans(row.subtitle) };
+    case 'text': {
+      const { actions, ...rest } = row;
+      const kept = actions ? cleanBar(actions) : [];
+      return { ...rest, spans: cleanSpans(row.spans), ...(kept.length > 0 ? { actions: kept } : {}) };
+    }
+    default:
+      return { ...row, spans: cleanSpans(row.spans) };
+  }
+}
+
 /** Parses the whole `content` field into rows (at most MAX_ROWS). Never throws. */
 export function parseMarkup(content: string): Row[] {
   // Agents sometimes send a literal backslash-n instead of a real newline.
@@ -247,9 +309,9 @@ export function parseMarkup(content: string): Row[] {
     .slice(0, MAX_ROWS)
     .map((line): Row => {
       try {
-        return parseLine(line);
+        return sanitizeRow(parseLine(line));
       } catch {
-        return { kind: 'text', spans: [{ t: 'text', text: line, ...NONE }] };
+        return { kind: 'text', spans: [{ t: 'text', text: stripIds(line), ...NONE }] };
       }
     });
 }
