@@ -1,6 +1,7 @@
 // The extensible template library: trusted React templates beyond the five locked built-ins (ADR-013).
 // One manifest file per template in this folder; the React component lives in packages/motion/src/templates/
 // under the same id. Add a template by adding both files and one line to each index. Owner: lane F (templates).
+import { ambient3d } from './ambient3d';
 import { appWindow } from './appWindow';
 import { avatar } from './avatar';
 import { avatarStack } from './avatarStack';
@@ -26,6 +27,7 @@ export { fillTemplateProps } from './compat';
 export type { TemplateExample, TemplateManifest } from './types';
 
 export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze({
+  ambient3d,
   background,
   scribble,
   pointer,
