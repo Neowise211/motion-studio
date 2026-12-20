@@ -315,7 +315,14 @@ export function stateStyles(
 
 // ---------------------------------------------------------------- tokens and timing
 
-export type WordToken = { text: string; offset: number; index: number; letterBase: number };
+export type WordToken = {
+  text: string;
+  offset: number;
+  index: number;
+  letterBase: number;
+  /** Position in `text.split(/(\s+)/)`: the inherited word reveal counts whitespace parts like the original did. */
+  splitIndex: number;
+};
 export type Token = { space: true; text: string; offset: number } | ({ space: false } & WordToken);
 
 /** Words (with word and letter indices) and the whitespace between them. */
@@ -324,11 +331,13 @@ export function tokenize(text: string): Token[] {
   let offset = 0;
   let index = 0;
   let letters = 0;
+  let splitIndex = -1;
   for (const part of text.split(/(\s+)/)) {
+    splitIndex += 1;
     if (part === '') continue;
     if (/^\s+$/.test(part)) out.push({ space: true, text: part, offset });
     else {
-      out.push({ space: false, text: part, offset, index, letterBase: letters });
+      out.push({ space: false, text: part, offset, index, letterBase: letters, splitIndex });
       index += 1;
       letters += Array.from(part).length;
     }
@@ -378,7 +387,9 @@ export function motionLastFrame(
     const late = plan.reduce((m, p) => Math.max(m, p.late), 0);
     last = Math.max(last, cfg.startFrame + late + units * cfg.enterStagger + cfg.enterFrames);
   } else if (legacyWords) {
-    last = Math.max(last, cfg.startFrame + Math.ceil(words * legacyWords.stagger + legacyWords.fps * 0.35));
+    // The original measured until `split(/(\s+)/).length * stagger` frames, whitespace parts included.
+    const parts = text.split(/(\s+)/).length;
+    last = Math.max(last, cfg.startFrame + Math.ceil(parts * legacyWords.stagger + legacyWords.fps * 0.35));
   }
   if (cfg.exit !== 'none') {
     const units = cfg.exitUnit === 'letter' ? letters : words;
@@ -527,7 +538,7 @@ export function MotionText({
         const visibleText = tok.text.slice(0, shown.length - tok.offset);
         let wordState = combine(enterAt('word', p, p.wordRank), exitAt('word', tok.index, words));
         if (legacyWords && cfg.enter === 'inherit') {
-          const t = unitProgress(frame, cfg.startFrame, tok.index, legacyWords.stagger, fps * 0.35);
+          const t = unitProgress(frame, cfg.startFrame, tok.splitIndex, legacyWords.stagger, fps * 0.35);
           wordState = combine(wordState, { ...NEUTRAL, opacity: t, y: 24 * (1 - t) });
         }
         const chars = Array.from(visibleText);

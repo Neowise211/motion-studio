@@ -117,6 +117,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
     height,
     props.padding,
     movingFrame,
+    // Typing swaps hidden suffix text for visible (possibly enlarged) words after the motion has settled.
+    moving ? visible : 0,
     moving ? JSON.stringify(motion) : '',
   ].join('|');
   const boxes = usePhraseBoxes(
@@ -207,11 +209,14 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
         }}
       >
         {content}
-        {annotation && (
-          <div style={{ opacity: moving ? annotationOpacity(frame, motion) : 1 }}>
+        {annotation &&
+          (moving ? (
+            <div style={{ opacity: annotationOpacity(frame, motion) }}>
+              <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
+            </div>
+          ) : (
             <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
-          </div>
-        )}
+          ))}
       </div>
     </AbsoluteFill>
   );

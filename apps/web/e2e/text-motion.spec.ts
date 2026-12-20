@@ -39,7 +39,7 @@ const scenes = [
   },
   {
     name: 'unfold-collapse',
-    frames: [6, 14, 30, 88, 96],
+    frames: [6, 14, 30, 60, 88, 96],
     props: {
       ...common,
       text: 'Fold the line open.',

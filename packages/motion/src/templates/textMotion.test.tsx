@@ -202,3 +202,95 @@ it('keeps the text content intact for annotation measuring', () => {
   const stripped = html.replace(/<[^>]+>/g, '');
   expect(stripped).toBe(text);
 });
+
+// ---------------------------------------------------------------- review round 1
+
+import legacyMarkup from './typeText.legacy-markup.json';
+
+// Markup of the renderer before text motion existed (origin/main at the time of #64), for every mode, three
+// frames, both gradient settings and three annotation settings.
+const LEGACY_CASES = (() => {
+  const out: { name: string; frame: number; props: Record<string, string | number | boolean> }[] = [];
+  const common = {
+    text: 'Make every frame count. Then check the proof',
+    highlight: 'every frame',
+    highlight2: 'proof',
+    highlightColor: '#ffd166',
+    highlightColor2: '#4cc9f0',
+  };
+  for (const mode of ['type', 'words', 'fade', 'none'])
+    for (const frame of [0, 12, 70])
+      for (const gradient of [false, true])
+        for (const annotate of ['none', 'box', 'underline'])
+          out.push({
+            name: `${mode}-${frame}-${gradient}-${annotate}`,
+            frame,
+            props: {
+              ...common,
+              mode,
+              gradient,
+              gradientFrom: '#7c3aed',
+              gradientTo: '#06b6d4',
+              annotate,
+              annotateWords: 'frame count',
+              cursor: mode !== 'none',
+              fontSize: 56,
+            },
+          });
+  return out;
+})();
+
+it('renders byte-identical markup to the pre-motion renderer at the defaults, with and without annotations', () => {
+  const fixture = legacyMarkup as Record<string, string>;
+  expect(LEGACY_CASES.length).toBe(72);
+  for (const c of LEGACY_CASES) {
+    const html = renderToStaticMarkup(<TypeText {...base} frame={c.frame} props={c.props} />);
+    expect(html, c.name).toBe(fixture[c.name]);
+  }
+});
+
+it('renders an old clip saved without any text-motion props exactly like one with the defaults filled in', () => {
+  for (const mode of ['type', 'words', 'fade', 'none'])
+    for (const frame of [0, 15, 90]) {
+      const old = { text, mode, annotate: 'box', annotateWords: 'frame', highlight: 'every' };
+      const filled = {
+        ...old,
+        enter: 'inherit',
+        enterUnit: 'word',
+        enterStagger: 4,
+        enterFrames: 18,
+        exit: 'none',
+        exitUnit: 'word',
+        exitStart: 90,
+        exitFrames: 18,
+        exitStagger: 2,
+        exitDistance: 240,
+        motionSeed: 7,
+        emphasisWords: '',
+        emphasisScale: 1,
+        emphasisAt: 20,
+        emphasisFrames: 18,
+        emphasisFirst: false,
+      };
+      expect(render(frame, old), `${mode} ${frame}`).toBe(render(frame, filled));
+    }
+});
+
+it('keeps the inherited word reveal timing when an exit is added (whitespace tokens count like before)', () => {
+  const props = { text: 'one two', mode: 'words', stagger: 5, cursor: false };
+  const opacity = (html: string, word: string) => {
+    const m = html.match(new RegExp(`opacity:([\\d.]+)[^>]*>(?:<[^>]+>)*${word}<`));
+    return m ? Number(m[1]) : 1;
+  };
+  for (const frame of [0, 4, 7, 10, 13, 20]) {
+    const plain = render(frame, props);
+    const withExit = render(frame, { ...props, exit: 'fade', exitStart: 100 });
+    for (const word of ['one', 'two'])
+      expect(opacity(withExit, word), `${word}@${frame}`).toBeCloseTo(opacity(plain, word), 2);
+  }
+  // 7 frames: the second word is token 2 of ['one', ' ', 'two'], so it starts at frame 10 and is still hidden.
+  expect(opacity(render(7, { ...props, exit: 'fade', exitStart: 100 }), 'two')).toBe(0);
+  expect(
+    motionLastFrame(motionConfig({ exit: 'fade' }), 'one two', { stagger: 5, fps: 30 }),
+  ).toBeGreaterThanOrEqual(Math.ceil(3 * 5 + 30 * 0.35));
+});
