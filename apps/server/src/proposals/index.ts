@@ -16,6 +16,7 @@ import {
 } from '@motion-studio/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { attachmentsFor } from '../agents/attachments';
+import { planAudioSync } from '../assets/beatSyncRoute';
 import type { RouteModule, ServerContext } from '../context';
 import { generateImage } from '../image-gen/generate';
 import { verifyStoredImage } from '../image-gen/verify';
@@ -355,6 +356,21 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
             },
           }
         : {}),
+      async audioSyncPlan(input, signal) {
+        signal.throwIfAborted();
+        const state = await ctx.store.get(input.projectId);
+        if (!state) throw new ToolError('Unknown project.');
+        const { projectId: _projectId, ...body } = input;
+        try {
+          return await planAudioSync(ctx.dataDir, state.project, body);
+        } catch (error) {
+          const status = (error as { statusCode?: number }).statusCode;
+          if (error instanceof Error && typeof status === 'number' && status >= 400 && status < 500) {
+            throw new ToolError(error.message);
+          }
+          throw error;
+        }
+      },
       propose: (input, signal) =>
         service.create(
           input,

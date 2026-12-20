@@ -133,3 +133,37 @@
   align-items: end;
   gap: 4px;
 }
+.motion-beat-intensity {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.motion-beat-intensity strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.motion-beat-apply {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.motion-beat-apply:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.motion-beat-status {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.motion-beat-status.is-error {
+  color: #f87171;
+}

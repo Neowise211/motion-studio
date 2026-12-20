@@ -180,6 +180,11 @@ export interface ToolStore {
   ): Promise<ToolOutputs['image_generate']>;
   /** Chat attachments of the project (lane FX10). Absent when the host has no attachment storage. */
   attachment?(projectId: string, name: string, signal: AbortSignal): Promise<ToolOutputs['attachment_read']>;
+  /** Read-only audio beat-sync planner (N14). */
+  audioSyncPlan?(
+    input: z.output<(typeof ToolInputSchemas)['audio_sync_plan']>,
+    signal: AbortSignal,
+  ): Promise<ToolOutputs['audio_sync_plan']>;
 }
 export function projectTools(store: ToolStore, scope?: string): ToolPort {
   const builtins = Object.values(BUILTIN_CATALOG);
@@ -207,6 +212,10 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     if (name === 'attachment_read') {
       if (!store.attachment) throw new ToolError('Attachments unavailable.');
       return store.attachment(projectId, ToolInputSchemas.attachment_read.parse(input).name, signal);
+    }
+    if (name === 'audio_sync_plan') {
+      if (!store.audioSyncPlan) throw new ToolError('Audio sync planner unavailable.');
+      return store.audioSyncPlan(ToolInputSchemas.audio_sync_plan.parse(input), signal);
     }
     if (name === 'catalog_search') return catalogSearch(ToolInputSchemas.catalog_search.parse(input));
     if (name === 'proposal_read') {

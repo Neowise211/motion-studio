@@ -3,6 +3,9 @@
 // There is deliberately no edit_apply, edit_undo or export tool for agents. Owner: lane H.
 import {
   type Asset,
+  BeatPulseChannelSchema,
+  BeatPulsePresetSchema,
+  type Command,
   CommandSchema,
   IdSchema,
   type Project,
@@ -26,6 +29,8 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  // N14: audio-reactive beat-sync planner (read-only).
+  'audio_sync_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +87,22 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Analyze an audio asset's beats and return ready-to-propose beat-sync commands. Read-only. */
+  audio_sync_plan: z.strictObject({
+    projectId: IdSchema,
+    audioAssetId: IdSchema,
+    clipIds: z.array(IdSchema).max(100).default([]),
+    mode: z.enum(['pulse', 'snap', 'markers']),
+    preset: BeatPulsePresetSchema.optional(),
+    intensity: z.number().min(0).max(1).optional(),
+    everyNthBeat: z.number().int().min(1).max(16).optional(),
+    channel: BeatPulseChannelSchema.optional(),
+    attackFrames: z.number().int().min(0).max(30).optional(),
+    decayFrames: z.number().int().min(1).max(60).optional(),
+    maxShiftFrames: z.number().int().min(0).max(60).optional(),
+    snapEnd: z.boolean().optional(),
+    beatsPerBar: z.number().int().min(1).max(16).optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +190,23 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  /** Beat-sync plan with detected timeline beat frames and ready-to-propose Command batch. */
+  audio_sync_plan: {
+    bpm: number;
+    beats: number[];
+    beatSeconds: number[];
+    commands: Command[];
+    summary: {
+      mode: 'pulse' | 'snap' | 'markers';
+      audioAssetId: string;
+      bpm: number;
+      beatCount: number;
+      commandCount: number;
+      clipCount: number;
+      exceedsBatchLimit: boolean;
+      description: string;
+    };
+  };
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +231,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  audio_sync_plan:
+    'Read-only beat-sync planner. Detects beats on an audio asset (mapped through matching audio clips onto 30 fps timeline frames) and returns {bpm, beats, beatSeconds, commands, summary} with ready-to-propose key.set, clip.move/clip.trim, or marker.set commands for mode "pulse", "snap", or "markers". Pass the returned commands to edit_propose (splitting if exceedsBatchLimit is true).',
 };
 
 export { CommandSchema };
