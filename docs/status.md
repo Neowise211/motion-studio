@@ -23,31 +23,34 @@ only with `MOTION_RENDER_TESTS=1`; lane E ran it locally, 55/55).
 | Codex CLI 0.179.0 | Failed before #25 (exec mode cancelled every MCP call). After #25: proposed the same 3 clips, apply at revision 1, one undo removed all 3. |
 | OpenAI-compatible | Not checked live: no endpoint configured on this machine. Covered by the locked fake-SSE test only. |
 
-## Blocked on usage limits (since 07:52)
-The Codex login shared by all Astra lanes hit its usage limit again. The reported reset is **12:42 (04:42Z)**. Orca continues the workers by itself after the reset. Groky was told.
+## Paused until the Codex reset (04:42Z, 12:42 local)
+The shared Codex login hit its usage limit at 07:52. At 08:25, as Groky decided, the lead stopped the four in-flight lanes. Their worktrees under `~/orca/workspaces/motion-studio/` are kept, and **none of the work below is pushed yet**. Groky's wake at 04:45Z reopens the lanes and starts a new lead review. Reopen each lane with a follow-up send to its last dispatch (`send` reopens a stopped worker in its worktree).
 
-| Lane | Dispatch | In flight |
-|---|---|---|
-| A | ctx_74d9065ae441 follow-up | Export button and progress UI |
-| E | ctx_5dbd23d74660 | render follow-ups (real-runner integration test, equal-power crossfade, digest cache) |
-| G | ctx_831dbec77da2 follow-up | root fix for QuickJS aborts from deep non-JSX trees (stack limit, iterative flatten) |
-| H | ctx_b922b03e6557 follow-up | advertise `frame_preview` over MCP and the endpoint adapter |
+| Lane | Last dispatch | Worktree, branch | State on disk | What is left |
+|---|---|---|---|---|
+| A export UI | ctx_5ad10cdc86a3 | `lane-a-integration`, `Neowise211/lane-a-export-ui` | 2 local commits (bb67ba3, ff0890b): export tracked through SSE with a polling fallback, and the shell Export button with a real Reel render. Clean tree. 12 files, +427/-90. | Rebase onto origin/main, run the full checks, publish desktop and 9:16 evidence (button, progress, done path, 409 busy), push, open the PR. |
+| E render follow-ups | ctx_5dbd23d74660 | `lane-e-generated`, `Neowise211/lane-e-transition` | Uncommitted: `render/engine.ts`, `TimelineComposition.tsx`, `TimelineComposition.test.tsx` modified; new `render/engine.test.ts` and `player/GeneratedTimeline.test.tsx`. +36/-6 plus the new tests. | Finish (1) a real-runner integration test with two generated clips across a transition and a failing clip, (2) an equal-power crossfade, (3) a codeDigest computed once per process unless MOTION_STUDIO_DEV=1, (4) a transition-midpoint still in both presets as evidence. Commit, check, push, open the PR. |
+| G QuickJS abort root fix | ctx_8a365808592f | `lane-g-followups`, `Neowise211/lane-g-stack` | Uncommitted: `guest.js`, `prelude.generated.ts`, `runner.ts`, `security.test.ts`, `GeneratedClip.tsx`. +96/-16. | Finish (1) a QuickJS stack size below the real WASM stack (`SCENE_LIMITS.stackBytes` is a lead-owned contract, so ask the lead for the value), (2) iterative flatten and output-depth check, (3) `useCallback` for retry, (4) aborts reported separately from timeouts, (5) tests for the deep array, plain-object, children and `JSON.parse` probes that expect a clean error and no module reload. Then `build-prelude.mjs --check`, push, open the PR. |
+| H frame_preview | ctx_1a33e7ca2452 | `lane-h-byoa`, `Neowise211/lane-h-frame-preview` | Uncommitted: `agents/index.ts`, `mcp/index.ts`, `mcp/access.test.ts`, `proposals/index.ts`, `adapters/openai.ts`, `adapters/prompt.ts`, `tools.ts` modified; new `proposals/preview.ts` and `preview.test.ts`. +58/-13 plus the new files. | Finish ToolStore.preview through the render route (project scope, proposal candidate, scale cap at 0.5 by default, PNG size cap), advertise `frame_preview` in MCP tools/list and the endpoint adapter, prompt one self-check, tests with the renderer mocked. Push, open the PR. |
 
-Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold), #27 (docs), #28 (keyed field commits once).
+Idle (no work queued): B (ctx_5911a72f53a2), C (ctx_138fa7a7719b), D (ctx_a10cc2826107), F (ctx_43b799d0439f).
+
+Merged after M7: #22 (e2e chat flow), #23 (inspector keyframes), #24 (timeline follow-ups), #25 (M6 hardening and Codex fix), #26 (sandbox depth cap and export hold), #27 (docs), #28 (keyed field commits once), #29 (status).
 
 ## Lanes (all GPT-6.3-Astra at medium)
 | Lane | Latest dispatch | State |
 |---|---|---|
-| A integration | ctx_74d9065ae441 | export UI |
+| A integration | ctx_5ad10cdc86a3 | paused (export UI) |
 | B domain | ctx_5911a72f53a2 | idle after #21 |
 | C server | ctx_138fa7a7719b | idle after #15 |
 | D timeline | ctx_a10cc2826107 | idle after #24 |
-| E playback/render | ctx_70abcad893e8 | render follow-ups |
-| F templates/inspector | ctx_d5c0dd0d250a | idle after #28 |
-| G sandbox | ctx_831dbec77da2 | abort root fix |
-| H BYOA | ctx_b922b03e6557 | frame_preview tool |
+| E playback/render | ctx_5dbd23d74660 | paused (render follow-ups) |
+| F templates/inspector | ctx_43b799d0439f | idle after #28 |
+| G sandbox | ctx_8a365808592f | paused (abort root fix) |
+| H BYOA | ctx_1a33e7ca2452 | paused (frame_preview) |
 
 ## Log
+- 08:25 Lanes A, E, G and H stopped by the lead, as Groky decided, until the 04:42Z reset. What each has left is recorded above. Morning summary sent; lead worker_done.
 - 07:52 Codex usage limit again, reset 12:42 (04:42Z). Groky told. #28 merged.
 - 07:55 Merged #24, #23, #26. Lanes A, E, F, G, H on follow-ups; B, C, D idle.
 - 07:50 Live Codex check passes after #25. Docs: ADR-012 (transition reconcile), ADR-005 and ADR-007 amendments, README run notes.
