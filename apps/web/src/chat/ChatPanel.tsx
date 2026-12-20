@@ -166,7 +166,7 @@ function Chat({ projectId }: { projectId: string }) {
       setSending(false);
     }
   }
-  async function decide(p: Proposal, action: 'apply' | 'reject') {
+  async function decide(p: Proposal, action: 'apply' | 'reject' | 'rebase') {
     const project = useEditor.getState().project;
     if (!project || project.id !== projectId) return;
     setBusy(p.id);
@@ -174,12 +174,12 @@ function Chat({ projectId }: { projectId: string }) {
     try {
       const result = await api<{ proposal: Proposal }>(
         `${root}/proposals/${p.id}/${action}`,
-        action === 'apply' ? { expectedRevision: project.revision, requestId: newId('req') } : {},
+        action === 'reject' ? {} : { expectedRevision: project.revision, requestId: newId('req') },
       );
       if (useEditor.getState().project?.id !== projectId) return;
       if (preview?.id === p.id) setPreview(null);
       setProposals((list) => list.map((item) => (item.id === p.id ? result.proposal : item)));
-      if (action === 'apply') {
+      if (action !== 'reject') {
         const created = p.commands.flatMap((c) =>
           c.op === 'clip.add' ? [c.clip.id] : c.op === 'clip.split' ? [c.rightId] : [],
         );
@@ -226,6 +226,9 @@ function Chat({ projectId }: { projectId: string }) {
         {p.status === 'stale' && (
           <>
             <p>{p.error?.message}</p>
+            <button type="button" disabled={!!busy} onClick={() => void decide(p, 'rebase')}>
+              Rebase and apply
+            </button>
             {turn && (
               <button
                 type="button"

@@ -258,3 +258,70 @@ it('saves one snapshot for a commit and retries a failed snapshot without losing
     await clean();
   }
 });
+
+it('rebases a stale proposal only when it is disjoint from later edits, as one undoable batch', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-rebase-'));
+  const app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Rebase', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const path = `/api/projects/${project.id}`;
+    const post = (url: string, payload: object) =>
+      app.inject({ method: 'POST', url: `${path}${url}`, payload });
+    const edit = (expectedRevision: number, commands: object[]) =>
+      post('/edits', { projectId: project.id, requestId: newId('req'), expectedRevision, commands });
+    const propose = async (commands: object[]) => {
+      const response = await post('/proposals', {
+        projectId: project.id,
+        expectedRevision: 0,
+        commands,
+        requestId: newId('req'),
+        rationale: 'Add things',
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json<{ proposal: Proposal }>().proposal.id;
+    };
+    const rebase = (id: string, expectedRevision: number) =>
+      post(`/proposals/${id}/rebase`, { requestId: newId('req'), expectedRevision });
+    const track = newId('trk');
+    const shared = newId('mrk');
+    const disjoint = await propose([
+      { op: 'track.add', id: track, kind: 'overlay', name: 'Agent' },
+      { op: 'marker.set', id: newId('mrk'), at: 3, label: 'Agent' },
+    ]);
+    const overlapping = await propose([{ op: 'marker.set', id: shared, at: 9, label: 'Agent' }]);
+    expect((await edit(0, [{ op: 'marker.set', id: newId('mrk'), at: 1, label: 'Mine' }])).statusCode).toBe(
+      200,
+    );
+    expect((await edit(1, [{ op: 'marker.set', id: shared, at: 5, label: 'Mine' }])).statusCode).toBe(200);
+    // Both proposals are stale now; nothing is rebased until the user asks.
+    expect((await app.inject(`${path}/proposals`)).json().proposals.map((p: Proposal) => p.status)).toEqual([
+      'stale',
+      'stale',
+    ]);
+
+    const refused = await rebase(overlapping, 2);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().conflictIds).toEqual([shared]);
+    expect(refused.json().error.message).toContain(shared);
+    expect((await app.inject(path)).json().project.revision).toBe(2);
+
+    const applied = await rebase(disjoint, 2);
+    expect(applied.statusCode).toBe(200);
+    expect(applied.json().proposal.status).toBe('applied');
+    expect(applied.json().receipt.origin).toMatchObject({ kind: 'agent', proposalId: disjoint });
+    expect(applied.json().project.revision).toBe(3);
+    expect(applied.json().project.tracks.some((t: { id: string }) => t.id === track)).toBe(true);
+    expect((await rebase(disjoint, 3)).statusCode).toBe(409);
+
+    const undo = await post('/undo', { requestId: newId('req'), expectedRevision: 3 });
+    expect(undo.statusCode).toBe(200);
+    const after = (await app.inject(path)).json().project;
+    expect(after.tracks.some((t: { id: string }) => t.id === track)).toBe(false);
+    expect(Object.keys(after.markers)).toHaveLength(2);
+  } finally {
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
