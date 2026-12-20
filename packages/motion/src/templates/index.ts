@@ -9,10 +9,14 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { CountdownTimer } from './CountdownTimer';
 import { CropMarks } from './CropMarks';
+import { FeatureGrid } from './FeatureGrid';
 import { Icon } from './Icon';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
+import { PricingCard } from './PricingCard';
+import { QuoteReel } from './QuoteReel';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  featureGrid: define('featureGrid', FeatureGrid),
+  pricingCard: define('pricingCard', PricingCard),
+  countdownTimer: define('countdownTimer', CountdownTimer),
+  quoteReel: define('quoteReel', QuoteReel),
 });

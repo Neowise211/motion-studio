@@ -1,0 +1,142 @@
+import type { TemplateManifest } from './types';
+
+export const countdownTimer: TemplateManifest = {
+  id: 'countdownTimer',
+  name: 'Countdown Timer',
+  description:
+    'A deterministic, frame-accurate launch countdown timer with three studio styles: mechanical split-flap cards (`flipCard`), glowing circular progress gauge (`radialRing`), or oversized punchy type (`minimalBold`). Counts down from `fromSeconds` or a fixed `DD:HH:MM:SS` target value without using system clocks.',
+  category: 'Launch',
+  defaultDurationInFrames: 150,
+  tags: ['countdown', 'timer', 'flip', 'launch', 'clock', 'event', 'reveal'],
+  examples: [
+    {
+      title: 'Mechanical split-flap 10-second countdown',
+      props: {
+        style: 'flipCard',
+        mode: 'seconds',
+        fromSeconds: 10,
+        label: 'LAUNCHING IN',
+      },
+    },
+    {
+      title: 'Launch day DD:HH:MM:SS flip clock',
+      props: {
+        style: 'flipCard',
+        mode: 'target',
+        targetCountdown: '03:14:25:09',
+        label: 'DOORS OPEN IN',
+        accentColor: '#38bdf8',
+      },
+    },
+    {
+      title: 'Radial ring 15-second timer',
+      props: {
+        style: 'radialRing',
+        mode: 'seconds',
+        fromSeconds: 15,
+        label: 'LIVE DEMO STARTS IN',
+        accentColor: '#10b981',
+      },
+    },
+  ],
+  fields: {
+    style: {
+      type: 'enum',
+      values: ['flipCard', 'radialRing', 'minimalBold'],
+      default: 'flipCard',
+      label: 'Style',
+      description: 'Visual style: split-flap cards, circular progress ring, or bold minimal numerals.',
+    },
+    mode: {
+      type: 'enum',
+      values: ['seconds', 'target'],
+      default: 'seconds',
+      label: 'Countdown mode',
+      description: 'Count down from `fromSeconds` or from the fixed `DD:HH:MM:SS` launch target.',
+    },
+    fromSeconds: {
+      type: 'number',
+      min: 1,
+      max: 3599,
+      step: 1,
+      default: 10,
+      label: 'From seconds',
+      description: 'Starting seconds when mode is `seconds` (1 to 3599).',
+    },
+    targetCountdown: {
+      type: 'text',
+      default: '03:14:25:09',
+      maxLength: 24,
+      multiline: false,
+      label: 'Target (DD:HH:MM:SS)',
+      description: 'Fixed starting countdown in DD:HH:MM:SS format when mode is `target`.',
+    },
+    label: {
+      type: 'text',
+      default: 'LAUNCHING IN',
+      maxLength: 64,
+      multiline: false,
+      label: 'Label',
+      description: 'Uppercase eyebrow caption displayed above the timer.',
+    },
+    sublabel: {
+      type: 'text',
+      default: 'Live release begins when the clock hits zero',
+      maxLength: 96,
+      multiline: false,
+      label: 'Sublabel',
+      description: 'Optional supporting caption displayed beneath the timer.',
+    },
+    showSublabel: {
+      type: 'boolean',
+      default: true,
+      label: 'Show sublabel',
+      description: 'Toggle the supporting line beneath the countdown.',
+    },
+    finishLabel: {
+      type: 'text',
+      default: 'WE ARE LIVE',
+      maxLength: 40,
+      multiline: false,
+      label: 'Finish label',
+      description: 'Caption badge displayed when the timer reaches zero.',
+    },
+    fontFamily: {
+      type: 'enum',
+      values: ['Figtree', 'Inter', 'Plus Jakarta Sans', 'Lato'],
+      default: 'Inter',
+      label: 'Font',
+      description: 'Bundled typeface for numerals and labels.',
+    },
+    bgColor: {
+      type: 'color',
+      default: '#09090b',
+      label: 'Background colour',
+      description: 'Frame background colour when showBackground is enabled.',
+    },
+    cardColor: {
+      type: 'color',
+      default: '#18181b',
+      label: 'Card colour',
+      description: 'Surface colour of split-flap tiles and radial inner track.',
+    },
+    textColor: {
+      type: 'color',
+      default: '#fafafa',
+      label: 'Text colour',
+      description: 'Colour of countdown numerals and primary text.',
+    },
+    accentColor: {
+      type: 'color',
+      default: '#f97316',
+      label: 'Accent colour',
+      description: 'Colour of progress ring, eyebrow dot, active bars, and finish badge.',
+    },
+    showBackground: {
+      type: 'boolean',
+      default: true,
+      label: 'Show background',
+      description: 'Fill the full frame behind the timer; turn off to layer over footage.',
+    },
+  },
+};
