@@ -419,6 +419,10 @@ export type MotionTextProps = {
   /** Colour of each UTF-16 unit of `fullText`, or undefined for the base colour. */
   charColors: (string | undefined)[];
   gradient: { from: string; to: string } | null;
+  /** Ranges of `fullText` that stay laid out but invisible (a word effect draws them instead). */
+  hidden?: { start: number; end: number }[];
+  /** Per-word paint (e.g. a picture clipped to the letters); transformed words cannot inherit the block's. */
+  fillStyle?: CSSProperties | null;
 };
 
 function Layer({
@@ -456,25 +460,36 @@ function colouredRuns(
   gradient: { from: string; to: string } | null,
   at: number,
   count: number,
+  hidden: { start: number; end: number }[] = [],
+  fillStyle: CSSProperties | null = null,
 ): ReactNode {
-  const runs: { text: string; color?: string }[] = [];
+  const runs: { text: string; color?: string; hide: boolean }[] = [];
   let pos = offset;
   for (const ch of chars) {
     const color = charColors[pos];
+    const hide = hidden.some((r) => pos >= r.start && pos < r.end);
     const last = runs[runs.length - 1];
-    if (last && last.color === color) last.text += ch;
-    else runs.push({ text: ch, color });
+    if (last && last.color === color && last.hide === hide) last.text += ch;
+    else runs.push({ text: ch, color, hide });
     pos += ch.length;
   }
   const body = runs.map((r, i) =>
-    r.color ? (
-      <span key={i} style={{ color: r.color, WebkitTextFillColor: r.color }}>
+    r.color || r.hide ? (
+      <span
+        key={i}
+        style={{
+          color: r.color,
+          WebkitTextFillColor: r.color,
+          visibility: r.hide ? 'hidden' : undefined,
+        }}
+      >
         {r.text}
       </span>
     ) : (
       r.text
     ),
   );
+  if (!gradient && fillStyle) return <span style={fillStyle}>{body}</span>;
   if (!gradient) return <>{body}</>;
   // Each unit shows its slice of the gradient across the whole text.
   return (
@@ -503,6 +518,8 @@ export function MotionText({
   legacyWords,
   charColors,
   gradient,
+  hidden = [],
+  fillStyle = null,
 }: MotionTextProps) {
   const tokens = tokenize(fullText);
   const plan = enterPlan(fullText, cfg);
@@ -550,13 +567,14 @@ export function MotionText({
             const state = combine(enterAt('letter', p, p.letterRank + i), exitAt('letter', at, letters));
             const node = (
               <Layer key={i} state={state} em={em}>
-                {colouredRuns([ch], pos, charColors, gradient, at, letters)}
+                {colouredRuns([ch], pos, charColors, gradient, at, letters, hidden, fillStyle)}
               </Layer>
             );
             pos += ch.length;
             return node;
           });
-        } else body = colouredRuns(chars, tok.offset, charColors, gradient, tok.index, words);
+        } else
+          body = colouredRuns(chars, tok.offset, charColors, gradient, tok.index, words, hidden, fillStyle);
         return (
           <Layer key={`w${tok.offset}`} state={wordState} em={em} fontScale={p.emphasised ? factor : 1}>
             {body}
