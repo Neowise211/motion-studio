@@ -1,0 +1,128 @@
+import type { TemplateManifest } from './types';
+
+export const kineticGrid: TemplateManifest = {
+  id: 'kineticGrid',
+  name: 'Kinetic grid',
+  description:
+    'Architectural dot-matrix, hairline, crosshair or isometric studio grid with a frame-driven spotlight sweep and pulse revealing the intersections.',
+  category: 'Background',
+  defaultDurationInFrames: 180,
+  tags: ['background', 'backdrop', 'grid', 'dots', 'crosshair', 'isometric', 'spotlight', 'tech'],
+  examples: [
+    {
+      title: 'Dark dot matrix with diagonal sweep',
+      props: { pattern: 'dots', sweep: 'diagonal', accentColor: '#6366f1' },
+    },
+    {
+      title: 'Technical crosshair blueprint',
+      props: {
+        pattern: 'crosshairs',
+        bgColor: '#07111f',
+        gridColor: '#1e3a5f',
+        accentColor: '#38bdf8',
+        cellSize: 64,
+        sweep: 'orbit',
+      },
+    },
+    {
+      title: 'Isometric studio lattice',
+      props: {
+        pattern: 'isometric',
+        bgColor: '#0b0d14',
+        gridColor: '#293044',
+        accentColor: '#22d3ee',
+        cellSize: 60,
+        sweep: 'pulse',
+      },
+    },
+  ],
+  fields: {
+    pattern: {
+      type: 'enum',
+      values: ['dots', 'lines', 'crosshairs', 'isometric'],
+      default: 'dots',
+      label: 'Pattern',
+      description: 'Repeating architectural geometry: dots, lines, crosshairs or isometric diamond lattice.',
+    },
+    bgColor: {
+      type: 'color',
+      default: '#090b12',
+      label: 'Background colour',
+      description: 'Solid studio backdrop colour behind the grid.',
+    },
+    gridColor: {
+      type: 'color',
+      default: '#2a3248',
+      label: 'Grid colour',
+      description: 'Base colour of the unlit grid dots or hairlines.',
+    },
+    accentColor: {
+      type: 'color',
+      default: '#6366f1',
+      label: 'Spotlight colour',
+      description:
+        'Highlight colour illuminating grid intersections inside the sweeping spotlight and pulse.',
+    },
+    cellSize: {
+      type: 'number',
+      min: 24,
+      max: 160,
+      step: 4,
+      default: 56,
+      label: 'Cell size (px)',
+      description: 'Spacing between grid intersections in pixels, from 24 (dense) to 160 (airy).',
+    },
+    strokeWidth: {
+      type: 'number',
+      min: 0.5,
+      max: 4,
+      step: 0.25,
+      default: 1.5,
+      label: 'Weight (px)',
+      description: 'Line thickness or dot radius scale in pixels, from 0.5 to 4.',
+    },
+    sweep: {
+      type: 'enum',
+      values: ['diagonal', 'orbit', 'horizontal', 'pulse', 'center'],
+      default: 'diagonal',
+      label: 'Spotlight motion',
+      description: 'Path of the animated spotlight reveal across the grid intersections.',
+    },
+    spotlightRadius: {
+      type: 'number',
+      min: 0.15,
+      max: 1.2,
+      step: 0.05,
+      default: 0.44,
+      label: 'Spotlight radius',
+      description: 'Reveal radius as a fraction of the frame diagonal, from 0.15 (focused) to 1.2 (broad).',
+    },
+    speed: {
+      type: 'number',
+      min: 0,
+      max: 4,
+      step: 0.1,
+      default: 1,
+      label: 'Speed',
+      description: 'Sweep and pulse speed multiplier driven by the frame (0 holds still).',
+    },
+    baseOpacity: {
+      type: 'number',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      default: 0.45,
+      label: 'Base opacity',
+      description: 'Visibility of the unlit grid outside the spotlight, from 0 (hidden) to 1 (full).',
+    },
+    fadeEdges: {
+      type: 'number',
+      min: 0,
+      max: 1,
+      step: 0.05,
+      default: 0.55,
+      label: 'Edge fade',
+      description: 'Radial falloff toward the frame corners, from 0 (uniform) to 1 (soft vignette mask).',
+    },
+  },
+};
