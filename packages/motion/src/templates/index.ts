@@ -7,9 +7,12 @@ import { AppWindow } from './AppWindow';
 import { Avatar } from './Avatar';
 import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
+import { BrowserFrame } from './BrowserFrame';
 import { Camera } from './Camera';
+import { ChatThread } from './ChatThread';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
+import { DocCanvas } from './DocCanvas';
 import { Icon } from './Icon';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
@@ -18,6 +21,7 @@ import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
+import { VideoCall } from './VideoCall';
 import { Waveform } from './Waveform';
 
 export { FONT_FAMILIES } from './fonts';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  browserFrame: define('browserFrame', BrowserFrame),
+  chatThread: define('chatThread', ChatThread),
+  videoCall: define('videoCall', VideoCall),
+  docCanvas: define('docCanvas', DocCanvas),
 });

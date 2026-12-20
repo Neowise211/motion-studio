@@ -1,0 +1,208 @@
+import type { TemplateManifest } from './types';
+
+const num = (
+  label: string,
+  description: string,
+  min: number,
+  max: number,
+  def: number,
+  step = 1,
+): TemplateManifest['fields'][string] => ({
+  type: 'number',
+  min,
+  max,
+  step,
+  default: def,
+  label,
+  description,
+});
+
+const color = (label: string, description: string, def: string): TemplateManifest['fields'][string] => ({
+  type: 'color',
+  default: def,
+  label,
+  description,
+});
+
+export const videoCall: TemplateManifest = {
+  id: 'videoCall',
+  name: 'Video Call',
+  description:
+    'Polished live call stage with 1-6 participant tiles, active-speaker glow and animated waveform bars, muted badges, grid/spotlight/screen-share layouts, and animated bottom control bar.',
+  category: 'Interface',
+  defaultDurationInFrames: 150,
+  tags: [
+    'video',
+    'call',
+    'meeting',
+    'conference',
+    'screenShare',
+    'participants',
+    'waveform',
+    'mockup',
+    'interface',
+  ],
+  examples: [
+    {
+      title: 'Four-person dark call grid with animated Notes toggle',
+      durationInFrames: 150,
+      props: {
+        title: 'Design sync',
+        layout: 'grid',
+        participants:
+          'Maya | #3b82f6 | true | false\nRavi | #10b981 | false | false\nLeo | #8b5cf6 | false | true\nKofi | #f59e0b | false | false',
+        activeSpeaker: 1,
+        statusLabel: 'Notes: Off',
+        statusActive: false,
+        statusToggleAt: 48,
+        showToolbar: true,
+        showLeave: true,
+        leaveHighlightAt: 105,
+        theme: 'dark',
+      },
+    },
+    {
+      title: 'Screen-share review with sidebar tiles and participant exit',
+      durationInFrames: 150,
+      props: {
+        title: 'Cover review',
+        layout: 'screenShare',
+        participants:
+          'Priya | #ec4899 | true | false\nMaya | #3b82f6 | false | false\nLeo | #8b5cf6 | false | true',
+        activeSpeaker: 1,
+        shareTitle: 'Launch cover options',
+        shareColor: '#dbeafe',
+        statusLabel: 'Notes: On',
+        statusActive: true,
+        theme: 'gradient',
+        participantLeaveIndex: 3,
+        participantLeaveAt: 90,
+      },
+    },
+  ],
+  fields: {
+    title: {
+      type: 'text',
+      default: 'Live call',
+      maxLength: 80,
+      multiline: false,
+      label: 'Title',
+      description: 'Call title shown in the top status bar.',
+    },
+    layout: {
+      type: 'enum',
+      values: ['grid', 'spotlight', 'screenShare'],
+      default: 'grid',
+      label: 'Layout',
+      description:
+        'Stage arrangement: responsive grid, active-speaker spotlight, or screenShare with sidebar.',
+    },
+    participants: {
+      type: 'text',
+      default:
+        'Maya | #3b82f6 | true | false\nRavi | #10b981 | false | false\nLeo | #8b5cf6 | false | true\nKofi | #f59e0b | false | false',
+      maxLength: 512,
+      multiline: true,
+      label: 'Participants',
+      description:
+        'One participant per line (1-6): Name | colorHex | speaking | muted | imageAssetId (optional). Missing images fall back to initials.',
+    },
+    activeSpeaker: num(
+      'Active speaker',
+      '1-based index of the participant with glow ring and waveform.',
+      1,
+      6,
+      1,
+    ),
+    statusLabel: {
+      type: 'text',
+      default: 'Notes: Off',
+      maxLength: 48,
+      multiline: false,
+      label: 'Status label',
+      description: 'Label shown on the bottom control pill; flips Off to On when toggled.',
+    },
+    statusActive: {
+      type: 'boolean',
+      default: false,
+      label: 'Status active',
+      description: 'Initial active state of the status pill (shows red live dot when true).',
+    },
+    statusToggleAt: num(
+      'Status toggle at',
+      'Frame where the status pill presses and flips to active; -1 disables it.',
+      -1,
+      3000,
+      -1,
+    ),
+    showToolbar: {
+      type: 'boolean',
+      default: true,
+      label: 'Show toolbar',
+      description: 'Display the bottom call controls bar.',
+    },
+    showLeave: {
+      type: 'boolean',
+      default: true,
+      label: 'Show Leave button',
+      description: 'Include the danger Leave button inside the call bar.',
+    },
+    leaveHighlightAt: num(
+      'Leave highlight at',
+      'Frame where the Leave button presses and highlights; -1 disables it.',
+      -1,
+      3000,
+      -1,
+    ),
+    shareTitle: {
+      type: 'text',
+      default: 'Cover layout review',
+      maxLength: 80,
+      multiline: false,
+      label: 'Share title',
+      description: 'Header label of the shared stage when layout is screenShare.',
+    },
+    shareImage: {
+      type: 'image',
+      default: '',
+      label: 'Share image',
+      description: 'Optional project image asset id rendered in the shared stage.',
+    },
+    shareColor: color('Share colour', 'Background tint for the shared stage mockup canvas.', '#dbeafe'),
+    theme: {
+      type: 'enum',
+      values: ['dark', 'light', 'gradient'],
+      default: 'dark',
+      label: 'Theme',
+      description: 'Overall call chrome palette: dark, light, or gradient.',
+    },
+    accentColor: color('Accent colour', 'Ring glow and waveform accent colour.', '#3b82f6'),
+    width: num('Width', 'Call window width in frame pixels.', 600, 1920, 1400),
+    height: num('Height', 'Call window height in frame pixels.', 360, 1080, 840),
+    fontSize: num('Font size', 'Base text size in pixels.', 18, 44, 28),
+    scale: num('Scale', 'Zoom multiplier around the window centre (0.25-4).', 0.25, 4, 1, 0.05),
+    enter: {
+      type: 'enum',
+      values: ['none', 'rise', 'pop', 'fade'],
+      default: 'rise',
+      label: 'Enter animation',
+      description: 'Entrance motion: rise with spring overshoot, pop scale, fade, or none.',
+    },
+    enterStart: num('Enter start', 'Clip-local frame where the entrance begins.', 0, 3000, 0),
+    enterFrames: num('Enter length', 'Entrance duration in frames.', 1, 120, 18),
+    participantLeaveIndex: num(
+      'Leaving participant',
+      '1-based index of a participant who exits the call; 0 disables it.',
+      0,
+      6,
+      0,
+    ),
+    participantLeaveAt: num(
+      'Participant leave at',
+      'Frame where the leaving participant smoothly exits; -1 disables it.',
+      -1,
+      3000,
+      -1,
+    ),
+  },
+};
