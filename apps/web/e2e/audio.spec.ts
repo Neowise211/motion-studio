@@ -37,12 +37,13 @@ for (const sample of [
     const { project } = await created.json();
     await page.setViewportSize({ width: sample.width, height: sample.height });
     await page.goto(`/?project=${project.id}`);
+    await expect(page.getByRole('button', { name: 'Import media' })).toBeEnabled();
     await page.locator('input[type="file"]').setInputFiles({
       name: 'test-tone.wav',
       mimeType: 'audio/wav',
       buffer: toneWav(),
     });
-    await expect(page.getByRole('button', { name: 'test-tone.wav' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'test-tone.wav' }).first()).toBeVisible();
     const clip = page.locator('[data-clip][data-kind="audio"]');
     await expect(clip).toHaveCount(1);
     await clip.click();
