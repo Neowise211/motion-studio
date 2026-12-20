@@ -1,4 +1,5 @@
 import type { Fields } from '../fields';
+import { textMotionExamples, textMotionFields } from './textMotion';
 import type { TemplateManifest } from './types';
 
 /** Fields shared by templates that can draw a hand-drawn stroke around phrases of their text. */
@@ -292,5 +293,8 @@ export const typeText: TemplateManifest = {
       description: 'Leave the background empty so clips underneath show through.',
     },
     ...annotateFields,
+    ...textMotionFields,
   },
+  tags: ['text', 'kinetic', 'typography', 'stagger', 'enter', 'exit', 'emphasis'],
+  examples: textMotionExamples,
 };

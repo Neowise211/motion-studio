@@ -11,6 +11,7 @@ import {
   splitPhrases,
   usePhraseBoxes,
 } from './textLayout';
+import { annotationOpacity, MotionText, motionActive, motionConfig, motionLastFrame } from './textMotion';
 
 const esc = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 type HighlightGroup = { terms: string[]; color: string };
@@ -37,7 +38,10 @@ function highlighted(text: string, groups: HighlightGroup[], active: boolean, ba
 
 export function TypeText({ frame, fps, width, height, props }: MotionComponentProps) {
   const text = String(props.text ?? '');
-  const mode = String(props.mode ?? 'type');
+  const motion = motionConfig(props);
+  const moving = motionActive(motion);
+  // Any enter move other than `inherit` replaces the reveal mode (and its cursor).
+  const mode = motion.enter !== 'inherit' ? 'none' : String(props.mode ?? 'type');
   const start = Number(props.startFrame ?? 0);
   const weight = Number(props.fontWeight ?? 600);
   const stack = useBundledFont(String(props.fontFamily ?? 'Figtree'), weight);
@@ -57,7 +61,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
   const activeHighlight = highlightUntil === 0 || frame < highlightUntil;
   const align = String(props.align ?? 'center') as 'left' | 'center' | 'right';
   const vertical = String(props.vertical ?? 'center');
-  const gradient = Boolean(props.gradient);
+  // The moving renderer paints the gradient per word, because transformed children drop out of background-clip.
+  const gradient = Boolean(props.gradient) && !moving;
   const color = String(props.color ?? '#fff');
   const textStyle = {
     fontFamily: stack,
@@ -75,6 +80,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
   } as React.CSSProperties;
   const cursorVisible =
     Boolean(props.cursor) &&
+    motion.enter === 'inherit' &&
+    !(motion.exit !== 'none' && frame >= motion.exitStart) &&
     (mode === 'type' ? visible < text.length : true) &&
     (mode === 'type' || Math.floor(frame / 15) % 2 === 0);
   const words = shown.split(/(\s+)/);
@@ -90,6 +97,9 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
   // biome-ignore lint/correctness/useExhaustiveDependencies: listKey stands for annotateList
   const flatRanges = useMemo(() => findPhraseRanges(text, annotateList).flat(), [text, listKey]);
   const stagger = Number(props.stagger ?? 5);
+  const movingFrame = moving
+    ? Math.min(frame, motionLastFrame(motion, text, mode === 'words' ? { stagger, fps } : null))
+    : 0;
   const layoutKey = [
     text,
     mode,
@@ -106,6 +116,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
     width,
     height,
     props.padding,
+    movingFrame,
+    moving ? JSON.stringify(motion) : '',
   ].join('|');
   const boxes = usePhraseBoxes(
     measureRef,
@@ -113,26 +125,47 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
     layoutKey,
     annotation !== null && flatRanges.length > 0,
   );
+  const charColors: (string | undefined)[] = [];
+  if (moving && activeHighlight)
+    for (const g of groups)
+      for (const ranges of findPhraseRanges(text, g.terms))
+        for (const r of ranges) for (let i = r.start; i < r.end; i++) charColors[i] ??= g.color;
   const content = (
     <>
-      {mode === 'words'
-        ? words.map((word, i) =>
-            word.trim() ? (
-              <span
-                key={word + i}
-                style={{
-                  display: 'inline-block',
-                  opacity: Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))),
-                  transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))))}px)`,
-                }}
-              >
-                {highlighted(word, groups, activeHighlight, color)}
-              </span>
-            ) : (
-              <span key={word + i}>{word}</span>
-            ),
-          )
-        : highlighted(shown, groups, activeHighlight, color)}
+      {moving ? (
+        <MotionText
+          shown={shown}
+          fullText={text}
+          frame={frame}
+          fps={fps}
+          cfg={motion}
+          fontSize={Number(props.fontSize ?? 64)}
+          legacyWords={mode === 'words' ? { stagger } : null}
+          charColors={charColors}
+          gradient={
+            props.gradient ? { from: String(props.gradientFrom), to: String(props.gradientTo) } : null
+          }
+        />
+      ) : mode === 'words' ? (
+        words.map((word, i) =>
+          word.trim() ? (
+            <span
+              key={word + i}
+              style={{
+                display: 'inline-block',
+                opacity: Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))),
+                transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))))}px)`,
+              }}
+            >
+              {highlighted(word, groups, activeHighlight, color)}
+            </span>
+          ) : (
+            <span key={word + i}>{word}</span>
+          ),
+        )
+      ) : (
+        highlighted(shown, groups, activeHighlight, color)
+      )}
       {cursorVisible && (
         <span
           style={{
@@ -174,7 +207,11 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
         }}
       >
         {content}
-        {annotation && <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />}
+        {annotation && (
+          <div style={{ opacity: moving ? annotationOpacity(frame, motion) : 1 }}>
+            <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
+          </div>
+        )}
       </div>
     </AbsoluteFill>
   );
