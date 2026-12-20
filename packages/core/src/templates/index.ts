@@ -6,17 +6,21 @@ import { avatar } from './avatar';
 import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
+import { chapterCard } from './chapterCard';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
+import { endCardPro } from './endCardPro';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
+import { lowerThirdPro } from './lowerThirdPro';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { testimonialCard } from './testimonialCard';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  chapterCard,
+  lowerThirdPro,
+  testimonialCard,
+  endCardPro,
 });

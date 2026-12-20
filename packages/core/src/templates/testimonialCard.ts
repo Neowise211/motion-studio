@@ -1,0 +1,167 @@
+import type { TemplateManifest } from './types';
+
+const FONTS = ['Figtree', 'Lato', 'Inter', 'Plus Jakarta Sans'];
+
+export const testimonialCard: TemplateManifest = {
+  id: 'testimonialCard',
+  name: 'Testimonial Card',
+  description:
+    'Elevated social-proof quote card featuring a decorative quote mark, animated 5-star rating fill, large legible quote copy, monogram author avatar, soft elevation shadow, and spring pop entrance.',
+  category: 'Packaging',
+  defaultDurationInFrames: 150,
+  tags: ['testimonial', 'quote', 'review', 'stars', 'rating', 'social', 'card', 'packaging'],
+  examples: [
+    {
+      title: 'Five-star customer quote card',
+      props: {
+        quote:
+          'This workflow cut our weekly edit time in half while making every launch reel look studio-made.',
+        authorName: 'Morgan Patel',
+        authorRole: 'Creative Director, Demo Studio',
+        rating: 5,
+      },
+      durationInFrames: 150,
+    },
+    {
+      title: 'Transparent overlay card with 4.5-star rating',
+      props: {
+        showBackdrop: false,
+        rating: 4.5,
+        accentColor: '#10b981',
+        starColor: '#fbbf24',
+        authorName: 'Taylor Kim',
+        authorRole: 'Video Producer',
+      },
+      durationInFrames: 135,
+    },
+  ],
+  fields: {
+    quote: {
+      type: 'text',
+      default:
+        'This workflow cut our weekly edit time in half while making every launch reel look studio-made.',
+      maxLength: 320,
+      multiline: true,
+      label: 'Quote',
+      description: 'Main testimonial quote copy, up to 320 characters.',
+    },
+    authorName: {
+      type: 'text',
+      default: 'Morgan Patel',
+      maxLength: 64,
+      multiline: false,
+      label: 'Author name',
+      description: 'Reviewer display name up to 64 characters.',
+    },
+    authorRole: {
+      type: 'text',
+      default: 'Creative Director, Demo Studio',
+      maxLength: 80,
+      multiline: false,
+      label: 'Author role',
+      description: 'Reviewer role or team label up to 80 characters.',
+    },
+    initials: {
+      type: 'text',
+      default: '',
+      maxLength: 3,
+      multiline: false,
+      label: 'Monogram initials',
+      description: 'Optional 1–3 letter monogram; auto-derived from author name when empty.',
+    },
+    rating: {
+      type: 'number',
+      min: 0,
+      max: 5,
+      step: 0.5,
+      default: 5,
+      label: 'Star rating',
+      description: 'Animated star fill count from 0 to 5 in 0.5-star increments.',
+    },
+    showBackdrop: {
+      type: 'boolean',
+      default: true,
+      label: 'Show backdrop',
+      description: 'Fill the frame behind the card with a soft gradient backdrop.',
+    },
+    background: {
+      type: 'color',
+      default: '#0b1020',
+      label: 'Backdrop colour',
+      description: 'Base colour of the optional full-frame backdrop.',
+    },
+    cardColor: {
+      type: 'color',
+      default: '#151c2f',
+      label: 'Card colour',
+      description: 'Fill colour of the elevated testimonial card surface.',
+    },
+    textColor: {
+      type: 'color',
+      default: '#f8fafc',
+      label: 'Quote colour',
+      description: 'Text colour of the quote and author name.',
+    },
+    mutedColor: {
+      type: 'color',
+      default: '#94a3b8',
+      label: 'Role colour',
+      description: 'Text colour of the author role and unfilled stars.',
+    },
+    accentColor: {
+      type: 'color',
+      default: '#6366f1',
+      label: 'Accent colour',
+      description: 'Accent colour for the quote mark, avatar gradient, and soft glow.',
+    },
+    starColor: {
+      type: 'color',
+      default: '#f59e0b',
+      label: 'Star colour',
+      description: 'Fill colour of the animated rating stars.',
+    },
+    quoteSize: {
+      type: 'number',
+      min: 20,
+      max: 72,
+      step: 1,
+      default: 38,
+      label: 'Quote size (px)',
+      description: 'Quote font size in pixels at 1080p scale (20 to 72).',
+    },
+    fontFamily: {
+      type: 'enum',
+      values: FONTS,
+      default: 'Plus Jakarta Sans',
+      label: 'Font',
+      description: 'Bundled typeface used across the testimonial card.',
+    },
+    radius: {
+      type: 'number',
+      min: 0,
+      max: 64,
+      step: 2,
+      default: 32,
+      label: 'Corner radius (px)',
+      description: 'Card corner radius in pixels at 1080p scale (0 to 64).',
+    },
+    enterStart: {
+      type: 'number',
+      min: 0,
+      max: 300,
+      step: 1,
+      default: 0,
+      label: 'Enter start frame',
+      description: 'Clip-local frame when the spring pop entrance begins.',
+    },
+    exitFrames: {
+      type: 'number',
+      min: 0,
+      max: 90,
+      step: 1,
+      default: 12,
+      label: 'Exit frames',
+      description: 'Fade/scale exit frames at the end of the clip (0 disables exit).',
+    },
+  },
+};
