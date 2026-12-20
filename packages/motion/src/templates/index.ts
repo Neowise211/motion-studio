@@ -4,6 +4,9 @@ import { TEMPLATE_CATALOG } from '@motion-studio/core';
 import type { ComponentType } from 'react';
 import type { MotionComponentProps, TemplateDefinition } from '../index';
 import { Background } from './Background';
+import { Checkbox } from './Checkbox';
+import { Pointer } from './Pointer';
+import { Scribble } from './Scribble';
 
 function define(id: string, component: ComponentType<MotionComponentProps>): TemplateDefinition {
   const manifest = TEMPLATE_CATALOG[id];
@@ -13,4 +16,7 @@ function define(id: string, component: ComponentType<MotionComponentProps>): Tem
 
 export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   background: define('background', Background),
+  scribble: define('scribble', Scribble),
+  pointer: define('pointer', Pointer),
+  checkbox: define('checkbox', Checkbox),
 });
