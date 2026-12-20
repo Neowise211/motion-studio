@@ -1,4 +1,5 @@
 import {
+  type Asset,
   BUILTIN_CATALOG,
   type BuiltinManifest,
   type Clip,
@@ -19,6 +20,7 @@ import { importAsset } from './importAsset';
 import './library.css';
 
 const dragType = 'application/x-motion-template';
+const assetIcons = { video: '▶', audio: '♪', image: '▣' };
 const icons: Record<string, string> = {
   title: 'Aa',
   lowerThird: '▰',
@@ -107,16 +109,37 @@ async function insert({ ref, manifest }: Entry) {
   );
 }
 
+async function insertAsset(asset: Asset) {
+  const project = useEditor.getState().project;
+  if (!project) return;
+  await add(
+    {
+      id: newId('clip'),
+      kind: asset.kind,
+      assetId: asset.id,
+      start: playhead.frame,
+      length: asset.length ?? project.fps * 5,
+      in: 0,
+      values: {},
+      keys: {},
+    },
+    project.id,
+  );
+}
+
 export function Library() {
   const project = useEditor((s) => s.project);
   const input = useRef<HTMLInputElement>(null);
+  const assets = project ? Object.values(project.assets) : [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dragging = useRef<Entry | null>(null);
-  const addTemplate = useCallback((entry: Entry) => {
+  const dragging = useRef<(() => void) | null>(null);
+  const run = useCallback((action: () => Promise<void>) => {
     setError('');
-    void insert(entry).catch((err) => setError(err.message));
+    void action().catch((err) => setError(err instanceof Error ? err.message : 'Could not add the clip.'));
   }, []);
+  const addTemplate = useCallback((entry: Entry) => run(() => insert(entry)), [run]);
+  const addAsset = useCallback((asset: Asset) => run(() => insertAsset(asset)), [run]);
 
   function button(entry: Entry) {
     const { manifest } = entry;
@@ -129,7 +152,7 @@ export function Library() {
         title={manifest.description}
         onClick={() => addTemplate(entry)}
         onDragStart={(e) => {
-          dragging.current = entry;
+          dragging.current = () => addTemplate(entry);
           e.dataTransfer.effectAllowed = 'copy';
           e.dataTransfer.setData(dragType, manifest.id);
         }}
@@ -155,7 +178,7 @@ export function Library() {
         return;
       event.preventDefault();
       if (event.type === 'drop') {
-        addTemplate(dragging.current);
+        dragging.current();
         dragging.current = null;
       }
     }
@@ -165,7 +188,7 @@ export function Library() {
       document.removeEventListener('dragover', handle);
       document.removeEventListener('drop', handle);
     };
-  }, [addTemplate]);
+  }, []);
 
   async function upload(file: File) {
     if (!project) return;
@@ -211,6 +234,34 @@ export function Library() {
         {busy ? 'Importing…' : 'Import media'}
       </button>
       {error && <p role="alert">{error}</p>}
+      {assets.length > 0 && (
+        <>
+          <h3>Media</h3>
+          {assets.map((asset) => (
+            <button
+              type="button"
+              key={asset.id}
+              draggable
+              title={asset.name}
+              onClick={() => addAsset(asset)}
+              onDragStart={(e) => {
+                dragging.current = () => addAsset(asset);
+                e.dataTransfer.effectAllowed = 'copy';
+                e.dataTransfer.setData(dragType, asset.id);
+              }}
+              onDragEnd={() => {
+                dragging.current = null;
+              }}
+            >
+              <b aria-hidden="true">{assetIcons[asset.kind]}</b>
+              <span className="motion-asset-name">{asset.name}</span>
+              {asset.length !== null && (
+                <small>{Math.round((asset.length / (project?.fps ?? 30)) * 10) / 10}s</small>
+              )}
+            </button>
+          ))}
+        </>
+      )}
       <h3>Motion templates</h3>
       {builtinEntries.map(button)}
       {templateSections.map(([category, entries]) => (

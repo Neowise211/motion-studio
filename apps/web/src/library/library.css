@@ -57,3 +57,11 @@
   color: var(--muted);
   margin: 6px 0;
 }
+.motion-library .motion-asset-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
