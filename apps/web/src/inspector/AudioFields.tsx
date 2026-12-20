@@ -1,6 +1,7 @@
 import type { MediaClip } from '@motion-studio/core';
 import { useId } from 'react';
 import { useEditor } from '../state/store';
+import { AudioMixPanel } from './AudioMixPanel';
 import { type AudioEnvelope, envelopeCommands, readEnvelope } from './audioEnvelope';
 import { NumericInput } from './FieldsForm';
 
@@ -49,6 +50,7 @@ export function AudioFields({ clip, fps }: { clip: MediaClip; fps: number }) {
           />
         </div>
       </div>
+      <AudioMixPanel clip={clip} fps={fps} />
     </>
   );
 }
