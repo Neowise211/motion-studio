@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
 import type { DiskStore } from '../projects/store';
+import { ensurePeaks } from './peaks';
 import { MAX_UPLOAD, storeMedia } from './upload';
 
 const media = /^(image|video|audio)\/[a-z0-9.+-]+$/i;
@@ -49,10 +50,34 @@ export function registerAssets(app: FastifyInstance, store: DiskStore) {
         const {
           receipt: { revision },
         } = unwrap(await store.registerAsset(projectId, asset));
+        // Derived data, computed in the background; the peaks route computes it lazily if this fails.
+        if (kind === 'audio') void ensurePeaks(dir, sha256).catch(() => undefined);
         return { asset, revision };
       },
     );
   });
+
+  app.get<{ Params: { projectId: string; assetId: string } }>(
+    '/api/projects/:projectId/assets/:assetId/peaks',
+    async (request, reply) => {
+      const { projectId, assetId } = request.params;
+      const { project } = await store.require(projectId);
+      const asset = project.assets[assetId];
+      if (!asset || !Object.hasOwn(project.assets, assetId)) throw missing('Asset not found.');
+      if (asset.kind === 'image') throw invalid('Images have no audio peaks.');
+      const dir = join(store.directory(projectId), 'media');
+      const peaks = await ensurePeaks(dir, asset.sha256).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') throw missing('Asset media file not found.');
+        throw error;
+      });
+      return reply
+        .type('application/octet-stream')
+        .header('X-Peaks-Per-Second', peaks.perSecond)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'private, max-age=31536000, immutable')
+        .send(Buffer.from(peaks.values));
+    },
+  );
 
   app.get<{ Params: { projectId: string; assetId: string } }>(
     '/api/projects/:projectId/assets/:assetId',

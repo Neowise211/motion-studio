@@ -92,6 +92,13 @@ export const assetUrl = (id: string, assetId: string) =>
   `${projectPath(id)}/assets/${encodeURIComponent(assetId)}`;
 export const assetBytes = async (id: string, assetId: string) =>
   (await request(assetUrl(id, assetId))).blob();
+export type AudioPeaks = { values: Uint8Array; perSecond: number };
+export const assetPeaks = async (id: string, assetId: string): Promise<AudioPeaks> => {
+  const response = await request(`${assetUrl(id, assetId)}/peaks?v=2`);
+  const perSecond = Number(response.headers.get('X-Peaks-Per-Second'));
+  if (!Number.isFinite(perSecond) || perSecond <= 0) throw new Error('Invalid waveform rate');
+  return { values: new Uint8Array(await response.arrayBuffer()), perSecond };
+};
 export const createProposal = (body: ProposeInput) =>
   json<{ proposal: Proposal }>(`${projectPath(body.projectId)}/proposals`, body);
 export const listProposals = (id: string) => json<{ proposals: Proposal[] }>(`${projectPath(id)}/proposals`);
