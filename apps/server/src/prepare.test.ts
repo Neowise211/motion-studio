@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers';
 import type { SceneRunner } from '@motion-studio/sandbox';
 import { describe, expect, it } from 'vitest';
 import { PREPARE_DEFINITION_MS, PREPARE_SAMPLE_MS, prepareBatch } from './prepare';
@@ -46,6 +47,28 @@ describe('prepareBatch time budget', () => {
     render,
   });
   const source = 'export default () => <div />;';
+
+  it('skips runner initialization and warm-up for ordinary edits', async () => {
+    const unexpected = () => {
+      throw new Error('Unexpected sandbox call');
+    };
+    const runner = { ready: unexpected, beginFrame: unexpected, render: unexpected };
+    const result = await prepareBatch([{ op: 'project.rename', name: 'Draft' }], { runner });
+    expect(result).toEqual({ ok: true, value: {} });
+  });
+
+  it('yields to the event loop between definitions', async () => {
+    let yielded = false;
+    const runner = fakeRunner((_compiled, input, budget) => {
+      if (input.frame === 59) setImmediate(() => (yielded = true));
+      if (input.frame === 0 && budget?.deadlineMs && yielded) return timeout;
+      return okTree;
+    });
+    const result = await prepareBatch([command(source), { ...command(source), id: 'cmp_second' }], {
+      runner,
+    });
+    expect(result).toMatchObject({ ok: false, error: { commandIndex: 1 } });
+  });
 
   it('retries a sample that times out under load and passes', async () => {
     let timeouts = 0;
@@ -101,10 +124,24 @@ describe('prepareBatch time budget', () => {
   it('rejects a failed sample with an empty diagnostic (fake runner)', async () => {
     const runner = fakeRunner(() => ({ ok: false, error: { message: '' } }));
     const result = await prepareBatch([command(source)], { runner });
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, error: { message: 'Scene failed to render.' } });
   });
 
-  it('skips the retry when the definition budget is nearly spent and reports one attempt', async () => {
+  it('rejects a late successful retry before sampling another frame', async () => {
+    let clock = 0;
+    const deadlines: number[] = [];
+    const runner = fakeRunner((_compiled, _input, budget) => {
+      if (!budget?.deadlineMs) return okTree;
+      deadlines.push(budget.deadlineMs);
+      clock += deadlines.length === 1 ? 1900 : 200;
+      return deadlines.length === 1 ? timeout : okTree;
+    });
+    const result = await prepareBatch([command(source)], { runner, now: () => clock });
+    expect(deadlines).toEqual([PREPARE_SAMPLE_MS, 100]);
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('2 attempts') } });
+  });
+
+  it('caps the retry to the remaining definition budget and reports both attempts', async () => {
     let clock = 0;
     const deadlines: number[] = [];
     const runner = fakeRunner((_c, _i, budget) => {

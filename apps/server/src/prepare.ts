@@ -2,6 +2,7 @@
 // compiler. Owner: lane G (generation). Called by the edits and proposals routes (lanes C and H) as:
 //   const prepared = prepareBatch(batch.commands); if (!prepared.ok) -> 422 with prepared.error
 //   commit(state, batch, origin, prepared.value)
+import { setImmediate } from 'node:timers/promises';
 import {
   type AnyCommand,
   type EditError,
@@ -31,6 +32,7 @@ export async function prepareBatch(
   options: PrepareOptions = {},
 ): Promise<Result<PreparedDefinitions, EditError>> {
   const prepared: Record<string, { compiled: string }> = Object.create(null);
+  if (!commands.some((command) => command.op === 'motion.define')) return { ok: true, value: prepared };
   const runner = options.runner ?? (await getRunner());
   const now = options.now ?? (() => performance.now());
   await runner.ready();
@@ -38,8 +40,12 @@ export async function prepareBatch(
   runner.beginFrame();
   const warm = compileDefinition('export default () => <div />;');
   if (warm.ok) runner.render(warm.value.compiled, sampleInput(0), { preparation: true });
+  let firstDefinition = true;
   for (const [commandIndex, command] of commands.entries()) {
     if (command.op !== 'motion.define') continue;
+    // Let pending I/O run between synchronous groups of sandbox samples.
+    if (!firstDefinition) await setImmediate();
+    firstDefinition = false;
     const result = compileDefinition(command.source);
     if (!result.ok) return { ok: false, error: { ...result.error, commandIndex, path: ['source'] } };
     const started = now();
@@ -55,7 +61,7 @@ export async function prepareBatch(
       for (let attempt = 0; attempt < 2; attempt++) {
         const remaining = PREPARE_DEFINITION_MS - (now() - started);
         if (remaining <= 0) {
-          if (attempts === 0) return fail(overBudget(frame, now() - started));
+          if (attempts === 0) return fail(overBudget(frame, now() - started, attempts));
           break;
         }
         runner.beginFrame();
@@ -80,7 +86,7 @@ export async function prepareBatch(
           message = `${message} Frame ${frame} took ${Math.round(measured)} ms (limit ${PREPARE_SAMPLE_MS} ms per sample, ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}).`;
         return fail(message);
       }
-      if (now() - started > PREPARE_DEFINITION_MS) return fail(overBudget(frame, now() - started));
+      if (now() - started > PREPARE_DEFINITION_MS) return fail(overBudget(frame, now() - started, attempts));
     }
     prepared[command.id] = result.value;
   }
@@ -91,6 +97,6 @@ function sampleInput(frame: number) {
   return { frame, duration: 60, fps: 30, width: 1080, height: 1920, props: {} };
 }
 
-function overBudget(frame: number, elapsed: number) {
-  return `Scene timed out. Preparation exceeded ${PREPARE_DEFINITION_MS} ms per definition at frame ${frame} (${Math.round(elapsed)} ms).`;
+function overBudget(frame: number, elapsed: number, attempts: number) {
+  return `Scene timed out. Preparation exceeded ${PREPARE_DEFINITION_MS} ms per definition at frame ${frame} (${Math.round(elapsed)} ms, ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}).`;
 }
