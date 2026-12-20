@@ -43,7 +43,7 @@ Ids below exist on main unless marked. If `catalog_search` does not list an id, 
 - Split screen with bands: two or three `background` clips with different colours and layout props, plus content on the tracks above.
 - Poster art with crop marks, halftone reveal: search `poster`, `crop`, `halftone` (art lane; not merged yet if absent).
 - Transitions: `transition.set` between two adjacent clips on a track; the clips overlap by exactly `frames`. Kinds and options are listed in the `reference.transitions` part of `catalog_search` (fade, wipe, slide, wave, iris and newer ones).
-- Image generation for artwork: use the image generation tool when it is listed (lane FX9; not merged yet if absent), then place the resulting image asset as an `image` clip or an image prop.
+- Image generation for artwork (covers, avatars, halftone sources): call `image_generate {projectId, prompt, size?}` (takes up to 2 minutes; do not repeat a call that succeeded). It stores the file but changes nothing. It returns `{asset, command, revision}`: put `command` (an `asset.register`) unchanged in your `edit_propose` batch BEFORE any clip or image prop that uses `asset.id`, then use the asset as an `image` clip or as the value of an image prop, and check with `frame_preview`.
 - Audio and beat markers: audio clips go on an audio track; markers give cut points. Place scene starts on markers when the music has a beat.
 - Reference images the user attached: listed in the prompt; call `attachment_read` to see them.
 
