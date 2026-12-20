@@ -10,12 +10,16 @@ import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
+import { GlitchHeadline } from './GlitchHeadline';
 import { Icon } from './Icon';
+import { MaskedRevealText } from './MaskedRevealText';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { SplitFlapText } from './SplitFlapText';
+import { StampText } from './StampText';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  splitFlapText: define('splitFlapText', SplitFlapText),
+  glitchHeadline: define('glitchHeadline', GlitchHeadline),
+  maskedRevealText: define('maskedRevealText', MaskedRevealText),
+  stampText: define('stampText', StampText),
 });
