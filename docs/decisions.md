@@ -110,3 +110,6 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 - F-4 Persist pending proposals across restarts.
 - F-5 Rebase a stale proposal automatically when it touches disjoint clips.
 - F-6 WebM export, SRT captions.
+
+## ADR-014: Camera clips group lower tracks
+- A `camera` template draws no pixels. While active, it applies its keyed x, y, scale and rotate channels to every visible track with a lower index, with origin offsets and optional frame-driven motion blur. Camera groups nest by track order, and camera opacity controls the whole group. Tracks above the camera remain still.

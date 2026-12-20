@@ -8,7 +8,7 @@ import {
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
-import { type CSSProperties, useMemo } from 'react';
+import { type CSSProperties, type ReactNode, useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } from 'remotion';
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
@@ -24,7 +24,7 @@ function layers(project: Project) {
   const incoming = new Map(Object.values(project.transitions).map((edge) => [edge.right, edge]));
   const outgoing = new Map(Object.values(project.transitions).map((edge) => [edge.left, edge]));
   const all = Object.values(project.clips);
-  return project.tracks.flatMap((track) => {
+  return project.tracks.map((track) => {
     if (track.hidden) return [];
     const clips = all.filter((clip) => clip.trackId === track.id);
     return clips
@@ -41,6 +41,31 @@ function layers(project: Project) {
 export function TimelineComposition({ project, assetUrls }: TimelineInputProps) {
   const ordered = useMemo(() => layers(project), [project]);
   const frame = useCurrentFrame();
+  // Fold bottom to top. Each camera track composites the lower tracks once, before
+  // adding its own ordinary clips. Keep the wrapper mounted even between cameras.
+  let content: ReactNode[] = [];
+  for (const track of ordered) {
+    const cameras = track.filter(({ clip }) => isCamera(clip));
+    if (cameras.length) {
+      content = [
+        <AbsoluteFill key={`camera-${cameras[0]?.clip.trackId}`} style={cameraStyle(cameras, frame)}>
+          {content}
+        </AbsoluteFill>,
+      ];
+    }
+    for (const layer of track) {
+      const { clip } = layer;
+      if (isCamera(clip)) continue;
+      // Warm media decoders for one second. Hidden scenes must not consume QuickJS frame budgets.
+      const ahead = 'assetId' in clip ? project.fps : 0;
+      if (!clipContains(clip, frame) && !(frame < clip.start && frame >= clip.start - ahead)) continue;
+      content.push(
+        <Sequence key={clip.id} from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
+          <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
+        </Sequence>,
+      );
+    }
+  }
   return (
     <AbsoluteFill
       style={{
@@ -50,19 +75,65 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
         color: '#e6e7ea',
       }}
     >
-      {ordered.map((layer) => {
-        const { clip } = layer;
-        // Warm media decoders for one second. Hidden scenes must not consume QuickJS frame budgets.
-        const ahead = 'assetId' in clip ? project.fps : 0;
-        if (!clipContains(clip, frame) && !(frame < clip.start && frame >= clip.start - ahead)) return null;
-        return (
-          <Sequence key={clip.id} from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
-            <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
-          </Sequence>
-        );
-      })}
+      {content}
     </AbsoluteFill>
   );
+}
+
+function isCamera(clip: Clip) {
+  return clip.kind === 'motion' && clip.component.type === 'template' && clip.component.id === 'camera';
+}
+
+type CameraLayer = Pick<LayerProps, 'clip' | 'transition'>;
+
+function cameraPose(clip: Clip, frame: number) {
+  const props = clip.kind === 'motion' ? clip.props : {};
+  const value = (channel: Channel) => channelValueAt(clip, channel, sourceFrameAt(clip, frame));
+  const scale = value('scale');
+  const rotate = value('rotate');
+  const radians = (rotate * Math.PI) / 180;
+  const ox = Number(props.originX ?? 0);
+  const oy = Number(props.originY ?? 0);
+  // CSS transforms around the center. Add pivot - scale * rotation * pivot
+  // to pan so the requested offset from the center remains fixed.
+  const x = value('x') + ox - scale * (ox * Math.cos(radians) - oy * Math.sin(radians));
+  const y = value('y') + oy - scale * (ox * Math.sin(radians) + oy * Math.cos(radians));
+  return { x, y, scale, rotate, opacity: value('opacity'), blur: props.motionBlur ? 1 : 0 };
+}
+
+function blendedPose(cameras: CameraLayer[], frame: number) {
+  // Sorted by start, so the incoming camera owns the overlap.
+  const active = cameras.findLast(({ clip }) => clipContains(clip, frame));
+  if (!active) return;
+  const { clip, transition } = active;
+  const right = cameraPose(clip, frame);
+  if (!transition || frame >= clip.start + transition.frames) return right;
+  const outgoing = cameras.find(({ clip }) => clip.id === transition.left);
+  if (!outgoing) return right;
+  const left = cameraPose(outgoing.clip, frame);
+  const progress = (frame - clip.start) / (transition.frames - 1);
+  const mix = (key: keyof typeof right) => left[key] * (1 - progress) + right[key] * progress;
+  return {
+    x: mix('x'),
+    y: mix('y'),
+    scale: mix('scale'),
+    rotate: mix('rotate'),
+    opacity: mix('opacity'),
+    blur: mix('blur'),
+  };
+}
+
+function cameraStyle(cameras: CameraLayer[], frame: number): CSSProperties {
+  const pose = blendedPose(cameras, frame);
+  if (!pose) return {};
+  const { x, y, scale, rotate, opacity, blur } = pose;
+  const previous = blur ? (blendedPose(cameras, frame - 1) ?? pose) : pose;
+  const speed = Math.hypot(x - previous.x, y - previous.y);
+  return {
+    opacity,
+    transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`,
+    filter: blur ? `blur(${blur * Math.min(6, speed / 2)}px)` : undefined,
+  };
 }
 
 type LayerProps = TimelineInputProps & {
@@ -71,6 +142,19 @@ type LayerProps = TimelineInputProps & {
   outgoing?: Transition;
   transition?: Transition;
 };
+
+export function waveClipPath(progress: number) {
+  const points = ['0% 100%', '100% 100%'];
+  const edge = 100 * (1 - progress);
+  const amplitude = 24 * progress * (1 - progress);
+  for (let i = 47; i >= 0; i -= 1) {
+    const x = (i / 47) * 100;
+    const y = edge + amplitude * Math.sin((x / 100) * Math.PI * 3 + progress * Math.PI * 2);
+    points.push(`${x}% ${Math.max(0, Math.min(100, y))}%`);
+  }
+  points.push('0% 0%');
+  return `polygon(${points.join(',')})`;
+}
 
 function reveal(edge: Transition | undefined, local: number): CSSProperties {
   if (!edge || local >= edge.frames) return {};
@@ -82,6 +166,11 @@ function reveal(edge: Transition | undefined, local: number): CSSProperties {
       return { clipPath: `inset(0 ${100 * (1 - progress)}% 0 0)` };
     case 'slide':
       return { transform: `translateX(${100 * (1 - progress)}%)` };
+    case 'iris':
+      return { clipPath: `circle(${Math.min(100, progress * 142)}% at 50% 50%)` };
+    case 'wave': {
+      return { clipPath: waveClipPath(progress) };
+    }
   }
 }
 
