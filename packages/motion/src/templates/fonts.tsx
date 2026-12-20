@@ -72,7 +72,6 @@ export async function loadFont(
  */
 export function useBundledFont(name: string, weight: number) {
   const stack = fontStack(name);
-  const spec = `${weight} 32px ${stack}`;
   const [, bump] = useState(0);
   const ready = fontReady(stack, weight);
   useLayoutEffect(() => {
