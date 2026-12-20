@@ -42,7 +42,7 @@ Gaps found in real use and where they went:
 | Export time for long projects with many generated clips | lane E3 (in progress) |
 
 ## Codex usage limit (third time today)
-At 13:20 all 8 Astra builders stopped with "usage limit reached", reset 16:47 (08:47Z). Groky was told. The lanes continue with Claude Sonnet 5.5 builders at medium in the same worktrees. **Claude-written PRs (#35 fix round 2, #42 fix round, #43, #44, #45, #46, #47 and E3) are held for a GPT-6.3-Astra review after the reset**; none is merged before that.
+At about 12:15 all 8 Astra builders stopped with "usage limit reached", reset 16:47 (08:47Z). Groky was told. The lanes continue with Claude Sonnet 5.5 builders at medium in the same worktrees. **Claude-written PRs (#35 fix round 2, #42 fix round, #43, #44, #45, #46, #47 and E3) are held for a GPT-6.3-Astra review after the reset**; none is merged before that.
 
 ## Lanes (all GPT-6.3-Astra at medium)
 | Lane | Latest dispatch | State |
@@ -57,8 +57,8 @@ At 13:20 all 8 Astra builders stopped with "usage limit reached", reset 16:47 (0
 | H BYOA | ctx_1a33e7ca2452 | paused (frame_preview) |
 
 ## Log
-- 13:45 Status: 10 PRs merged since the morning (#31 to #34, #36 to #41). Claude-written PRs wait for an Astra review after 16:47.
-- 13:20 Codex usage limit, reset 16:47. Lanes moved to Claude Sonnet 5.5 builders; Groky told.
+- 12:25 Status: 10 PRs merged since the morning (#31 to #34, #36 to #41). Claude-written PRs wait for an Astra review after 16:47.
+- 12:15 Codex usage limit, reset 16:47. Lanes moved to Claude Sonnet 5.5 builders; Groky told.
 - 11:50-12:00 Codex 429 for 10 minutes (stale proxy cooldown, fixed by Groky); Astra builders restarted.
 - 11:30 Paused lanes A, E, G and H reopened; new lanes T, N, U, S, V, then G2, E2, G3, B2, H2, T2, S2, E3.
 - 08:25 Lanes A, E, G and H stopped by the lead, as Groky decided, until the 04:42Z reset. What each has left is recorded above. Morning summary sent; lead worker_done.
