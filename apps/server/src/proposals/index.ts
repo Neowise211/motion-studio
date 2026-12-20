@@ -10,6 +10,7 @@ import {
   type Proposal,
   ProposeInputSchema,
   type Receipt,
+  type Result,
   simulate,
   staleRevision,
 } from '@motion-studio/core';
@@ -24,6 +25,8 @@ import { framePreview } from './preview';
 export function failure(reply: FastifyReply, status: number, code: EditError['code'], message: string) {
   return reply.code(status).send({ error: { code, message } });
 }
+/** Longest chain of stacked proposals. The store keeps 50 proposals per project, so a chain must fit. */
+export const MAX_CHAIN = 40;
 type Scope = {
   projectId: string;
   runId: string;
@@ -93,19 +96,40 @@ class Proposals {
     return proposal;
   }
   // The project is already durable. Invalidate all peers immediately and write one snapshot.
+  // Proposals stacked on a proposal that was just applied stay valid: they are rebased onto the new revision.
   async reconcile(id: string, revision: number, origin?: Receipt['origin']) {
     const changed = this.list(id).filter(
       (p) => p.status === 'pending' && (origin ? p.baseRevision < revision : p.baseRevision !== revision),
     );
     if (!changed.length) return;
+    const appliedId = origin?.kind === 'agent' ? origin.proposalId : undefined;
+    // Decide before changing anything: rebasing a child clears its link, which a grandchild still walks.
+    const links = new Map(this.list(id).map((p) => [p.id, p.baseProposalId]));
+    const builtOnApplied = (p: Proposal) => {
+      for (let c = p.baseProposalId, n = 0; c && n <= MAX_CHAIN; n++) {
+        if (c === appliedId) return true;
+        c = links.get(c);
+      }
+      return false;
+    };
+    const rebase = new Set(changed.filter((p) => appliedId && builtOnApplied(p)).map((p) => p.id));
     for (const p of changed) {
-      const proposal: Proposal =
-        origin?.kind === 'agent' && origin.proposalId === p.id
-          ? { ...p, status: 'applied' }
-          : { ...p, status: 'stale', error: staleRevision(p.baseRevision, revision) };
+      let proposal: Proposal;
+      if (appliedId && p.id === appliedId) proposal = { ...p, status: 'applied' };
+      else if (rebase.has(p.id)) {
+        const { baseProposalId, ...rest } = p;
+        proposal = {
+          ...rest,
+          baseRevision: revision,
+          ...(baseProposalId === appliedId ? {} : { baseProposalId }),
+        };
+      } else proposal = { ...p, status: 'stale', error: staleRevision(p.baseRevision, revision) };
       this.items.set(p.id, proposal);
       this.ctx.publish(id, { type: 'proposal', proposal });
     }
+    await this.persist(id);
+  }
+  private async persist(id: string) {
     try {
       await this.disk?.save(id, this.list(id));
       this.dirty.delete(id);
@@ -113,6 +137,91 @@ class Proposals {
       // Retry on the next successful snapshot or close. Restart also checks the durable revision.
       this.dirty.add(id);
     }
+  }
+  /** Marks every pending proposal stacked (directly or not) on `rootId` stale. */
+  async staleDependants(projectId: string, rootId: string, message: string) {
+    const dead = new Set([rootId]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const p of this.list(projectId)) {
+        if (p.status !== 'pending' || !p.baseProposalId || !dead.has(p.baseProposalId) || dead.has(p.id))
+          continue;
+        dead.add(p.id);
+        grew = true;
+        const proposal: Proposal = {
+          ...p,
+          status: 'stale',
+          error: { code: 'PROPOSAL_NOT_PENDING', message },
+        };
+        this.items.set(p.id, proposal);
+        this.ctx.publish(projectId, { type: 'proposal', proposal });
+      }
+    }
+    if (dead.size > 1) await this.persist(projectId);
+  }
+  /**
+   * The pending proposals `startId` builds on, oldest first (including `startId`). Every one must be pending,
+   * from the same project (and run, for an agent) and made against the current revision.
+   */
+  bases(projectId: string, startId: string, revision: number, runId?: string): Result<Proposal[]> {
+    const chain: Proposal[] = [];
+    for (let id: string | undefined = startId; id; ) {
+      const p = this.read(projectId, id);
+      if (!p || (runId !== undefined && p.runId !== runId))
+        return {
+          ok: false,
+          error: {
+            code: 'NOT_FOUND',
+            message: `Unknown base proposal ${id}. Use a pending proposal of this chat.`,
+          },
+        };
+      if (p.status !== 'pending')
+        return {
+          ok: false,
+          error: {
+            code: 'PROPOSAL_NOT_PENDING',
+            message: `Base proposal ${id} is ${p.status}. Read the timeline again and propose without baseProposalId.`,
+          },
+        };
+      if (chain.length >= MAX_CHAIN)
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_INPUT',
+            message: `A chain holds at most ${MAX_CHAIN} proposals. Ask the user to apply some first.`,
+          },
+        };
+      if (p.baseRevision !== revision) return { ok: false, error: staleRevision(p.baseRevision, revision) };
+      chain.unshift(p);
+      id = p.baseProposalId;
+    }
+    return { ok: true, value: chain };
+  }
+  /** Simulates the proposals in order on `project`: the project after them and the last one's changedIds. */
+  async stack(
+    project: Project,
+    chain: { id: string; commands: Proposal['commands'] }[],
+  ): Promise<Result<{ project: Project; changedIds: string[] }>> {
+    let current = project;
+    let changedIds: string[] = [];
+    for (const [i, item] of chain.entries()) {
+      const prepared = await this.ctx.prepare(item.commands);
+      if (!prepared.ok) return prepared;
+      const sim = simulate(current, item.commands, prepared.value);
+      if (!sim.ok)
+        return i === chain.length - 1
+          ? sim
+          : {
+              ok: false,
+              error: {
+                ...sim.error,
+                message: `Base proposal ${item.id} no longer applies: ${sim.error.message}`,
+              },
+            };
+      current = sim.value.project;
+      changedIds = sim.value.changedIds;
+    }
+    return { ok: true, value: { project: current, changedIds } };
   }
   async flush() {
     await Promise.all(this.pending.values());
@@ -136,7 +245,7 @@ class Proposals {
         },
       };
     }
-    const { commands, rationale, expectedRevision: baseRevision } = parsed.data;
+    const { commands, rationale, expectedRevision: baseRevision, baseProposalId } = parsed.data;
     return this.run<ToolOutputs['edit_propose']>(projectId, async () => {
       const state = await this.ctx.store.get(projectId);
       signal.throwIfAborted();
@@ -149,9 +258,13 @@ class Proposals {
         const problem = await verifyStoredImage(this.ctx.dataDir, projectId, command.asset);
         if (problem) return { ok: false, error: { code: 'INVALID_INPUT', message: problem, commandIndex } };
       }
-      const prepared = await this.ctx.prepare(commands);
-      if (!prepared.ok) return prepared;
-      const sim = simulate(state.project, commands, prepared.value);
+      let chain: Proposal[] = [];
+      if (baseProposalId) {
+        const found = this.bases(projectId, baseProposalId, baseRevision, scope?.runId);
+        if (!found.ok) return found;
+        chain = found.value;
+      }
+      const sim = await this.stack(state.project, [...chain, { id: 'new', commands }]);
       if (!sim.ok) return sim;
       let proposal: Proposal;
       try {
@@ -162,6 +275,7 @@ class Proposals {
           runId: scope?.runId,
           rationale,
           baseRevision,
+          ...(baseProposalId ? { baseProposalId } : {}),
           commands,
           status: 'pending',
           changedIds: sim.value.changedIds,
@@ -183,6 +297,15 @@ function registry(ctx: ServerContext) {
     registries.set(ctx, service);
   }
   return service;
+}
+
+/** Final proposal statuses of a project, for the chat history. */
+export function proposalStatuses(ctx: ServerContext, projectId: string) {
+  return new Map(
+    registry(ctx)
+      .list(projectId)
+      .map((p) => [p.id, p.status]),
+  );
 }
 
 export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope) {
@@ -362,14 +485,40 @@ export const registerProposals: RouteModule = async (app, ctx) => {
           }
           if (p.status !== 'pending')
             return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'This proposal is no longer pending.');
-          if (action === 'reject') return { proposal: await service.save({ ...p, status: 'rejected' }) };
-          const prepared = await ctx.prepare(p.commands);
-          if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
+          if (action === 'reject') {
+            const rejected = await service.save({ ...p, status: 'rejected' });
+            await service.staleDependants(
+              projectId,
+              p.id,
+              `Its base proposal ${p.id} was rejected. Propose again without it.`,
+            );
+            return { proposal: rejected };
+          }
+          let bases: Proposal[] = [];
+          if (p.baseProposalId) {
+            const found = service.bases(projectId, p.baseProposalId, revision);
+            if (!found.ok) {
+              // The base is gone or no longer pending: this proposal cannot be applied as written.
+              const { error } = found;
+              await service.save({ ...p, status: 'stale', error });
+              return reply.code(error.code === 'STALE_REVISION' ? 409 : 422).send({ error });
+            }
+            bases = found.value;
+            if (action === 'apply')
+              return failure(
+                reply,
+                409,
+                'PROPOSAL_NOT_PENDING',
+                `Apply proposal ${(bases[0] as Proposal).id} first: this one builds on it. Proposals in a chain are applied in order.`,
+              );
+          }
           if (action === 'candidate') {
-            const sim = simulate(state.project, p.commands, prepared.value);
+            const sim = await service.stack(state.project, [...bases, p]);
             if (!sim.ok) return reply.code(422).send({ error: sim.error });
             return { project: sim.value.project, baseRevision: p.baseRevision };
           }
+          const prepared = await ctx.prepare(p.commands);
+          if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
           const body = ApplyProposalBodySchema.safeParse(req.body);
           if (!body.success)
             return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');

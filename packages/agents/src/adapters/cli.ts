@@ -21,6 +21,8 @@ const disabled = [
   'multi_agent',
   'goals',
 ];
+/** Used when the host passes no deadline (3 minutes, the default of `agentTurnMinutes`). */
+const DEFAULT_DEADLINE_MS = 180_000;
 type Cli = 'claude' | 'codex';
 // Codex 0.179 dispatches MCP calls through its code-mode exec cell.
 // Disabling code_mode_host breaks MCP. Only Motion Studio's proposal-level
@@ -194,7 +196,7 @@ export function cli(id: Cli, bin = id as string): AgentAdapter {
       const dir = await mkdtemp(join(tmpdir(), 'motion-run-'));
       try {
         const args = await argsFor(id, dir, mcp);
-        const stop = AbortSignal.any([signal, AbortSignal.timeout(180000)]);
+        const stop = AbortSignal.any([signal, AbortSignal.timeout(turn.deadlineMs ?? DEFAULT_DEADLINE_MS)]);
         stop.throwIfAborted();
         const child = spawn(executable, args, {
           cwd: dir,

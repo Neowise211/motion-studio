@@ -80,7 +80,9 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         },
         tools,
         stopWhen: stepCountIs(8),
-        abortSignal: signal,
+        abortSignal: turn.deadlineMs
+          ? AbortSignal.any([signal, AbortSignal.timeout(turn.deadlineMs)])
+          : signal,
         maxRetries: 0,
         onError: () => {},
       });

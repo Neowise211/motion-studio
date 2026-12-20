@@ -41,6 +41,12 @@ if group or others can read it. Env settings win, and are used only when both th
 Agents only **propose** edits. You preview each proposal and apply or reject it in the editor. A proposal made
 against an older revision is rejected as stale.
 
+### Long chat sessions
+
+- **Turn limit**: one chat turn may run `agentTurnMinutes` minutes (default 3, range 1-60). Set it in the chat panel's **Settings**, in `~/.motion-studio/config.json` (`{"agentTurnMinutes": 20}`, mode 600, other keys kept) or with `MOTION_AGENT_TURN_MINUTES` (the env value wins). The chat shows the elapsed time of a running turn, and **Stop** ends it.
+- **History**: the server keeps each project's conversation (prompts, the agent's final text, proposal ids with their current status, failures) in `<data dir>/projects/<id>/chat.json`, outside the project document and git. The next turn gets the last 12 turns (at most 24 KB, newest kept). It survives a restart. **New conversation** clears it.
+- **Stacked proposals**: `edit_propose` takes an optional `baseProposalId`, a pending proposal of the same chat. The batch is validated on the project as it would be after applying the base chain, so ids created by the base are visible, and `frame_preview` of the new proposal renders the whole chain. Build long videos scene by scene, each proposal based on the previous one. You apply a chain in order: applying a proposal whose base is still pending is refused with a message naming the base (simpler and safer than applying several batches at once; each stays one undo step). Applying a base rebases the rest of the chain. Rejecting a base, or any other edit to the project, marks the dependent proposals stale. The chat shows "after proposal #n". A chain holds at most 40 proposals.
+
 Trust boundary (v1): the server binds to 127.0.0.1, checks Host and Origin, and accepts MCP tokens only at `/mcp`.
 Other programs running as your user are trusted, because they can read `~/.motion-studio` anyway. Agent-written TSX
 runs only inside a QuickJS WebAssembly sandbox and returns inert data (`docs/decisions.md`, ADR-005).

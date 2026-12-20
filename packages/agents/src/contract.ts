@@ -14,6 +14,8 @@ export type AgentTurn = {
   prompt: string;
   /** Reference images the user attached to this message (read them with the `attachment_read` tool). */
   attachments?: { name: string; size: number }[];
+  /** How long this turn may run, in milliseconds (setting `agentTurnMinutes`). Adapters use it for their own limits. */
+  deadlineMs?: number;
   /** Earlier messages of this chat, oldest first. */
   history: { role: 'user' | 'assistant'; text: string }[];
 };
