@@ -3,9 +3,16 @@ import type { MotionComponentProps } from '../index';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
 const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
-export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
-  const width = n(props.width, 1280),
-    height = n(props.height, 720),
+export function Halftone({
+  width: frameWidth,
+  height: frameHeight,
+  frame,
+  props,
+  assetUrls,
+}: MotionComponentProps) {
+  const fit = s(props.fit, 'content');
+  const width = fit === 'frame' ? frameWidth : n(props.width, 1280),
+    height = fit === 'frame' ? frameHeight : n(props.height, 720),
     cell = Math.max(4, n(props.cell, 12));
   const imageId = s(props.image, ''),
     imageUrl = imageId ? assetUrls?.[imageId] : undefined;
@@ -71,7 +78,10 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
         height,
         borderRadius: n(props.radius, 0),
         overflow: 'hidden',
-        position: 'relative',
+        position: 'absolute',
+        left: frameWidth / 2 + n(props.x, 0),
+        top: frameHeight / 2 + n(props.y, 0),
+        translate: '-50% -50%',
       }}
     >
       <div

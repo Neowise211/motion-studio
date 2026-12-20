@@ -4,7 +4,7 @@ import { useBundledFont } from './fonts';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
 const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
-export function Pill({ frame, props }: MotionComponentProps) {
+export function Pill({ width: frameWidth, height: frameHeight, frame, props }: MotionComponentProps) {
   const switchAt = n(props.switchAt, 45),
     on = switchAt > 0 && frame >= switchAt;
   const pressAt = n(props.pressAt, 0),
@@ -19,6 +19,11 @@ export function Pill({ frame, props }: MotionComponentProps) {
   return (
     <div
       style={{
+        position: 'absolute',
+        left: frameWidth / 2 + n(props.x, 0),
+        top: frameHeight / 2 + n(props.y, 0),
+        translate: '-50% -50%',
+        width: 'max-content',
         display: 'inline-flex',
         alignItems: 'center',
         gap: 10,
@@ -27,18 +32,18 @@ export function Pill({ frame, props }: MotionComponentProps) {
         background: s(props.background, '#fff'),
         color: s(props.color, '#111827'),
         border: `1px solid ${s(props.borderColor, '#e5e7eb')}`,
-        fontSize: n(props.fontSize, 36),
+        fontSize: n(props.fontSize, 30),
         fontFamily: stack,
         fontWeight: 500,
-        transform: `scale(${dip})`,
+        transform: `scale(${n(props.scale, 1) * dip})`,
         transformOrigin: 'center',
       }}
     >
       {props.dot !== false && (
         <span
           style={{
-            width: n(props.fontSize, 36) * 0.42,
-            height: n(props.fontSize, 36) * 0.42,
+            width: n(props.fontSize, 30) * 0.42,
+            height: n(props.fontSize, 30) * 0.42,
             borderRadius: '50%',
             background: on ? s(props.dotColorOn, '#22c55e') : s(props.dotColorOff, '#9ca3af'),
           }}
