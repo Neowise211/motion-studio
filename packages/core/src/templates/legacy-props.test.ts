@@ -3,8 +3,9 @@ import { apply, projectWithVideo, trackId, tryApply } from '../../../../tests/ac
 import { BUILTIN_CATALOG, fieldsFor } from '../catalog';
 import { materializeProps } from '../fields';
 import type { Clip, MotionClip } from '../model';
+import { propsAt } from '../time';
 import { simulate } from '../writer';
-import { TEMPLATE_CATALOG } from './index';
+import { fillTemplateProps, TEMPLATE_CATALOG } from './index';
 
 // Props as saved before the fields in `added` existed.
 const LEGACY: Record<string, string[]> = {
@@ -87,4 +88,33 @@ it('backfills the old pointer look: no fades and a ring in the stored pointer co
     ripple: true,
     rippleColor: '#ff0000',
   });
+});
+
+it('combines keyed props with backfilled defaults: sampled values win, missing keys are filled', () => {
+  const fields = TEMPLATE_CATALOG.pointer?.fields;
+  if (!fields) throw new Error('pointer');
+  const stored = { ...materializeProps(fields), color: '#ff0000', size: 64 };
+  for (const key of ['path', 'ripple', 'rippleColor', 'enter', 'exit'])
+    delete (stored as Record<string, unknown>)[key];
+  const clip = {
+    props: stored,
+    keys: {
+      'prop:size': [
+        { at: 0, value: 40, ease: 'linear' as const },
+        { at: 20, value: 120, ease: 'linear' as const },
+      ],
+      // A field the clip never stored: its keys still apply.
+      'prop:enter': [
+        { at: 0, value: 4, ease: 'linear' as const },
+        { at: 20, value: 8, ease: 'linear' as const },
+      ],
+    },
+  };
+  const sampled = propsAt(clip, fields, 10);
+  const filled = fillTemplateProps('pointer', fields, sampled);
+  expect(filled.size).toBe(80);
+  expect(filled.enter).toBe(6);
+  expect(filled.exit).toBe(0);
+  expect(filled.ripple).toBe(true);
+  expect(filled.rippleColor).toBe('#ff0000');
 });

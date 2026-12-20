@@ -42,8 +42,8 @@ const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 it('adds a first prop key from the stored value as one command', () => {
   playhead.set(25);
   render(<Inspector />);
-  expect(button('Add amplitude keyframe').getAttribute('aria-pressed')).toBe('false');
-  fireEvent.click(button('Add amplitude keyframe'));
+  expect(button('Add Amplitude keyframe').getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(button('Add Amplitude keyframe'));
   expect(dispatch).toHaveBeenCalledWith(
     [{ op: 'key.set', id: 'clip_w', channel: 'prop:amplitude', key: { at: 15, value: 0.8, ease: 'linear' } }],
     'Add keyframe',
@@ -88,11 +88,11 @@ it('shows the sampled value, edits a keyed field as a key, and seeks and removes
     'Add keyframe',
   );
   const seek = vi.spyOn(playhead, 'seek');
-  fireEvent.click(button('Next amplitude keyframe'));
+  fireEvent.click(button('Next Amplitude keyframe'));
   expect(seek).toHaveBeenCalledWith(40);
   act(() => playhead.set(40));
   expect(field('Amplitude').value).toBe('1');
-  fireEvent.click(button('Remove amplitude keyframe'));
+  fireEvent.click(button('Remove Amplitude keyframe'));
   expect(dispatch).toHaveBeenLastCalledWith(
     [{ op: 'key.remove', id: 'clip_w', channel: 'prop:amplitude', at: 30 }],
     'Remove keyframe',
