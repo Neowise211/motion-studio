@@ -1,0 +1,299 @@
+.ms-stats-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.app-header .ms-stats-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  min-height: 30px;
+  border-radius: 999px;
+  background: #22242c;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.app-header .ms-stats-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: #282c38;
+}
+
+.ms-stats-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+
+.ms-stats-dot[data-pacing="rapid"] {
+  background: #f97373;
+}
+
+.ms-stats-dot[data-pacing="energetic"] {
+  background: #f5b96b;
+}
+
+.ms-stats-dot[data-pacing="balanced"] {
+  background: #5fd6a8;
+}
+
+.ms-stats-dot[data-pacing="slow"] {
+  background: #7eb6ff;
+}
+
+.ms-stats-dot[data-pacing="empty"] {
+  background: #6c7280;
+}
+
+.ms-stats-popover {
+  position: fixed;
+  z-index: 950;
+  width: min(328px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #444956;
+  background: #1d1f26;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-stats-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ms-stats-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+  border: 1px solid var(--border);
+  background: #272a34;
+  color: var(--text);
+}
+
+.ms-stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ms-stats-kpi {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: #252831;
+  border: 1px solid #2e323d;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-stats-kpi span {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ms-stats-kpi strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ms-stats-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ms-stats-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-stats-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.ms-stats-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ms-stats-histogram {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  padding: 8px 6px 6px;
+  border-radius: 8px;
+  background: #171920;
+  border: 1px solid #2a2d37;
+}
+
+.ms-stats-bin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ms-stats-bin-count {
+  font-size: 11px;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ms-stats-bin-track {
+  width: 100%;
+  height: 46px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ms-stats-bin-fill {
+  width: 72%;
+  min-height: 2px;
+  border-radius: 4px 4px 2px 2px;
+  background: var(--accent);
+}
+
+.ms-stats-bin-fill[data-bucket="fast"] {
+  background: #f97373;
+}
+
+.ms-stats-bin-fill[data-bucket="energetic"] {
+  background: #f5b96b;
+}
+
+.ms-stats-bin-fill[data-bucket="steady"] {
+  background: #5fd6a8;
+}
+
+.ms-stats-bin-fill[data-bucket="slow"] {
+  background: #7eb6ff;
+}
+
+.ms-stats-bin-fill[data-empty="true"] {
+  background: #2a2d37;
+}
+
+.ms-stats-bin-label {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ms-stats-meter {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #2a2d37;
+  overflow: hidden;
+}
+
+.ms-stats-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.ms-stats-meter-fill[data-kind="audio"] {
+  background: #5fd6a8;
+}
+
+.ms-stats-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ms-stats-templates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ms-stats-templates li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #252831;
+}
+
+.ms-stats-templates code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-stats-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.ms-stats-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #2b2e38;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (max-width: 1050px) {
+  .ms-stats-wrap {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

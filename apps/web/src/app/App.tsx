@@ -7,6 +7,7 @@ import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
 import { Export } from './Export';
+import { ProjectStatsPopover } from './ProjectStatsPopover';
 
 function historyShortcut(event: KeyboardEvent) {
   if (
@@ -136,6 +137,7 @@ export function App() {
             {project.preset} · {project.fps} fps · {Object.keys(project.clips).length} clips
           </span>
         )}
+        {project && <ProjectStatsPopover project={project} />}
         <div className="ms-history">
           <button
             type="button"
