@@ -14,6 +14,7 @@ import {
   TransitionSchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
+import { expandQueryTerms, scoreTemplateMatch } from './catalogSynonyms';
 
 export type CatalogSearchInput = {
   projectId: string;
@@ -79,37 +80,8 @@ function fieldSpec(field: Field) {
   return spec;
 }
 
-function score(entry: Entry, tokens: string[]): number {
-  if (!tokens.length) return 1;
-  const id = entry.id.toLowerCase();
-  const name = entry.name.toLowerCase();
-  const tags = entry.tags.map((t) => t.toLowerCase());
-  const category = entry.category.toLowerCase();
-  const description = entry.description.toLowerCase();
-  const fieldText = Object.entries(entry.fields)
-    .map(([k, f]) => `${k} ${f.label ?? ''} ${f.description ?? ''}`)
-    .join(' ')
-    .toLowerCase();
-  const exampleText = entry.examples
-    .map((e) => e.title)
-    .join(' ')
-    .toLowerCase();
-  let total = 0;
-  for (const t of tokens) {
-    let s = 0;
-    if (id === t) s += 20;
-    else if (id.includes(t)) s += 8;
-    if (name.includes(t)) s += 6;
-    if (tags.some((x) => x === t)) s += 6;
-    else if (tags.some((x) => x.includes(t))) s += 3;
-    if (category.includes(t)) s += 3;
-    if (description.includes(t)) s += 2;
-    if (exampleText.includes(t)) s += 2;
-    if (fieldText.includes(t)) s += 1;
-    if (!s) return 0; // every word must match somewhere
-    total += s;
-  }
-  return total;
+function score(entry: Entry, exact: string[], expanded: string[]): number {
+  return scoreTemplateMatch(entry, exact, expanded);
 }
 
 function example(entry: Entry, ex: Entry['examples'][number]) {
@@ -254,14 +226,11 @@ export function catalogSearch(input: CatalogSearchInput): CatalogSearchResult {
         });
     }
   } else {
-    const tokens = (input.query ?? '')
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter(Boolean);
+    const { exact, expanded } = expandQueryTerms(input.query ?? '');
     const category = input.category?.toLowerCase();
     matched = all
       .filter((e) => !category || e.category.toLowerCase() === category)
-      .map((e) => ({ e, s: score(e, tokens) }))
+      .map((e) => ({ e, s: score(e, exact, expanded) }))
       .filter(({ s }) => s > 0)
       .sort((a, b) => b.s - a.s || a.e.id.localeCompare(b.e.id))
       .map(({ e }) => e);
