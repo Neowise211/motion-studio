@@ -14,6 +14,7 @@ import {
   rimData,
   TRAVEL,
 } from './transitionGeometry';
+import { isV2Transition, V2Overlay, v2NeedsOverlay } from './transitionsV2';
 
 export type FrameSize = { width: number; height: number };
 
@@ -77,6 +78,7 @@ export function boundaryFor(edge: Transition, r: Resolved, progress: number, siz
 
 /** True when the layer needs an SVG overlay (clip path, mask or band) for this transition. */
 export function needsOverlay(edge: Transition) {
+  if (isV2Transition(edge.kind)) return v2NeedsOverlay(edge);
   if (!edge.options) return false;
   if (edge.kind !== 'wipe' && edge.kind !== 'wave' && edge.kind !== 'iris') return false;
   const r = resolveOptions(edge.kind, edge.options);
@@ -98,6 +100,9 @@ export function EdgeOverlay({
   id: string;
   size: FrameSize;
 }): ReactNode {
+  if (isV2Transition(edge.kind)) {
+    return <V2Overlay edge={edge} progress={progress} id={id} size={size} />;
+  }
   const r = resolveOptions(edge.kind, edge.options);
   const boundary = boundaryFor(edge, r, progress, size);
   const d = pathData(boundary.points);

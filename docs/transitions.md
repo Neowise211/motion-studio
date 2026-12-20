@@ -6,7 +6,7 @@ A transition joins two adjacent clips on one track. The clips overlap by `frames
 { "op": "transition.set", "transition": { "id": "trn_intro", "left": "clip_a", "right": "clip_b", "kind": "wipe", "frames": 18 } }
 ```
 
-Kinds: `fade`, `wipe`, `slide`, `wave`, `iris`, `push`, `zoom`, `blur`, `glitch`.
+Kinds: `fade`, `wipe`, `slide`, `wave`, `iris`, `push`, `zoom`, `blur`, `glitch`, `flip`, `whipPan`, `filmBurn`, `gridWipe`, `zoomBlur`, `halftoneSpiral`.
 
 ## Options
 
@@ -24,7 +24,7 @@ Kinds: `fade`, `wipe`, `slide`, `wave`, `iris`, `push`, `zoom`, `blur`, `glitch`
 | `centerX`, `centerY` | 0 to 1 | Centre of the `iris` circle (0 left or top, 1 right or bottom). Default 0.5. |
 | `easing` | `linear`, `easeIn`, `easeOut`, `easeInOut` | Timing of the travel (`wipe`, `wave`, `slide`, `push`, `iris`). Default `linear`. |
 
-`direction` applies to `wipe`, `wave`, `slide` and `push`; `centerX`/`centerY` to `iris`. Options that do not apply to a kind are ignored. `edge` styles other than `none` always draw on both the preview and the export from the same path, so they match frame for frame.
+`direction` applies to `wipe`, `wave`, `slide`, `push`, `whipPan` and `gridWipe`; `centerX`/`centerY` to `iris`, `filmBurn` and `halftoneSpiral`; `edgeColor`/`edgeColor2` to band edges, `filmBurn` (default `#ff9e3d` / `#fff1b8`) and `halftoneSpiral` (default `#38bdf8` / `#f472b6`); `waves` sets grid density (2 to 12) on `gridWipe` and spiral arms (1 to 6) on `halftoneSpiral`. Options that do not apply to a kind are ignored. `edge` styles other than `none` and all v2 overlays always draw on both the preview and the export from the same path, so they match frame for frame.
 
 ## Examples
 

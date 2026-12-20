@@ -35,8 +35,35 @@ const LABELS = {
 } as const;
 
 const EDGE_KINDS: Transition['kind'][] = ['wipe', 'wave', 'iris'];
-const DIRECTION_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push'];
-const EASING_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push', 'iris'];
+const DIRECTION_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push', 'whipPan', 'gridWipe'];
+const COLOR_KINDS: Transition['kind'][] = ['filmBurn', 'gridWipe', 'halftoneSpiral'];
+const CENTER_KINDS: Transition['kind'][] = ['iris', 'filmBurn', 'halftoneSpiral'];
+const DENSITY_KINDS: Transition['kind'][] = ['gridWipe', 'halftoneSpiral'];
+const EASING_KINDS: Transition['kind'][] = [
+  'wipe',
+  'wave',
+  'slide',
+  'push',
+  'iris',
+  'whipPan',
+  'filmBurn',
+  'gridWipe',
+  'zoomBlur',
+  'halftoneSpiral',
+];
+
+function defaultColors(kind: Transition['kind']): [string, string] {
+  if (kind === 'filmBurn') return ['#ff9e3d', '#fff1b8'];
+  if (kind === 'halftoneSpiral') return ['#38bdf8', '#f472b6'];
+  return ['#ffffff', '#ffffff'];
+}
+
+function defaultEasing(kind: Transition['kind']): NonNullable<TransitionOptions['easing']> {
+  if (kind === 'whipPan' || kind === 'filmBurn' || kind === 'gridWipe' || kind === 'halftoneSpiral') {
+    return 'easeInOut';
+  }
+  return 'linear';
+}
 
 /** Display value of a colour for `<input type="color">` (it only takes #rrggbb). */
 export function colorValue(hex: string | undefined, fallback: string) {
@@ -216,8 +243,18 @@ export function TransitionPanel({
   const kind = edge.kind;
   const style = edge.options?.edge ?? 'none';
   const hasEdge = EDGE_KINDS.includes(kind);
-  const band = hasEdge && (style === 'glow' || style === 'halftone');
+  const band = (hasEdge && (style === 'glow' || style === 'halftone')) || COLOR_KINDS.includes(kind);
   const wavy = kind === 'wave' || (hasEdge && style === 'wavy');
+  const hasDensity = DENSITY_KINDS.includes(kind);
+  const hasCenter = CENTER_KINDS.includes(kind);
+  const hasOptions =
+    DIRECTION_KINDS.includes(kind) ||
+    hasEdge ||
+    band ||
+    hasDensity ||
+    hasCenter ||
+    EASING_KINDS.includes(kind);
+  const [fallbackColor, fallbackColor2] = defaultColors(kind);
   const common = { edge, locked };
   return (
     <section className="tl-transition" aria-label="Transition options">
@@ -235,8 +272,10 @@ export function TransitionPanel({
       {hasEdge && <Choice {...common} name="edge" label="Edge" fallback="none" />}
       {band && (
         <>
-          <ColorField {...common} name="edgeColor" label="Edge colour" fallback="#ffffff" />
-          <ColorField {...common} name="edgeColor2" label="Edge colour 2" fallback="#ffffff" />
+          <ColorField {...common} name="edgeColor" label="Edge colour" fallback={fallbackColor} />
+          {kind !== 'gridWipe' && (
+            <ColorField {...common} name="edgeColor2" label="Edge colour 2" fallback={fallbackColor2} />
+          )}
         </>
       )}
       {hasEdge && style !== 'none' && (
@@ -248,26 +287,38 @@ export function TransitionPanel({
           hint="Width of the soft, glow or dot band in pixels"
         />
       )}
-      {wavy && (
-        <>
-          <NumberField
-            {...common}
-            name="waves"
-            label="Waves"
-            unit="crests, 0 to 12"
-            step={0.5}
-            hint="How many wave crests span the edge"
-          />
-          <NumberField
-            {...common}
-            name="amplitude"
-            label="Amplitude"
-            unit="px"
-            hint="How far the wave swings from the straight edge, in pixels"
-          />
-        </>
+      {(wavy || hasDensity) && (
+        <NumberField
+          {...common}
+          name="waves"
+          label={kind === 'gridWipe' ? 'Grid density' : kind === 'halftoneSpiral' ? 'Spiral arms' : 'Waves'}
+          unit={
+            kind === 'gridWipe'
+              ? 'tiles, 2 to 12'
+              : kind === 'halftoneSpiral'
+                ? 'arms, 1 to 6'
+                : 'crests, 0 to 12'
+          }
+          step={wavy ? 0.5 : 1}
+          hint={
+            kind === 'gridWipe'
+              ? 'Number of tiles along the longer side of the frame'
+              : kind === 'halftoneSpiral'
+                ? 'Number of spiral arms sweeping outward'
+                : 'How many wave crests span the edge'
+          }
+        />
       )}
-      {kind === 'iris' && (
+      {wavy && (
+        <NumberField
+          {...common}
+          name="amplitude"
+          label="Amplitude"
+          unit="px"
+          hint="How far the wave swings from the straight edge, in pixels"
+        />
+      )}
+      {hasCenter && (
         <>
           <NumberField
             {...common}
@@ -275,7 +326,7 @@ export function TransitionPanel({
             label="Centre X"
             unit="0 left to 1 right"
             step={0.05}
-            hint="Horizontal centre of the circle"
+            hint="Horizontal centre of the effect"
           />
           <NumberField
             {...common}
@@ -283,13 +334,18 @@ export function TransitionPanel({
             label="Centre Y"
             unit="0 top to 1 bottom"
             step={0.05}
-            hint="Vertical centre of the circle"
+            hint="Vertical centre of the effect"
           />
         </>
       )}
-      {EASING_KINDS.includes(kind) && <Choice {...common} name="easing" label="Easing" fallback="linear" />}
-      {!DIRECTION_KINDS.includes(kind) && kind !== 'iris' && (
-        <p>This transition kind has no extra options. Use wipe, wave, slide, push or iris.</p>
+      {EASING_KINDS.includes(kind) && (
+        <Choice {...common} name="easing" label="Easing" fallback={defaultEasing(kind)} />
+      )}
+      {!hasOptions && (
+        <p>
+          This transition kind has no extra options. Use wipe, wave, slide, push, iris, whipPan, filmBurn,
+          gridWipe, zoomBlur or halftoneSpiral.
+        </p>
       )}
       {edge.options && (
         <button
@@ -309,5 +365,5 @@ export function TransitionPanel({
 
 function defaultDirection(kind: Transition['kind']): NonNullable<TransitionOptions['direction']> {
   if (kind === 'wave') return 'up';
-  return kind === 'slide' || kind === 'push' ? 'left' : 'right';
+  return kind === 'slide' || kind === 'push' || kind === 'whipPan' ? 'left' : 'right';
 }

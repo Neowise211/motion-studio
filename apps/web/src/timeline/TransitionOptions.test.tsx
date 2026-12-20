@@ -74,3 +74,28 @@ it('has nothing to edit for a fade and disables controls when locked', () => {
   expect(screen.queryByLabelText('Direction')).toBeNull();
   expect(screen.getByText(/no extra options/)).toBeTruthy();
 });
+
+it('shows tailored controls for the v2 transitions', () => {
+  const { rerender } = render(
+    <TransitionPanel edge={{ ...wave, kind: 'whipPan' }} locked={false} onClose={() => {}} />,
+  );
+  expect(screen.getByLabelText('Direction')).toBeTruthy();
+  expect(screen.getByLabelText('Easing')).toBeTruthy();
+
+  rerender(<TransitionPanel edge={{ ...wave, kind: 'filmBurn' }} locked={false} onClose={() => {}} />);
+  expect(screen.getByLabelText('Edge colour', { selector: 'input[type=text]' })).toBeTruthy();
+  expect(screen.getByLabelText('Edge colour 2', { selector: 'input[type=text]' })).toBeTruthy();
+  expect(screen.getByLabelText(/Centre X/)).toBeTruthy();
+
+  rerender(<TransitionPanel edge={{ ...wave, kind: 'gridWipe' }} locked={false} onClose={() => {}} />);
+  expect(screen.getByLabelText('Direction')).toBeTruthy();
+  expect(screen.getByLabelText(/Grid density/)).toBeTruthy();
+
+  rerender(<TransitionPanel edge={{ ...wave, kind: 'zoomBlur' }} locked={false} onClose={() => {}} />);
+  expect(screen.getByLabelText('Easing')).toBeTruthy();
+  expect(screen.queryByLabelText('Direction')).toBeNull();
+
+  rerender(<TransitionPanel edge={{ ...wave, kind: 'halftoneSpiral' }} locked={false} onClose={() => {}} />);
+  expect(screen.getByLabelText(/Spiral arms/)).toBeTruthy();
+  expect(screen.getByLabelText(/Centre Y/)).toBeTruthy();
+});
