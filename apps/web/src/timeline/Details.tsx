@@ -13,6 +13,7 @@ import { playhead } from '../state/store';
 import { send } from './actions';
 import { addKey, transitionBatch, transitionDelta } from './animation';
 import { clamp, frames, visible } from './geometry';
+import { TrackOpsBar } from './TrackOpsBar';
 
 export function KeyLanes({
   clip,
@@ -234,6 +235,7 @@ export function Markers({ project, zoom }: { project: Project; zoom: number }) {
 export function Help() {
   return (
     <>
+      <TrackOpsBar />
       <button type="button" popoverTarget="tl-help" aria-label="Keyboard shortcuts">
         ?
       </button>
