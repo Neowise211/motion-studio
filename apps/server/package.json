@@ -13,6 +13,7 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "mcp": "tsx src/mcp/stdio.ts",
+    "bench:export": "tsx src/render/bench/export-bench.ts",
     "build": "echo server runs from source with tsx"
   },
   "dependencies": {

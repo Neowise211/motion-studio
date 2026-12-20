@@ -1,11 +1,20 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, rm } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Project } from '@motion-studio/core';
 import { TIMELINE_COMPOSITION_ID } from '@motion-studio/motion';
 import { bundle } from '@remotion/bundler';
-import { makeCancelSignal, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import {
+  type HeadlessBrowser,
+  makeCancelSignal,
+  openBrowser,
+  renderMedia,
+  renderStill,
+  selectComposition,
+} from '@remotion/renderer';
+import { parseConcurrency } from './tuning';
 
 const entryPoint = fileURLToPath(
   new URL('../../../../packages/motion/src/render-entry.tsx', import.meta.url),
@@ -41,10 +50,16 @@ async function hashSources() {
   return hash.digest('hex');
 }
 
+export function renderConcurrency() {
+  return parseConcurrency(process.env.MOTION_RENDER_CONCURRENCY, availableParallelism());
+}
+
 // The route serializes work, so replacing an old bundle never interrupts a render.
 export class RenderEngine {
   private bundle?: { digest: string; url: string };
   private stills = new Map<string, Buffer>();
+  // One Chrome for every still and export, so a render never pays the launch cost again.
+  private browser?: Promise<HeadlessBrowser>;
   private signal = makeCancelSignal();
   resetSignal() {
     this.signal = makeCancelSignal();
@@ -56,6 +71,19 @@ export class RenderEngine {
     if (this.bundle) await rm(this.bundle.url, { recursive: true, force: true });
     this.bundle = undefined;
     this.stills.clear();
+    await this.dropBrowser();
+  }
+  private sharedBrowser() {
+    this.browser ??= openBrowser('chrome', { chromiumOptions: {}, logLevel: 'error' });
+    this.browser.catch(() => {
+      this.browser = undefined;
+    });
+    return this.browser;
+  }
+  private async dropBrowser() {
+    const pending = this.browser;
+    this.browser = undefined;
+    await (await pending?.catch(() => undefined))?.close({ silent: true }).catch(() => {});
   }
   private async prepare(project: Project, assetUrls: Record<string, string>, digest: string) {
     if (this.bundle?.digest !== digest) {
@@ -63,7 +91,12 @@ export class RenderEngine {
       this.bundle = { digest, url: await bundle({ entryPoint }) };
     }
     const inputProps = { project, assetUrls };
-    const options = { serveUrl: this.bundle.url, inputProps, cancelSignal: this.signal.cancelSignal };
+    const options = {
+      serveUrl: this.bundle.url,
+      inputProps,
+      cancelSignal: this.signal.cancelSignal,
+      puppeteerInstance: await this.sharedBrowser(),
+    };
     const composition = await selectComposition({ ...options, id: TIMELINE_COMPOSITION_ID });
     return { ...options, composition };
   }
@@ -90,13 +123,20 @@ export class RenderEngine {
   ) {
     const options = await this.prepare(project, assetUrls, await codeDigest());
     progress(0, false);
-    await renderMedia({
-      ...options,
-      codec: 'h264',
-      audioCodec: 'aac',
-      outputLocation,
-      concurrency: 2,
-      onProgress: ({ progress: value, stitchStage }) => progress(value, stitchStage === 'muxing'),
-    });
+    try {
+      // Every frame is rendered at full quality, in order of the timeline. Only the worker count varies.
+      await renderMedia({
+        ...options,
+        codec: 'h264',
+        audioCodec: 'aac',
+        outputLocation,
+        concurrency: renderConcurrency(),
+        onProgress: ({ progress: value, stitchStage }) => progress(value, stitchStage === 'muxing'),
+      });
+    } catch (error) {
+      // A crashed or cancelled render may leave Chrome in a bad state. Start clean next time.
+      await this.dropBrowser();
+      throw error;
+    }
   }
 }

@@ -106,6 +106,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
     jobId: z.string(),
     phase: z.enum(['queued', 'bundling', 'rendering', 'encoding', 'done', 'error', 'cancelled']),
     progress: z.number().min(0).max(1),
+    /** Estimated seconds left. Absent until the export has enough progress to estimate. */
+    etaSeconds: z.number().int().min(0).optional(),
     outputPath: z.string().optional(),
     error: z.string().optional(),
   }),
