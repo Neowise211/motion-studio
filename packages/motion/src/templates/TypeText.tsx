@@ -87,7 +87,7 @@ export function TypeText({ frame, fps, props }: MotionComponentProps) {
           ? words.map((word, i) =>
               word.trim() ? (
                 <span
-                  key={part + i}
+                  key={word + i}
                   style={{
                     display: 'inline-block',
                     opacity: Math.min(
@@ -100,7 +100,7 @@ export function TypeText({ frame, fps, props }: MotionComponentProps) {
                   {highlighted(word, terms, String(props.highlightColor), activeHighlight, color)}{' '}
                 </span>
               ) : (
-                <span key={part + i}>{word}</span>
+                <span key={word + i}>{word}</span>
               ),
             )
           : highlighted(shown, terms, String(props.highlightColor), activeHighlight, color)}
