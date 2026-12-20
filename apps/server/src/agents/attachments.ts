@@ -1,16 +1,33 @@
 // Chat reference images. Stored under <dataDir>/projects/<id>/attachments (never project assets, never git) and
 // served to agents through the `attachment_read` tool, scaled to at most 1280 px. Owner: lane FX10.
 import { spawn } from 'node:child_process';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { chmod, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ToolError, type ToolOutputs } from '@motion-studio/agents';
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_PROJECT = 40;
+export const MAX_SENT_ENTRIES = 200;
 export const MAX_SIDE = 1280;
 /** Uploads that were never sent with a message are deleted after this long (checked on upload and send). */
 export const UNSENT_TTL_MS = 60 * 60 * 1000;
 const SENT_FILE = '.sent.json';
+
+// Per-project directory mutexes so concurrent save/markSent/remove/sweep calls never lose updates or race.
+const locks = new Map<string, Promise<unknown>>();
+function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const task = (locks.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = task.then(
+    () => undefined,
+    () => undefined,
+  );
+  locks.set(key, tail);
+  void tail.then(() => {
+    if (locks.get(key) === tail) locks.delete(key);
+  });
+  return task;
+}
 
 const TYPES: Record<string, string> = {
   'image/png': 'png',
@@ -105,66 +122,114 @@ export class Attachments {
     const mime = sniff(bytes);
     if (!mime) throw new ToolError('Attach a PNG, JPEG, WebP or GIF image.');
     const dir = this.dir(projectId);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    await this.sweep(projectId);
-    const existing = new Set(await readdir(dir));
-    if (existing.size >= MAX_ATTACHMENTS_PER_PROJECT)
-      throw new ToolError('Too many attachments for this project.');
-    const ext = TYPES[mime] as string;
-    const first = safeName(rawName, ext);
-    let name = first;
-    for (let n = 2; existing.has(name); n++) name = first.replace(/(\.[a-z]+)$/, `-${n}$1`);
-    if (!isAttachmentName(name))
-      throw new ToolError('Could not name this image. Rename the file and try again.');
-    await writeFile(join(dir, name), bytes, { mode: 0o600, flag: 'wx' });
-    return { name, size: bytes.length };
+    return withLock(dir, async () => {
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      await this.sweepUnlocked(dir, UNSENT_TTL_MS, Date.now());
+      const existing = new Set((await readdir(dir)).filter(isAttachmentName));
+      if (existing.size >= MAX_ATTACHMENTS_PER_PROJECT)
+        throw new ToolError('Too many attachments for this project.');
+      const ext = TYPES[mime] as string;
+      const first = safeName(rawName, ext);
+      let name = first;
+      for (let n = 2; existing.has(name); n++) name = first.replace(/(\.[a-z]+)$/, `-${n}$1`);
+      if (!isAttachmentName(name))
+        throw new ToolError('Could not name this image. Rename the file and try again.');
+      await writeFile(join(dir, name), bytes, { mode: 0o600, flag: 'wx' });
+      return { name, size: bytes.length };
+    });
   }
 
-  private async sentSet(projectId: string): Promise<Set<string>> {
+  private async sentSet(dir: string): Promise<Set<string>> {
     try {
-      return new Set(JSON.parse(await readFile(join(this.dir(projectId), SENT_FILE), 'utf8')) as string[]);
+      const parsed: unknown = JSON.parse(await readFile(join(dir, SENT_FILE), 'utf8'));
+      if (!Array.isArray(parsed)) return new Set();
+      return new Set(
+        parsed.filter((name): name is string => typeof name === 'string' && isAttachmentName(name)),
+      );
     } catch {
       return new Set();
     }
   }
 
+  private async writeSentAtomic(dir: string, entries: string[]) {
+    const temp = join(dir, `.sent.${randomUUID()}.tmp`);
+    try {
+      const handle = await open(temp, 'wx', 0o600);
+      try {
+        await handle.writeFile(JSON.stringify(entries));
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      if (process.platform !== 'win32') await chmod(temp, 0o600);
+      await rename(temp, join(dir, SENT_FILE));
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
+  }
+
   /** Record that these images were sent with a chat message. Only sent images survive cleanup. */
   async markSent(projectId: string, names: readonly string[]) {
-    if (!names.length) return;
-    const sent = await this.sentSet(projectId);
-    for (const name of names) sent.add(name);
-    await writeFile(join(this.dir(projectId), SENT_FILE), JSON.stringify([...sent]), { mode: 0o600 });
+    const valid = names.filter((name) => isAttachmentName(name));
+    if (!valid.length) return;
+    const dir = this.dir(projectId);
+    await withLock(dir, async () => {
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      const sent = await this.sentSet(dir);
+      // Move newly sent names to the end so recently sent entries survive pruning.
+      for (const name of valid) {
+        sent.delete(name);
+        sent.add(name);
+      }
+      let entries = [...sent];
+      if (entries.length > MAX_SENT_ENTRIES) {
+        const onDisk = new Set((await readdir(dir)).filter(isAttachmentName));
+        const live = entries.filter((name) => onDisk.has(name));
+        entries = live.length <= MAX_SENT_ENTRIES ? live : live.slice(-MAX_SENT_ENTRIES);
+      }
+      await this.writeSentAtomic(dir, entries);
+    });
   }
 
   /** Delete an upload the user removed before sending. Sent images are kept. Returns whether a file was removed. */
   async remove(projectId: string, name: string): Promise<boolean> {
-    if (!isAttachmentName(name) || (await this.sentSet(projectId)).has(name)) return false;
-    try {
-      await rm(join(this.dir(projectId), name));
-      return true;
-    } catch {
-      return false;
-    }
+    if (!isAttachmentName(name)) return false;
+    const dir = this.dir(projectId);
+    return withLock(dir, async () => {
+      if ((await this.sentSet(dir)).has(name)) return false;
+      try {
+        await rm(join(dir, name));
+        return true;
+      } catch {
+        return false;
+      }
+    });
   }
 
-  /** Delete unsent uploads older than `ttlMs`. */
-  async sweep(projectId: string, ttlMs = UNSENT_TTL_MS, now = Date.now()) {
+  private async sweepUnlocked(dir: string, ttlMs: number, now: number) {
     let names: string[];
     try {
-      names = await readdir(this.dir(projectId));
+      names = await readdir(dir);
     } catch {
       return;
     }
-    const sent = await this.sentSet(projectId);
+    const sent = await this.sentSet(dir);
     for (const name of names) {
       if (!isAttachmentName(name) || sent.has(name)) continue;
       try {
-        const file = join(this.dir(projectId), name);
+        const file = join(dir, name);
         if (now - (await stat(file)).mtimeMs > ttlMs) await rm(file);
       } catch {
         /* already gone */
       }
     }
+  }
+
+  /** Delete unsent uploads older than `ttlMs`. */
+  async sweep(projectId: string, ttlMs = UNSENT_TTL_MS, now = Date.now()) {
+    const dir = this.dir(projectId);
+    await withLock(dir, () => this.sweepUnlocked(dir, ttlMs, now));
   }
 
   async info(projectId: string, names: readonly string[]): Promise<{ name: string; size: number }[]> {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
 import { createApp } from '../app';
-import { attachmentsFor, isAttachmentName } from './attachments';
+import {
+  attachmentsFor,
+  isAttachmentName,
+  MAX_ATTACHMENTS_PER_PROJECT,
+  MAX_SENT_ENTRIES,
+} from './attachments';
 
 /** A solid-colour PNG of the given size, built without image libraries. */
 function png(width: number, height: number) {
@@ -341,6 +346,66 @@ it('exposes DELETE for drafts over HTTP', async () => {
     expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(404);
   } finally {
     await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('serializes concurrent markSent calls atomically with mode 600 and no temp files', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-sent-race-'));
+  try {
+    const a = attachmentsFor(dataDir);
+    const b = attachmentsFor(dataDir);
+    const names = Array.from({ length: 30 }, (_, i) => `shot-${i}.png`);
+    await Promise.all(
+      names.map((name, i) => (i % 2 === 0 ? a : b).markSent('prj_race', [name, '../bad.png'])),
+    );
+    const dir = join(dataDir, 'projects', 'prj_race', 'attachments');
+    const files = await readdir(dir);
+    expect(files).toEqual(['.sent.json']);
+    const sent = JSON.parse(await readFile(join(dir, '.sent.json'), 'utf8')) as string[];
+    expect(new Set(sent)).toEqual(new Set(names));
+    expect(sent).toHaveLength(names.length);
+    if (process.platform !== 'win32') {
+      expect((await stat(join(dir, '.sent.json'))).mode & 0o777).toBe(0o600);
+    }
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('bounds .sent.json length while keeping existing sent files', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-sent-cap-'));
+  try {
+    const store = attachmentsFor(dataDir);
+    const saved = await store.save('prj_cap', 'keep-me.png', png(8, 8));
+    await store.markSent('prj_cap', [saved.name]);
+    const extra = Array.from({ length: MAX_SENT_ENTRIES + 50 }, (_, i) => `old-${i}.png`);
+    await store.markSent('prj_cap', extra);
+    const sentPath = join(dataDir, 'projects', 'prj_cap', 'attachments', '.sent.json');
+    const sent = JSON.parse(await readFile(sentPath, 'utf8')) as string[];
+    expect(sent.length).toBeLessThanOrEqual(MAX_SENT_ENTRIES);
+    expect(sent).toContain(saved.name);
+    // Sent file is still protected from removal.
+    expect(await store.remove('prj_cap', saved.name)).toBe(false);
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('allows the full MAX_ATTACHMENTS_PER_PROJECT uploads even when .sent.json exists', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-full-cap-'));
+  try {
+    const store = attachmentsFor(dataDir);
+    const first = await store.save('prj_full', 'first.png', png(8, 8));
+    await store.markSent('prj_full', [first.name]);
+    const rest = await Promise.all(
+      Array.from({ length: MAX_ATTACHMENTS_PER_PROJECT - 1 }, (_, i) =>
+        store.save('prj_full', `item-${i}.png`, png(8, 8)),
+      ),
+    );
+    expect(rest).toHaveLength(MAX_ATTACHMENTS_PER_PROJECT - 1);
+    await expect(store.save('prj_full', 'overflow.png', png(8, 8))).rejects.toThrow(/Too many attachments/);
+  } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
 });
