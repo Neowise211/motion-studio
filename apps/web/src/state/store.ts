@@ -136,7 +136,7 @@ export function createEditor() {
       }
     });
   }
-  function exportVideo() {
+  function exportVideo(options?: api.ExportOptions) {
     const version = session;
     return queue(async () => {
       const project = store.getState().project;
@@ -144,7 +144,7 @@ export function createEditor() {
       if (exports.busy()) return;
       store.setState({ error: null });
       try {
-        await exports.start(project);
+        await exports.start(project, options);
       } catch (error) {
         if (error instanceof api.ApiError && error.status === 409) {
           if (error.code === 'STALE_REVISION') {

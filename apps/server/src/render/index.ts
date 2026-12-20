@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
@@ -8,19 +9,31 @@ import {
   projectDuration,
   type ServerEvent,
   staleRevision,
-  UndoBodySchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
 import type { RouteModule } from '../context';
 import { HttpError, invalid, missing } from '../http/errors';
 import { RenderEngine } from './engine';
+import {
+  ExportStartBodySchema,
+  encodeGifFromMp4,
+  GifExportError,
+  listProjectExports,
+  mimeForFormat,
+  parseFormatFromFilename,
+  resolveExistingExportFile,
+  resolveExportRange,
+  resolveGifOptions,
+  resolveVideoRenderOptions,
+  safeExportDir,
+  writeExportMeta,
+} from './exportPresets';
 import { etaSeconds } from './tuning';
 
 type Status = Extract<ServerEvent, { type: 'export' }>;
 type Job = { projectId: string; requestId: string; revision: number; status: Status };
 const terminal = new Set<Status['phase']>(['done', 'error', 'cancelled']);
 type Route = { Params: { projectId: string } };
-const start = UndoBodySchema.extend({ format: z.literal('mp4') });
 const preview = z.strictObject({
   frame: FrameSchema,
   scale: z.number().min(0.1).max(1).default(1),
@@ -141,6 +154,28 @@ export const registerRender: RouteModule = (app, ctx) => {
       throw cause;
     }
   });
+  app.get<Route>('/api/projects/:projectId/exports', async (req) => {
+    const project = await snapshot(req.params.projectId);
+    const dir = safeExportDir(ctx.dataDir, project.id);
+    return { exports: await listProjectExports(dir) };
+  });
+  app.get<{ Params: { projectId: string; filename: string } }>(
+    '/api/projects/:projectId/exports/files/:filename',
+    async (req, reply) => {
+      const project = await snapshot(req.params.projectId);
+      const dir = safeExportDir(ctx.dataDir, project.id);
+      const filePath = await resolveExistingExportFile(dir, req.params.filename);
+      if (!filePath) throw missing('Export file not found.');
+      const format = parseFormatFromFilename(req.params.filename);
+      if (!format) throw invalid('Invalid export filename.');
+      return reply
+        .type(mimeForFormat(format))
+        .header('Content-Disposition', `attachment; filename="${req.params.filename}"`)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'no-store')
+        .send(createReadStream(filePath));
+    },
+  );
   app.get<{ Params: { projectId: string; jobId: string } }>(
     '/api/projects/:projectId/exports/:jobId',
     async (req) => {
@@ -150,7 +185,9 @@ export const registerRender: RouteModule = (app, ctx) => {
     },
   );
   app.post<Route>('/api/projects/:projectId/exports', async (req) => {
-    const { expectedRevision, requestId } = start.parse(req.body);
+    const { expectedRevision, requestId, format, quality, fromFrame, toFrame } = ExportStartBodySchema.parse(
+      req.body,
+    );
     const project = await snapshot(req.params.projectId);
     for (const job of jobs.values()) {
       if (job.projectId !== project.id || job.requestId !== requestId) continue;
@@ -163,8 +200,10 @@ export const registerRender: RouteModule = (app, ctx) => {
     }
     if (project.revision !== expectedRevision)
       throw new HttpError(409, staleRevision(expectedRevision, project.revision));
+    const frameRange = resolveExportRange({ fromFrame, toFrame }, projectDuration(project));
     reserve();
     const jobId = `job_${randomUUID()}`;
+    const filename = `${jobId}.${format}`;
     const job: Job = {
       projectId: project.id,
       requestId,
@@ -181,30 +220,66 @@ export const registerRender: RouteModule = (app, ctx) => {
       ctx.publish(project.id, job.status);
     }
     update('queued', 0);
+    const renderOptions = resolveVideoRenderOptions(format, quality, frameRange);
     async function run() {
-      const dir = resolve(ctx.dataDir, 'exports', project.id);
-      const outputPath = resolve(dir, `${jobId}.mp4`);
-      const temp = resolve(dir, `${jobId}.partial.mp4`);
+      const dir = safeExportDir(ctx.dataDir, project.id);
+      const outputPath = resolve(dir, filename);
+      const temp = resolve(dir, `${jobId}.partial.${format}`);
+      const tempVideo = format === 'gif' ? resolve(dir, `${jobId}.partial.mp4`) : temp;
+      const palettePath = resolve(dir, `${jobId}.palette.png`);
       try {
         await mkdir(dir, { recursive: true, mode: 0o700 });
         update('bundling', 0);
         let renderStart: number | undefined;
-        await engine.video(project, urls(project, project), temp, (value, encoding) => {
-          // Time the render itself. Bundling and browser launch would skew the estimate.
-          renderStart ??= Date.now();
-          const progress = Math.max(job.status.progress, Math.min(value, 0.999));
-          const eta = etaSeconds(Date.now() - renderStart, progress);
-          update(encoding ? 'encoding' : 'rendering', progress, eta === undefined ? {} : { etaSeconds: eta });
-        });
+        await engine.video(
+          project,
+          urls(project, project),
+          tempVideo,
+          (value, encoding) => {
+            // Time the render itself. Bundling and browser launch would skew the estimate.
+            renderStart ??= Date.now();
+            const scaled = format === 'gif' ? value * 0.85 : value;
+            const progress = Math.max(job.status.progress, Math.min(scaled, 0.999));
+            const eta = etaSeconds(Date.now() - renderStart, progress);
+            update(
+              encoding ? 'encoding' : 'rendering',
+              progress,
+              eta === undefined ? {} : { etaSeconds: eta },
+            );
+          },
+          renderOptions,
+        );
+        if (format === 'gif') {
+          await encodeGifFromMp4(
+            tempVideo,
+            temp,
+            palettePath,
+            resolveGifOptions(quality),
+            engine.abortSignal,
+            (pass) => update('encoding', pass === 1 ? 0.88 : 0.94),
+          );
+          await rm(tempVideo, { force: true }).catch(() => {});
+        }
         await rename(temp, outputPath);
+        await writeExportMeta(dir, {
+          filename,
+          format,
+          quality,
+          revision: project.revision,
+          createdAt: new Date().toISOString(),
+          ...(frameRange ? { fromFrame: frameRange[0], toFrame: frameRange[1] } : {}),
+        }).catch(() => {});
         update('done', 1, { outputPath });
       } catch (cause) {
         const details = failureDetails(cause);
         req.log.error({ message: details.message, stack: details.stack }, 'Export render failed');
         await rm(temp, { force: true }).catch(() => {});
+        if (tempVideo !== temp) await rm(tempVideo, { force: true }).catch(() => {});
+        await rm(palettePath, { force: true }).catch(() => {});
         const scene = sceneFailure(details.message);
+        const gifError = cause instanceof GifExportError ? cause.message : undefined;
         update(closing ? 'cancelled' : 'error', job.status.progress, {
-          error: scene ?? 'Export failed. Check the project and renderer installation.',
+          error: scene ?? gifError ?? 'Export failed. Check the project and renderer installation.',
         });
       }
     }
