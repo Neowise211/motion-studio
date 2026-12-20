@@ -44,6 +44,32 @@ it('keeps every manifest valid: id matches its key, fields parse, defaults satis
   }
 });
 
+it('keeps every catalog example valid against its template fields', () => {
+  for (const manifest of Object.values(TEMPLATE_CATALOG)) {
+    for (const example of manifest.examples ?? []) {
+      expect(example.title.length).toBeGreaterThan(0);
+      const parsed = schemaFor(manifest.fields).safeParse(materializeProps(manifest.fields, example.props));
+      expect(parsed.success, `${manifest.id}: ${example.title}`).toBe(true);
+      if (example.durationInFrames !== undefined) expect(example.durationInFrames).toBeGreaterThan(0);
+    }
+  }
+});
+
+it('accepts an optional one-sentence description on every field type and bounds its length', () => {
+  const fields = {
+    a: { type: 'text', default: '', description: 'Shown to agents.' },
+    b: { type: 'color', default: '#ffffff', description: 'Fill colour.' },
+    c: { type: 'number', min: 0, max: 1, default: 0, description: 'From 0 to 1.' },
+    d: { type: 'boolean', default: true, description: 'On or off.' },
+    e: { type: 'image', default: '', description: 'An image asset id.' },
+    f: { type: 'enum', values: ['x'], default: 'x', description: 'One choice.' },
+  };
+  expect(FieldsSchema.safeParse(fields).success).toBe(true);
+  expect(
+    FieldsSchema.safeParse({ a: { type: 'text', default: '', description: 'x'.repeat(241) } }).success,
+  ).toBe(false);
+});
+
 it('resolves templates by own keys only', () => {
   const project = projectWithVideo().project;
   expect(fieldsFor(project, { type: 'template', id: 'background' })).toBe(
