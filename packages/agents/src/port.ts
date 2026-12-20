@@ -4,6 +4,7 @@ import {
   type Project,
   type Proposal,
   type ProposeInput,
+  planScriptStoryboard,
   projectDuration,
   TEMPLATE_CATALOG,
 } from '@motion-studio/core';
@@ -223,6 +224,13 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'script_storyboard_plan') {
+      const { projectId: _projectId, ...options } = ToolInputSchemas.script_storyboard_plan.parse(input);
+      const plan = planScriptStoryboard(project, options);
+      if (plan.beats.length === 0)
+        throw new ToolError('No script beats found. Provide at least one non-empty line.');
+      return plan;
+    }
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,

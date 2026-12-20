@@ -4,11 +4,14 @@
 import {
   type Asset,
   CommandSchema,
+  FrameSchema,
   IdSchema,
   type Project,
   type Proposal,
   ProposalCommandSchema,
   ProposeInputSchema,
+  type ScriptStoryboardPlan,
+  TransitionSchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
 import type { CatalogSearchResult } from './catalog';
@@ -26,6 +29,7 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  'script_storyboard_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +86,18 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Read-only planner turning a promo script into a validated multi-track command batch for edit_propose. */
+  script_storyboard_plan: z.strictObject({
+    projectId: IdSchema,
+    script: z.string().trim().min(1).max(8000),
+    presetPalette: z.enum(['studioDark', 'editorialCream', 'midnightNeon', 'swissBold']).optional(),
+    totalDurationSec: z.number().finite().positive().max(3600).optional(),
+    transitionKind: TransitionSchema.shape.kind.optional(),
+    transitionFrames: z.number().int().min(0).max(60).optional(),
+    includeCamera: z.boolean().optional(),
+    includeMarkers: z.boolean().optional(),
+    startFrame: FrameSchema.optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +185,7 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  script_storyboard_plan: ScriptStoryboardPlan;
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +210,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  script_storyboard_plan:
+    'Read-only storyboard planner: turn a rough promo script or bullet list (*word* highlights, [2.5s] hints, | or — sublines) into a studio-paced, high-contrast, big-typography multi-track command batch (Background, Headlines, optional Sublines, Camera push-ins on top, transitions, markers) ready to pass into edit_propose. Returns { beats, commands, totalFrames, exceedsBatchLimit, summary }. Check exceedsBatchLimit before calling edit_propose (100-command limit).',
 };
 
 export { CommandSchema };
