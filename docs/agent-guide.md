@@ -46,6 +46,7 @@ Frames are integers. 1 s = 30 frames; 0.5 s = 15; 45 s = 1350. A clip has `start
 Ids below exist on main unless marked. If `catalog_search` does not list an id, it is not merged yet: use the closest listed one or search by tag.
 
 - Typed headline with one highlighted word: `typeText` (`mode: "type"`, and the highlight props for the word). Exact prop names and examples come with `catalog_search ids:["typeText"]`.
+- One word or line morphing into another: `textMorph` (`from`, `to`, `mode: "letters"` or `"words"`, `morphStart`, `morphFrames`, `stagger`, `overshoot`, `highlight`). Shared letters or words travel smoothly to their new positions while the rest fade and scale out or in.
 - Word glitch, shimmer, bouncing dot, per-word enter/exit: search `glitch`, `shimmer`, `bounce`, `word` (text effects lane; not merged yet if absent).
 - Avatars with a speaking waveform: search `avatar`; pair with `waveform` for bars (avatars lane, not merged yet if absent).
 - App window or panel with markup rows: search `window`, `panel`, `row`; row markup is described in `docs/ui-markup.md` (lane FX4, not merged yet if absent).
