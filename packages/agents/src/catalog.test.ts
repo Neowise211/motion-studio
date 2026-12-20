@@ -45,7 +45,18 @@ it('stays compact for broad searches, pages under the size limit and reads refer
   expect(size(all)).toBeLessThanOrEqual(MAX_CATALOG_BYTES);
   const { reference } = all;
   expect(reference.transitions.kinds).toEqual(
-    expect.arrayContaining(['fade', 'wipe', 'slide', 'wave', 'iris']),
+    expect.arrayContaining([
+      'fade',
+      'wipe',
+      'slide',
+      'wave',
+      'iris',
+      'whipPan',
+      'filmBurn',
+      'gridWipe',
+      'zoomBlur',
+      'halftoneSpiral',
+    ]),
   );
   expect(reference.easings.names).toEqual(expect.arrayContaining(['linear', 'easeInOut']));
   expect(reference.transitions.options).toMatchObject({

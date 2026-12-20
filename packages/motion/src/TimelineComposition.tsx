@@ -18,6 +18,7 @@ import { GeneratedClip } from './generated/GeneratedClip';
 import type { TimelineInputProps } from './index';
 import { EdgeOverlay, type FrameSize, needsOverlay, revealWithOptions } from './TransitionEdge';
 import { TEMPLATES } from './templates';
+import { isV2Transition, revealV2, WhipPanFilter, whipPanBlur } from './transitionsV2';
 
 export function timelineMetadata(project: Project) {
   const { width, height, fps } = project;
@@ -226,7 +227,10 @@ export function reveal(
   size?: FrameSize,
 ): CSSProperties {
   if (!edge || local < 0 || local >= edge.frames) return {};
-  const progress = local / (edge.frames - 1);
+  const progress = edge.frames > 1 ? local / (edge.frames - 1) : 1;
+  if (isV2Transition(edge.kind)) {
+    return revealV2(edge, progress, incoming, filterId, size);
+  }
   if (edge.options && size && ['push', 'slide', 'wipe', 'wave', 'iris'].includes(edge.kind)) {
     return revealWithOptions(edge, progress, incoming, filterId, size);
   }
@@ -293,11 +297,13 @@ function ClipFrame(layer: LayerProps) {
   const edge = incoming ? transition : outgoing;
   const elapsed = incoming ? local : local - clip.length + (outgoing?.frames ?? 0);
   const size = { width: layer.project.width, height: layer.project.height };
+  const progress = edge && edge.frames > 1 ? elapsed / (edge.frames - 1) : 1;
   const style = reveal(edge, elapsed, incoming, filterId, size);
-  // Overlay (clip path, mask, edge band) of an incoming transition with options, above both layers.
+  const whip = edge?.kind === 'whipPan' && style.filter ? whipPanBlur(edge, progress, size) : null;
+  // Overlay (clip path, mask, edge band) of an incoming transition above both layers.
   const overlay =
     incoming && edge && needsOverlay(edge) ? (
-      <EdgeOverlay edge={edge} progress={elapsed / (edge.frames - 1)} id={filterId} size={size} />
+      <EdgeOverlay edge={edge} progress={progress} id={filterId} size={size} />
     ) : null;
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
@@ -309,6 +315,7 @@ function ClipFrame(layer: LayerProps) {
         {edge?.kind === 'glitch' && style.filter && (
           <GlitchFilter id={filterId} seed={edge.id} frame={elapsed} />
         )}
+        {whip && <WhipPanFilter id={filterId} stdX={whip.x} stdY={whip.y} />}
         <AbsoluteFill
           style={{
             opacity: value('opacity'),

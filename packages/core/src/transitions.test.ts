@@ -141,3 +141,17 @@ it('keeps edited keys independent on split and falls back to static values', () 
   expect(next.project.clips.clip_a?.keys.x).toEqual([key.key]);
   expect(next.project.clips.clip_c).toMatchObject({ keys: { x: [] }, values: { x: 1 } });
 });
+
+it.each(['whipPan', 'filmBurn', 'gridWipe', 'zoomBlur', 'halftoneSpiral'] as const)(
+  'accepts %s via transition.set',
+  (kind) => {
+    const s = setup();
+    const next = apply(s, [
+      {
+        op: 'transition.set',
+        transition: { id: 'trn_fade', kind, left: 'clip_a', right: 'clip_b', frames: 6 },
+      },
+    ]);
+    expect(next.project.transitions.trn_fade?.kind).toBe(kind);
+  },
+);
