@@ -1,32 +1,52 @@
 import type { Preset } from '@motion-studio/core';
-import { useEffect, useRef, useState } from 'react';
+import { timelineMetadata } from '@motion-studio/motion';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { ChatPanel } from '../chat/ChatPanel';
 import { Inspector } from '../inspector/Inspector';
 import { Library } from '../library/Library';
 import { Preview } from '../player/Preview';
-import { editor, useEditor } from '../state/store';
+import { dispatchCycleGuides } from '../player/PreviewOverlays';
+import { editor, playhead, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
 import { Export } from './Export';
+import { SHORTCUT_GROUPS, useShortcuts } from './useShortcuts';
 
-function historyShortcut(event: KeyboardEvent) {
-  if (
-    event.defaultPrevented ||
-    event.isComposing ||
-    event.altKey ||
-    !(event.metaKey || event.ctrlKey) ||
-    event.key.toLowerCase() !== 'z'
-  )
-    return;
-  if (
-    event.target instanceof HTMLElement &&
-    (event.target.isContentEditable || event.target.closest('input,textarea,select,[role="textbox"],dialog'))
-  )
-    return;
-  const { canRedo, canUndo, undo, redo } = useEditor.getState();
-  event.preventDefault();
-  if (event.shiftKey) {
-    if (canRedo) void redo();
-  } else if (canUndo) void undo();
+function ShortcutsHelp({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
+  return (
+    <dialog
+      ref={dialogRef}
+      className="ms-dialog ms-shortcuts-dialog"
+      aria-labelledby="ms-shortcuts-title"
+      onClick={(event) => {
+        if (event.target === dialogRef.current) dialogRef.current?.close();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') dialogRef.current?.close();
+      }}
+    >
+      <div className="ms-shortcuts-header">
+        <h2 id="ms-shortcuts-title">Keyboard shortcuts</h2>
+        <button type="button" onClick={() => dialogRef.current?.close()}>
+          Close
+        </button>
+      </div>
+      <div className="ms-shortcuts-grid">
+        {SHORTCUT_GROUPS.map((group) => (
+          <section key={group.title} className="ms-shortcuts-group">
+            <h3>{group.title}</h3>
+            <div className="ms-shortcuts-list">
+              {group.items.map((item) => (
+                <div key={item.keys} className="ms-shortcuts-row">
+                  <kbd>{item.keys}</kbd>
+                  <span>{item.label}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </dialog>
+  );
 }
 
 function NewProject() {
@@ -96,12 +116,62 @@ export function App() {
   const canRedo = useEditor((s) => s.canRedo);
   const error = useEditor((s) => s.error);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const helpDialogRef = useRef<HTMLDialogElement>(null);
+  useShortcuts({
+    onTogglePlay: () => playhead.toggle(),
+    onPause: () => {
+      if (playhead.playing) playhead.toggle();
+    },
+    onStepFrames: (delta) => {
+      if (playhead.playing) playhead.toggle();
+      playhead.seek(playhead.frame + delta);
+    },
+    onJumpStart: () => {
+      if (playhead.playing) playhead.toggle();
+      playhead.seek(0);
+    },
+    onJumpEnd: () => {
+      const active = useEditor.getState().previewProject ?? useEditor.getState().project;
+      if (!active) return;
+      if (playhead.playing) playhead.toggle();
+      playhead.seek(timelineMetadata(active).durationInFrames - 1);
+    },
+    onShuttleBack: () => {
+      if (playhead.playing) playhead.toggle();
+      playhead.seek(playhead.frame - 15);
+    },
+    onShuttleForward: () => {
+      if (!playhead.playing) playhead.toggle();
+      else playhead.seek(playhead.frame + 15);
+    },
+    onCycleGuides: dispatchCycleGuides,
+    onUndo: () => {
+      const { canUndo, undo } = useEditor.getState();
+      if (canUndo) void undo();
+    },
+    onRedo: () => {
+      const { canRedo, redo } = useEditor.getState();
+      if (canRedo) void redo();
+    },
+    onToggleHelp: () => {
+      const dialog = helpDialogRef.current;
+      if (!dialog) return;
+      if (dialog.open) dialog.close();
+      else dialog.showModal();
+    },
+    onCloseHelp: () => helpDialogRef.current?.close(),
+    isHelpOpen: () => Boolean(helpDialogRef.current?.open),
+    shouldDeferK: () => {
+      if (playhead.playing) return false;
+      const { project: current, selection } = useEditor.getState();
+      const clip = current && selection.length === 1 ? current.clips[selection[0] ?? ''] : undefined;
+      return Boolean(clip && !current?.tracks.find((t) => t.id === clip.trackId)?.locked);
+    },
+  });
   useEffect(() => {
     void editor.start(setProjects);
-    window.addEventListener('keydown', historyShortcut);
     return () => {
       editor.stop();
-      window.removeEventListener('keydown', historyShortcut);
     };
   }, []);
   const id = project?.id;
@@ -174,6 +244,7 @@ export function App() {
       <section className="app-timeline">
         <Timeline />
       </section>
+      <ShortcutsHelp dialogRef={helpDialogRef} />
       {error && (
         <div className="ms-toast" role="alert">
           {error}

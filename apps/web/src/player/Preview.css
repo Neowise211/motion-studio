@@ -4,55 +4,403 @@
   height: 100%;
   container-type: inline-size;
 }
+
 .ms-preview-stage {
+  display: flex;
   min-width: 0;
   min-height: 0;
   padding: 12px;
   overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
 }
+
+.ms-preview-stage[data-zoom="0.5"],
+.ms-preview-stage[data-zoom="1"] {
+  overflow: auto;
+  align-items: safe center;
+  justify-content: safe center;
+}
+
+.ms-preview-canvas {
+  position: relative;
+  flex: none;
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+}
+
+.ms-preview-overlays {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  user-select: none;
+}
+
+.ms-guide-label {
+  fill: rgba(255, 255, 255, 0.88);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  paint-order: stroke;
+  stroke: rgba(16, 17, 20, 0.85);
+  stroke-width: 2.5px;
+}
+
+.ms-guide-label-accent {
+  fill: #b9c3ff;
+}
+
+.ms-guide-label-danger {
+  fill: #ff9eb0;
+}
+
 .ms-transport {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 5px 8px;
   border-top: 1px solid var(--border);
   background: var(--panel);
   font:
     12px ui-monospace,
+    SFMono-Regular,
+    Menlo,
     monospace;
+  font-variant-numeric: tabular-nums;
 }
-.ms-transport > span:last-child {
+
+.ms-transport-time {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-transport-playback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.ms-transport-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ms-clock {
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ms-clock:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border);
+}
+
+.ms-duration {
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.ms-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: none;
+}
+
+.ms-copy-btn {
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+}
+
+.ms-copy-btn:hover {
+  color: var(--text);
+}
+
+.ms-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ms-icon-btn.is-active {
+  color: var(--accent);
+  background: rgba(150, 165, 255, 0.14);
+  border-color: rgba(150, 165, 255, 0.45);
+}
+
+.ms-transport-select {
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #22242b;
+  color: var(--text);
+  font:
+    11px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  cursor: pointer;
+}
+
+.ms-transport-select:hover {
+  border-color: var(--accent);
+}
+
+.ms-guides-control {
+  position: relative;
+}
+
+.ms-guides-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #22242b;
+  color: var(--text);
+  font:
+    11px system-ui,
+    -apple-system,
+    sans-serif;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ms-guides-trigger:hover {
+  border-color: var(--accent);
+}
+
+.ms-guides-trigger.is-active {
+  color: var(--accent);
+  border-color: rgba(150, 165, 255, 0.55);
+  background: rgba(150, 165, 255, 0.14);
+}
+
+.ms-guides-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  width: 236px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #1f2128;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ms-guides-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font:
+    12px system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: pointer;
+}
+
+.ms-guides-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.ms-guides-item.is-selected {
+  background: rgba(150, 165, 255, 0.16);
+  border-color: rgba(150, 165, 255, 0.45);
+}
+
+.ms-guides-item.is-recommended:not(.is-selected) {
+  border-color: rgba(255, 118, 140, 0.35);
+  background: rgba(255, 86, 112, 0.08);
+}
+
+.ms-guides-item-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+}
+
+.ms-guides-item-desc {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.ms-guides-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(255, 86, 112, 0.22);
+  color: #ff9eb0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ms-transport :is(button, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Shortcuts help modal rendered by App.tsx using .ms-dialog base */
+.ms-shortcuts-dialog {
+  width: min(560px, 94vw);
+  max-height: 85vh;
+  overflow: auto;
+  color: var(--text);
+}
+
+.ms-shortcuts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.ms-shortcuts-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.ms-shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.ms-shortcuts-group h3 {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.ms-shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.ms-shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.ms-shortcuts-row kbd {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: #24262e;
+  color: var(--text);
+  font:
+    11px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: nowrap;
+}
+
+.ms-shortcuts-row span {
   color: var(--muted);
   text-align: right;
 }
-.ms-transport > div {
-  display: flex;
-  gap: 4px;
+
+@container (width < 720px) {
+  .ms-duration {
+    display: none;
+  }
 }
-.ms-transport button {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.ms-transport button:hover {
-  background: var(--border);
-}
-.ms-transport button:focus-visible {
-  outline: 2px solid var(--accent);
-}
-@container (width < 315px) {
+
+@container (width < 490px) {
   .ms-transport {
     grid-template-columns: 1fr auto;
-    padding-inline: 4px;
+    grid-template-areas:
+      "time playback"
+      "tools tools";
+    row-gap: 6px;
+    padding: 6px 8px;
   }
-  .ms-transport > span:last-child {
-    display: none;
+
+  .ms-transport-time {
+    grid-area: time;
+  }
+
+  .ms-transport-playback {
+    grid-area: playback;
+    justify-content: flex-end;
+  }
+
+  .ms-transport-tools {
+    grid-area: tools;
+    justify-content: space-between;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+}
+
+@container (width < 340px) {
+  .ms-preview-stage {
+    padding: 8px;
+  }
+
+  .ms-clock {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+
+  .ms-icon-btn {
+    width: 28px;
+    height: 28px;
   }
 }
