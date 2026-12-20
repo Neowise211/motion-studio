@@ -1,0 +1,630 @@
+.ms-graph-panel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+
+.ms-graph-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ms-graph-toggle:hover {
+  color: var(--accent);
+}
+
+.ms-graph-toggle-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-graph-chevron {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--muted);
+  transform: rotate(0deg);
+}
+
+.ms-graph-chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.ms-graph-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-graph-badge[data-active="true"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.ms-graph-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Channel selector pills */
+.ms-graph-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.ms-graph-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+.ms-graph-pill:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+
+.ms-graph-pill[aria-pressed="true"] {
+  color: #101428;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.ms-graph-pill-dot {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.ms-graph-pill[aria-pressed="true"] .ms-graph-pill-dot {
+  color: #101428;
+}
+
+/* Main value-over-time graph */
+.ms-graph-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow: hidden;
+  padding: 4px;
+}
+
+.ms-graph-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.ms-graph-grid {
+  stroke: #24262e;
+  stroke-width: 1;
+}
+
+.ms-graph-grid-axis {
+  stroke: #343744;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.ms-graph-tick {
+  fill: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-graph-curve-ext {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 35%, transparent);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
+}
+
+.ms-graph-curve {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 78%, var(--text));
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-graph-curve-active {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-graph-curve-static {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  opacity: 0.65;
+}
+
+.ms-graph-playhead {
+  stroke: #f59e0b;
+  stroke-width: 1.3;
+  pointer-events: none;
+}
+
+.ms-graph-playhead-dot {
+  fill: #f59e0b;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.ms-graph-key {
+  cursor: ns-resize;
+  outline: none;
+}
+
+.ms-graph-key-hit {
+  fill: transparent;
+}
+
+.ms-graph-key-diamond {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 1.6;
+}
+
+.ms-graph-key[data-selected="true"] .ms-graph-key-diamond {
+  fill: var(--accent);
+  stroke: var(--text);
+  stroke-width: 1.8;
+}
+
+.ms-graph-key[data-dragging="true"] .ms-graph-key-diamond {
+  fill: #f59e0b;
+  stroke: var(--text);
+}
+
+.ms-graph-key:focus-visible .ms-graph-key-diamond {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+.ms-graph-drag-readout {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  background: #232631;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.ms-graph-empty-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* Action toolbar under graph */
+.ms-graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ms-graph-frame-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-graph-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ms-graph-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  background: #22242c;
+  color: var(--text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  min-height: 26px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ms-graph-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ms-graph-btn:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ms-graph-btn-icon {
+  width: 26px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* Selected keyframe card */
+.ms-graph-selected {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--bg) 72%, var(--panel));
+}
+
+.ms-graph-selected-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-graph-selected-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-graph-selected-value {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ms-graph-selected-value input {
+  width: 72px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-graph-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Curve Editor */
+.ms-curve-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ms-curve-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ms-curve-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-curve-tag {
+  font-size: 10px;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+.ms-curve-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 4px;
+}
+
+.ms-curve-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.ms-curve-overshoot-band {
+  fill: rgba(150, 165, 255, 0.06);
+}
+
+.ms-curve-grid-line {
+  stroke: #22242d;
+  stroke-width: 1;
+}
+
+.ms-curve-baseline {
+  stroke: #3b3e4c;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.ms-curve-linear-ref {
+  stroke: #353844;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.ms-curve-tangent {
+  stroke: color-mix(in srgb, var(--accent) 55%, var(--muted));
+  stroke-width: 1.2;
+}
+
+.ms-curve-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-curve-handle {
+  cursor: grab;
+  outline: none;
+}
+
+.ms-curve-handle[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.ms-curve-handle-hit {
+  fill: transparent;
+}
+
+.ms-curve-handle-ring {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.ms-curve-handle[data-muted="true"] .ms-curve-handle-ring {
+  opacity: 0.55;
+}
+
+.ms-curve-handle[data-dragging="true"] .ms-curve-handle-ring,
+.ms-curve-handle:focus-visible .ms-curve-handle-ring {
+  fill: var(--accent);
+  stroke: var(--text);
+}
+
+.ms-curve-anchor {
+  fill: var(--muted);
+}
+
+.ms-curve-scrub-line {
+  stroke: #f59e0b;
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.ms-curve-scrub-dot {
+  fill: #f59e0b;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* Motion preview rail */
+.ms-curve-preview {
+  display: grid;
+  gap: 4px;
+}
+
+.ms-curve-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-curve-rail {
+  position: relative;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.ms-curve-rail-safe {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: 1px dashed #3b3e4c;
+  pointer-events: none;
+}
+
+.ms-curve-rail-dot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 1.5px solid var(--bg);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.ms-curve-scrub-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  height: 14px;
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+
+/* Numeric bezier inputs */
+.ms-curve-coords {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ms-curve-coord {
+  display: grid;
+  gap: 2px;
+}
+
+.ms-curve-coord span {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.ms-curve-coord input {
+  padding: 3px 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Preset thumbnail grid */
+.ms-curve-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.ms-curve-preset {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  padding: 5px 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.15;
+  cursor: pointer;
+  min-width: 0;
+  text-align: center;
+}
+
+.ms-curve-preset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ms-curve-preset:hover:enabled {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  color: var(--text);
+}
+
+.ms-curve-preset[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+
+.ms-curve-preset svg {
+  width: 100%;
+  max-width: 48px;
+  height: 28px;
+  display: block;
+}
+
+.ms-curve-preset-base {
+  stroke: #2e313d;
+  stroke-width: 0.8;
+  stroke-dasharray: 2 2;
+}
+
+.ms-curve-preset-path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ms-curve-preset[aria-pressed="true"] .ms-curve-preset-path {
+  stroke: var(--accent);
+}
+
+.ms-curve-preset span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}

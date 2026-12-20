@@ -13,6 +13,7 @@ import { playhead, useEditor } from '../state/store';
 import { AudioFields } from './AudioFields';
 import { FieldsForm, type NumberKeying } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
+import { KeyframeGraph } from './KeyframeGraph';
 import { TransformFields } from './TransformFields';
 import './inspector.css';
 
@@ -159,7 +160,10 @@ export function Inspector() {
         {clip.kind === 'audio' ? (
           <AudioFields clip={clip} fps={project.fps} />
         ) : (
-          <TransformFields clip={clip} />
+          <>
+            <TransformFields clip={clip} />
+            <KeyframeGraph clip={clip} disabled={track?.locked} />
+          </>
         )}
       </fieldset>
     </div>
