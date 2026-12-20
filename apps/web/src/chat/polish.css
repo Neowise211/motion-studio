@@ -1,0 +1,225 @@
+.ms-polish-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.ms-polish-bar-controls select {
+  flex: 1 1 110px;
+  min-width: 0;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.ms-polish-auto {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ms-polish-auto input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.ms-polish-card {
+  border-radius: 10px;
+  padding: 12px;
+  border: 1px solid #444b6b;
+  background: #1b1e2a;
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ms-polish-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ms-polish-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.ms-polish-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ms-polish-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ms-polish-badge {
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.ms-polish-badge--ready {
+  background: #183a2c;
+  color: #7ee2b8;
+  border: 1px solid #2b6e52;
+}
+.ms-polish-badge--needs {
+  background: #3b2a19;
+  color: #f6c47e;
+  border: 1px solid #72512b;
+}
+.ms-polish-overall {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ms-polish-tone--good {
+  color: #7ee2b8;
+}
+.ms-polish-tone--warn {
+  color: #f6c47e;
+}
+.ms-polish-tone--bad {
+  color: #ff9c9c;
+}
+
+.ms-polish-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ms-polish-score-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.ms-polish-score-label {
+  color: var(--muted);
+}
+.ms-polish-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #2b2f40;
+  overflow: hidden;
+}
+.ms-polish-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.ms-polish-bar-fill--good {
+  background: #4fd1a5;
+}
+.ms-polish-bar-fill--warn {
+  background: #f0b35e;
+}
+.ms-polish-bar-fill--bad {
+  background: #f06e6e;
+}
+.ms-polish-score-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ms-polish-sheet-wrap {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+  background: #0d0f14;
+}
+.ms-polish-sheet {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ms-polish-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ms-polish-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #7ee2b8;
+}
+.ms-polish-issue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: #141720;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.ms-chat button.ms-polish-issue--clickable {
+  padding: 7px 9px;
+  background: #141720;
+  border-color: var(--border);
+}
+.ms-chat button.ms-polish-issue--clickable:enabled:hover {
+  border-color: var(--accent);
+  color: inherit;
+}
+.ms-polish-issue-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.ms-polish-sev {
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.ms-polish-sev--critical {
+  background: #461e23;
+  color: #ff9c9c;
+}
+.ms-polish-sev--major {
+  background: #432f18;
+  color: #f6c47e;
+}
+.ms-polish-sev--minor {
+  background: #252b40;
+  color: #b7c3ff;
+}
+.ms-polish-dim {
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.ms-polish-frame {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  font-weight: 600;
+}
+.ms-polish-issue-msg {
+  color: var(--text);
+}
+.ms-polish-issue-tip {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ms-polish-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+.ms-polish-footer button {
+  font-size: 12px;
+}
