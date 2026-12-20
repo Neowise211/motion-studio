@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { AudioFields } from './AudioFields';
+import { CaptionFields } from './CaptionFields';
 import { FieldsForm, type NumberKeying } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
 import { TransformFields } from './TransformFields';
@@ -156,6 +157,7 @@ export function Inspector() {
         {clip.kind === 'motion' && fields && (
           <MotionFields key={clip.component.id} projectId={project.id} clip={clip} fields={fields} />
         )}
+        {clip.kind === 'caption' && <CaptionFields project={project} clip={clip} />}
         {clip.kind === 'audio' ? (
           <AudioFields clip={clip} fps={project.fps} />
         ) : (
