@@ -1,10 +1,13 @@
 // Bundled open-licence fonts (OFL), served from the bundle itself: no network access in the editor or in export.
 // The CSS files come from @fontsource packages; webpack (Remotion bundler) and Vite emit the woff2 files as assets.
-import '@fontsource-variable/figtree/wght.css';
-import '@fontsource-variable/inter/wght.css';
-import '@fontsource-variable/plus-jakarta-sans/wght.css';
-import '@fontsource/lato/400.css';
-import '@fontsource/lato/700.css';
+// CSS is loaded only in browser bundles. Keeping it out of the Node server import graph lets the export server start.
+if (typeof document !== 'undefined') {
+  void import('@fontsource-variable/figtree/wght.css');
+  void import('@fontsource-variable/inter/wght.css');
+  void import('@fontsource-variable/plus-jakarta-sans/wght.css');
+  void import('@fontsource/lato/400.css');
+  void import('@fontsource/lato/700.css');
+}
 import { useLayoutEffect, useState } from 'react';
 import { cancelRender, continueRender, delayRender } from 'remotion';
 
