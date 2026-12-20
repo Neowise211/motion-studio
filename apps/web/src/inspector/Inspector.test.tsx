@@ -1,4 +1,10 @@
-import { BUILTIN_CATALOG, createProject, type MotionClip, materializeProps } from '@motion-studio/core';
+import {
+  BUILTIN_CATALOG,
+  createProject,
+  type MotionClip,
+  materializeProps,
+  TEMPLATE_CATALOG,
+} from '@motion-studio/core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { playhead } from '../state/store';
@@ -97,9 +103,9 @@ it('uses generated fields without executing the definition', async () => {
   };
   current.mockReturnValue(state);
   render(<Inspector />);
-  expect(screen.getByLabelText('body').tagName).toBe('TEXTAREA');
+  expect(screen.getByLabelText('Body').tagName).toBe('TEXTAREA');
   await act(async () => {
-    fireEvent.click(screen.getByLabelText('active'));
+    fireEvent.click(screen.getByLabelText('Active'));
   });
   expect(dispatch).toHaveBeenCalledWith(
     [{ op: 'clip.props', id: clip.id, patch: { active: true } }],
@@ -238,4 +244,39 @@ it('ignores an empty or unchanged keyed value', () => {
   fireEvent.change(x, { target: { value: '30.0' } });
   fireEvent.blur(x);
   expect(dispatch).not.toHaveBeenCalled();
+});
+
+it('shows a humanized name and a described-by help line for fields', () => {
+  const typeText = {
+    ...clip,
+    component: { type: 'template' as const, id: 'typeText' },
+    props: materializeProps(TEMPLATE_CATALOG.typeText?.fields ?? {}),
+  };
+  current.mockReturnValue({ ...project, clips: { [clip.id]: typeText } });
+  render(<Inspector />);
+  const speed = screen.getByLabelText('Chars per second');
+  const help = document.getElementById(speed.getAttribute('aria-describedby') ?? '');
+  expect(help?.textContent).toMatch(/characters per second/i);
+  expect(screen.queryByText('charsPerSecond')).toBeNull();
+});
+
+it('falls back to a humanized name when a field has no label', () => {
+  const generated = {
+    ...clip,
+    component: { type: 'generated' as const, id: 'cmp_x' },
+    props: { barWidth: 4 },
+  };
+  current.mockReturnValue({
+    ...project,
+    clips: { [clip.id]: generated },
+    components: {
+      cmp_x: {
+        id: 'cmp_x',
+        name: 'X',
+        fields: { barWidth: { type: 'number', min: 0, max: 10, default: 4 } },
+      },
+    },
+  } as never);
+  render(<Inspector />);
+  expect(screen.getByLabelText('Bar width')).toBeTruthy();
 });
