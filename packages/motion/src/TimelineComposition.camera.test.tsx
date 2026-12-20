@@ -3,7 +3,8 @@ import { type Command, createProject, type Project, simulate } from '@motion-stu
 import { cleanup, render, screen } from '@testing-library/react';
 import type { Context, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cameraTransformAt, TimelineComposition, waveClipPath } from './TimelineComposition';
+import { TimelineComposition, waveClipPath } from './TimelineComposition';
+import { FONT_FAMILIES } from './templates';
 
 const { state, offset } = vi.hoisted(() => ({
   state: { frame: 0 },
@@ -28,7 +29,12 @@ vi.mock('remotion', async () => {
 });
 afterEach(cleanup);
 
-const key = (id: string, channel: 'x' | 'y' | 'scale', at: number, value: number): Command => ({
+const key = (
+  id: string,
+  channel: 'x' | 'y' | 'scale' | 'opacity' | 'rotate',
+  at: number,
+  value: number,
+): Command => ({
   op: 'key.set',
   id,
   channel,
@@ -40,19 +46,20 @@ const caption = (id: string, trackId: string, text: string): Command => ({
   clip: { id, kind: 'caption', trackId, text, start: 0, in: 0, length: 100, values: {}, keys: {} },
 });
 
-const camera = (
+const templateClip = (
   id: string,
   trackId: string,
   start: number,
   length: number,
   props: Record<string, string | number | boolean> = {},
+  template = 'camera',
 ): Command => ({
   op: 'clip.add',
   clip: {
     id,
     kind: 'motion',
     trackId,
-    component: { type: 'template', id: 'camera' },
+    component: { type: 'template', id: template },
     props,
     designDurationInFrames: length,
     start,
@@ -62,6 +69,8 @@ const camera = (
     keys: {},
   },
 });
+
+const camera = templateClip;
 
 function build(commands: Command[]): Project {
   const result = simulate(createProject({ name: 'Camera', preset: '16:9' }), [
@@ -167,9 +176,80 @@ describe('camera composition', () => {
     const ty = Number(match?.[2]);
     expect(tx + scale * 200).toBeCloseTo(200 + 99);
     expect(ty + scale * 100).toBeCloseTo(100 - 49.5);
-    expect(cameraTransformAt({ x: 0, y: 0, scale: 2, rotate: 0 }, 40, -20)).toBe(
-      'translate(-40px, 20px) scale(2) rotate(0deg)',
+  });
+
+  it('rotates around an offset pivot even at unit scale', () => {
+    at(
+      build([
+        caption('clip_below', 'trk_below', 'below'),
+        camera('cam_1', 'trk_cam', 0, 100, { originX: 40, originY: 20 }),
+        key('cam_1', 'rotate', 0, 90),
+      ]),
+      1,
     );
+    expect(chain('below')[1]).toBe('translate(60px, -20px) scale(1) rotate(90deg)');
+  });
+
+  it('blends pivot offsets continuously and blurs by consecutive blended positions', () => {
+    const project = build([
+      caption('clip_below', 'trk_below', 'below'),
+      camera('cam_a', 'trk_cam', 0, 51, { originX: 10, originY: 20, motionBlur: true }),
+      camera('cam_b', 'trk_cam', 40, 60, { originX: 70, originY: 100, motionBlur: true }),
+      key('cam_a', 'scale', 0, 2),
+      key('cam_b', 'scale', 0, 2),
+      {
+        op: 'transition.set',
+        transition: { id: 'tr_1', left: 'cam_a', right: 'cam_b', frames: 11, kind: 'fade' },
+      },
+    ]);
+    for (const [frame, x, y, blur] of [
+      [39, 10, 20, 0],
+      [40, 10, 20, 0],
+      [45, 40, 60, 5],
+      [50, 70, 100, 5],
+      [51, 70, 100, 0],
+    ] as const) {
+      at(project, frame);
+      expect(chain('below')).toEqual([own, `translate(-${x}px, -${y}px) scale(2) rotate(0deg)`]);
+      expect(document.querySelector<HTMLElement>('[style*="blur"]')?.style.filter).toBe(`blur(${blur}px)`);
+    }
+  });
+
+  it('renders existing typeText and waveform clips together under a camera', () => {
+    const project = build([
+      { op: 'track.add', id: 'trk_wave', kind: 'overlay', name: 'Wave' },
+      { op: 'track.add', id: 'trk_top', kind: 'overlay', name: 'Top' },
+      templateClip('clip_text', 'trk_cam', 0, 100, { text: 'Existing', mode: 'none' }, 'typeText'),
+      templateClip('clip_wave', 'trk_wave', 0, 100, { count: 3, barWidth: 17 }, 'waveform'),
+      camera('cam_top', 'trk_top', 0, 100),
+    ]);
+    at(project, 10);
+    expect(FONT_FAMILIES.Figtree).toBeTruthy();
+    expect(screen.getByText('Existing')).toBeTruthy();
+    expect(document.querySelectorAll('[style*="width: 17px"]')).toHaveLength(3);
+  });
+
+  it('applies opacity and blur once to the composite of overlapping opaque fills', () => {
+    const project = build([
+      { op: 'track.add', id: 'trk_blue', kind: 'overlay', name: 'Blue' },
+      { op: 'track.add', id: 'trk_top', kind: 'overlay', name: 'Top' },
+      templateClip('clip_red', 'trk_cam', 0, 100, { color: '#ff0000' }, 'background'),
+      templateClip('clip_blue', 'trk_blue', 0, 100, { color: '#0000ff' }, 'background'),
+      camera('cam_top', 'trk_top', 0, 100, { motionBlur: true }),
+      key('cam_top', 'opacity', 0, 0.5),
+      key('cam_top', 'x', 0, 0),
+      key('cam_top', 'x', 10, 40),
+    ]);
+    at(project, 5);
+    const groups = document.querySelectorAll<HTMLElement>('[style*="opacity: 0.5"]');
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.style.filter).toBe('blur(2px)');
+    expect(
+      Array.from(
+        groups[0]?.querySelectorAll<HTMLElement>('[style*="background"]') ?? [],
+        (el) => el.style.background,
+      ),
+    ).toEqual(['rgb(255, 0, 0)', 'rgb(0, 0, 255)']);
   });
 
   it('applies only the incoming camera, blended by progress, during a camera-to-camera transition', () => {
@@ -220,8 +300,14 @@ describe('transition clip paths', () => {
       expect(path.split(',')).toHaveLength(51);
     }
     // Progress 0: wave sits on the bottom edge (nothing revealed); progress 1: on the top edge (all revealed).
-    expect(waveClipPath(0)).toContain('100% 100%');
-    expect(waveClipPath(1)).toMatch(/,0% 0%,/);
+    for (const [local, expected] of [
+      [0, 100],
+      [10, 0],
+    ] as const) {
+      const samples = transitionStyle('wave', local).split(',').slice(2, -1);
+      expect(samples).toHaveLength(48);
+      for (const point of samples) expect(point.trim().split(/\s+/)[1]).toBe(`${expected}%`);
+    }
     const mid = waveClipPath(0.5)
       .replace(/^polygon\(|\)$/g, '')
       .split(',');
@@ -229,8 +315,8 @@ describe('transition clip paths', () => {
     expect(mid.at(-1)).toBe('0% 0%');
     // At the midpoint the wave front sits around half height, rippling within 6%.
     const ys = mid.slice(2, -1).map((point) => Number(point.split(' ')[1]?.replace('%', '')));
-    expect(Math.min(...ys)).toBeGreaterThanOrEqual(44);
-    expect(Math.max(...ys)).toBeLessThanOrEqual(56);
+    expect(Math.min(...ys)).toBeCloseTo(44, 1);
+    expect(Math.max(...ys)).toBeCloseTo(56, 1);
   });
 });
 

@@ -7,6 +7,8 @@ import { checkbox } from './checkbox';
 import { pointer } from './pointer';
 import { scribble } from './scribble';
 import type { TemplateManifest } from './types';
+import { typeText } from './typeText';
+import { waveform } from './waveform';
 
 export type { TemplateManifest } from './types';
 
@@ -15,5 +17,7 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   scribble,
   pointer,
   checkbox,
+  typeText,
+  waveform,
   camera,
 });
