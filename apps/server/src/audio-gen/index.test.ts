@@ -1,8 +1,12 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+
+vi.mock('../assets/probe', () => ({ probe: vi.fn(async () => 30) }));
+
 import { createApp } from '../app';
 
 const wav = (() => {
@@ -127,4 +131,24 @@ it('maps auth and quota failures', async () => {
     payload: { kind: 'sound', prompt: 'x' },
   });
   expect(quota.statusCode).toBe(429);
+});
+
+const hasFfprobe = (() => {
+  try {
+    execFileSync('ffprobe', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+it.skipIf(!hasFfprobe)('optionally verifies the real media probe when ffprobe is installed', async () => {
+  const actual = await vi.importActual<typeof import('../assets/probe')>('../assets/probe');
+  const probeDir = await mkdtemp(join(tmpdir(), 'probe-test-'));
+  try {
+    const path = join(probeDir, 'sample.wav');
+    await writeFile(path, wav);
+    expect(await actual.probe(path)).toBeGreaterThan(0);
+  } finally {
+    await rm(probeDir, { recursive: true, force: true });
+  }
 });
