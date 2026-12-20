@@ -3,8 +3,12 @@
 // There is deliberately no edit_apply, edit_undo or export tool for agents. Owner: lane H.
 import {
   type Asset,
+  type Command,
   CommandSchema,
   IdSchema,
+  type MotionPresetDefinition,
+  MotionPresetIdSchema,
+  MotionPresetOptionsSchema,
   type Project,
   type Proposal,
   ProposalCommandSchema,
@@ -26,6 +30,7 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  'motion_preset_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +87,16 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** List curated motion choreography presets or emit ready-to-propose key.set commands for clipIds. */
+  motion_preset_plan: z.strictObject({
+    projectId: IdSchema,
+    presetId: MotionPresetIdSchema.optional(),
+    clipIds: z.array(IdSchema).max(50).optional(),
+    durationFrames: MotionPresetOptionsSchema.shape.durationFrames,
+    intensity: MotionPresetOptionsSchema.shape.intensity,
+    replaceExisting: MotionPresetOptionsSchema.shape.replaceExisting,
+    staggerFrames: z.number().int().min(0).max(300).optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +184,12 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  motion_preset_plan: {
+    presets: readonly MotionPresetDefinition[];
+    preset?: MotionPresetDefinition;
+    revision?: number;
+    commands: Command[];
+  };
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +214,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  motion_preset_plan:
+    'List curated motion choreography presets (entrance, emphasis, exit, camera) or generate ready-to-propose key.set/key.remove commands for one or more clipIds. Pass optional staggerFrames to offset entrances across clips, then submit the returned commands with edit_propose.',
 };
 
 export { CommandSchema };
