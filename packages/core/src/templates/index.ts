@@ -8,15 +8,19 @@ import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
+import { glitchHeadline } from './glitchHeadline';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
+import { maskedRevealText } from './maskedRevealText';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { splitFlapText } from './splitFlapText';
+import { stampText } from './stampText';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  splitFlapText,
+  glitchHeadline,
+  maskedRevealText,
+  stampText,
 });
