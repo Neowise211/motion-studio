@@ -663,7 +663,7 @@ export function charMotion(text: string, frame: number, m: MotionInfo): CharMoti
     if (!p) continue;
     let word = combine(enterAt('word', p.late, p.wordRank), exitAt('word', tok.index, words));
     if (m.legacyStagger !== null && cfg.enter === ('inherit' as EnterMove)) {
-      const t = unitProgress(frame, cfg.startFrame, tok.index, m.legacyStagger, m.fps * 0.35);
+      const t = unitProgress(frame, cfg.startFrame, tok.splitIndex, m.legacyStagger, m.fps * 0.35);
       word = combine(word, { ...NEUTRAL, opacity: t, y: 24 * (1 - t) });
     }
     const emphasis = p.emphasised ? factor : 1;
