@@ -7,6 +7,7 @@ import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
+import { colorGrade } from './colorGrade';
 import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
 import { icon } from './icon';
@@ -42,6 +43,7 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   speakingIndicator,
   posterArt,
   cropMarks,
+  colorGrade,
   shape,
   icon,
   uiPanel,

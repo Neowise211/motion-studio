@@ -9,6 +9,7 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { ColorGrade } from './ColorGrade';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
 import { Pointer } from './Pointer';
@@ -49,6 +50,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   speakingIndicator: define('speakingIndicator', SpeakingIndicator),
   posterArt: define('posterArt', PosterArt),
   cropMarks: define('cropMarks', CropMarks),
+  colorGrade: define('colorGrade', ColorGrade),
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
