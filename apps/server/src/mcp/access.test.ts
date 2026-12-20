@@ -86,12 +86,40 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'image_generate',
       'motion_read',
       'proposal_read',
+      'scene_compose_plan',
       'timeline_read',
       'timeline_summary',
     ]);
     expect(JSON.stringify(tools.find((t) => t.name === 'edit_propose')?.inputSchema)).toContain(
       'prefixItems',
     );
+    const created = await fetch(`${base}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Compose Test', preset: '16:9' }),
+    });
+    const { project } = (await created.json()) as { project: { id: string } };
+    const planned = await client.callTool({
+      name: 'scene_compose_plan',
+      arguments: {
+        projectId: project.id,
+        layout: 'uiShowcase',
+        start: 0,
+        length: 90,
+        title: 'One-shot layout',
+      },
+    });
+    expect(planned.isError).toBeFalsy();
+    const structured = planned.structuredContent as {
+      commands: unknown[];
+      clipIds: string[];
+      trackIds: string[];
+      summary: string;
+    };
+    expect(structured.commands.length).toBeGreaterThan(0);
+    expect(structured.clipIds.length).toBeGreaterThan(0);
+    expect(structured.trackIds.length).toBeGreaterThan(0);
+    expect(structured.summary).toContain('UI showcase');
   } finally {
     await client.close();
     await app.close();

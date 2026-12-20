@@ -1,5 +1,6 @@
 import {
   BUILTIN_CATALOG,
+  buildSceneComposeCommands,
   fieldsFor,
   type Project,
   type Proposal,
@@ -223,6 +224,14 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'scene_compose_plan') {
+      const { projectId: _pid, ...spec } = ToolInputSchemas.scene_compose_plan.parse(input);
+      try {
+        return buildSceneComposeCommands(project, spec);
+      } catch (error) {
+        throw new ToolError(error instanceof Error ? error.message : 'Unable to compose scene layout.');
+      }
+    }
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,

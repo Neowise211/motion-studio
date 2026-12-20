@@ -4,11 +4,15 @@
 import {
   type Asset,
   CommandSchema,
+  FrameSchema,
   IdSchema,
+  LengthSchema,
   type Project,
   type Proposal,
   ProposalCommandSchema,
   ProposeInputSchema,
+  SceneComposeLayoutSchema,
+  type SceneComposePlan,
 } from '@motion-studio/core';
 import { z } from 'zod';
 import type { CatalogSearchResult } from './catalog';
@@ -26,6 +30,8 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  // N48: one-shot scene layout composer.
+  'scene_compose_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +88,28 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Read-only multi-track layout planner returning a validated Command batch ready for edit_propose. */
+  scene_compose_plan: z.strictObject({
+    projectId: IdSchema,
+    layout: SceneComposeLayoutSchema,
+    start: FrameSchema,
+    length: LengthSchema,
+    title: z.string().max(240).optional(),
+    subtitle: z.string().max(240).optional(),
+    bgColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
+    accentColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
+    textColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
+    includeCamera: z.boolean().optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +197,7 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  scene_compose_plan: SceneComposePlan;
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +222,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  scene_compose_plan:
+    'Read-only layout planner: build a balanced, safe-area-compliant multi-track Command batch for a classic promo layout (heroTitle, uiShowcase, twoUpCompare, splitBand, avatarCall, closingCard) on 16:9 or 9:16. Resolves or adds bg, content, text, overlay and top camera tracks with zero overlap and returns {commands, clipIds, trackIds, summary} ready to pass into edit_propose.',
 };
 
 export { CommandSchema };
