@@ -60,7 +60,19 @@ export function propChannelField(channel: string): string | undefined {
 }
 
 export const EasingSchema = z.union([
-  z.enum(['linear', 'hold', 'easeIn', 'easeOut', 'easeInOut']),
+  z.enum([
+    'linear',
+    'hold',
+    'easeIn',
+    'easeOut',
+    'easeInOut',
+    // Overshoot presets: back* leave the 0..1 range briefly, elasticOut rings, bounceOut lands and rebounds.
+    'backOut',
+    'backIn',
+    'backInOut',
+    'elasticOut',
+    'bounceOut',
+  ]),
   z.strictObject({ bezier: z.tuple([z.number(), z.number(), z.number(), z.number()]) }),
 ]);
 export type Easing = z.infer<typeof EasingSchema>;

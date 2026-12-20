@@ -28,11 +28,34 @@ export const sourceFrameAt = (clip: Pick<Clip, 'start' | 'in'>, t: number): numb
 export const clipContains = (clip: Pick<Clip, 'start' | 'length'>, t: number): boolean =>
   t >= clip.start && t < clipEnd(clip);
 
-const EASE: Record<string, (x: number) => number> = {
+const BACK = 1.70158;
+const BACK_IN_OUT = BACK * 1.525;
+
+/** Standard bounce-out: four parabolic arcs that land on 1 at x = 1. */
+function bounceOut(x: number): number {
+  const n = 7.5625;
+  const d = 2.75;
+  if (x < 1 / d) return n * x * x;
+  if (x < 2 / d) return n * (x - 1.5 / d) ** 2 + 0.75;
+  if (x < 2.5 / d) return n * (x - 2.25 / d) ** 2 + 0.9375;
+  return n * (x - 2.625 / d) ** 2 + 0.984375;
+}
+
+/** Easing curves by name; every curve maps 0 to 0 and 1 to 1. Exported for tests and the renderer. */
+export const EASE: Record<string, (x: number) => number> = {
   linear: (x) => x,
   easeIn: (x) => x * x * x,
   easeOut: (x) => 1 - (1 - x) ** 3,
   easeInOut: (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2),
+  backOut: (x) => 1 + (BACK + 1) * (x - 1) ** 3 + BACK * (x - 1) ** 2,
+  backIn: (x) => (BACK + 1) * x * x * x - BACK * x * x,
+  backInOut: (x) =>
+    x < 0.5
+      ? ((2 * x) ** 2 * ((BACK_IN_OUT + 1) * 2 * x - BACK_IN_OUT)) / 2
+      : ((2 * x - 2) ** 2 * ((BACK_IN_OUT + 1) * (2 * x - 2) + BACK_IN_OUT) + 2) / 2,
+  elasticOut: (x) =>
+    x <= 0 ? 0 : x >= 1 ? 1 : 2 ** (-10 * x) * Math.sin(((x * 10 - 0.75) * (2 * Math.PI)) / 3) + 1,
+  bounceOut,
 };
 
 function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x: number) => number {
