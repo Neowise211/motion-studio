@@ -31,12 +31,9 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   checkbox: define('checkbox', Checkbox),
   typeText: define('typeText', TypeText),
   waveform: define('waveform', Waveform),
-<<<<<<< HEAD
   camera: define('camera', Camera),
-=======
   appWindow: define('appWindow', AppWindow),
   imageCard: define('imageCard', ImageCard),
   halftone: define('halftone', Halftone),
   pill: define('pill', Pill),
->>>>>>> 8de85dc (Add interface and image templates)
 });
