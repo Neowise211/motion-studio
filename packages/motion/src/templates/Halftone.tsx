@@ -73,48 +73,61 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
       <div style={{ position: 'absolute', inset: 0, clipPath: revealClip }}>
         {imageUrl && s(props.mode, 'luminance') === 'luminance' && (
           <div
-            data-testid="halftone-luminance"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              overflow: 'hidden',
-              isolation: 'isolate',
-              filter: 'contrast(22)',
-              background: s(props.paperColor, '#f4efe6'),
-              opacity: 1 - mix,
-            }}
+            data-testid="halftone-group"
+            style={{ position: 'absolute', inset: 0, isolation: 'isolate', opacity: 1 - mix }}
           >
             <div
-              data-testid="halftone-source"
-              style={{
-                ...imageStyle,
-                backgroundImage: `url(${imageUrl})`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                filter: `grayscale(1) blur(${cell / 6}px)`,
-              }}
+              data-testid="halftone-ink"
+              aria-hidden="true"
+              style={{ position: 'absolute', inset: 0, background: s(props.inkColor, '#111') }}
             />
             <div
-              data-testid="halftone-screen"
+              data-testid="halftone-luminance"
               style={{
                 position: 'absolute',
-                width: '150%',
-                height: '150%',
-                left: '-25%',
-                top: '-25%',
-                transform: `rotate(${n(props.angle, 45)}deg)`,
-                backgroundImage: 'radial-gradient(closest-side, #777, #fff)',
-                backgroundSize: `${cell}px ${cell}px`,
-                mixBlendMode: 'multiply',
+                inset: 0,
+                overflow: 'hidden',
+                isolation: 'isolate',
+                filter: 'contrast(20)',
+                background: '#fff',
+                mixBlendMode: 'screen',
               }}
-            />
+            >
+              <div
+                data-testid="halftone-source"
+                style={{
+                  ...imageStyle,
+                  backgroundImage: `url(${imageUrl})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                  filter: `grayscale(1) blur(${cell / 6}px)`,
+                }}
+              />
+              <div
+                data-testid="halftone-screen"
+                style={{
+                  position: 'absolute',
+                  width: `${Math.ceil(Math.hypot(width, height) * 1.5)}px`,
+                  height: `${Math.ceil(Math.hypot(width, height) * 1.5)}px`,
+                  left: '50%',
+                  top: '50%',
+                  marginLeft: `${-Math.ceil(Math.hypot(width, height) * 1.5) / 2}px`,
+                  marginTop: `${-Math.ceil(Math.hypot(width, height) * 1.5) / 2}px`,
+                  transform: `rotate(${n(props.angle, 45)}deg)`,
+                  backgroundImage: 'radial-gradient(closest-side, #777, #fff)',
+                  backgroundSize: `${cell}px ${cell}px`,
+                  mixBlendMode: 'multiply',
+                }}
+              />
+            </div>
             <div
+              data-testid="halftone-paper"
               aria-hidden="true"
               style={{
                 position: 'absolute',
                 inset: 0,
-                background: s(props.inkColor, '#111'),
-                mixBlendMode: 'screen',
+                background: s(props.paperColor, '#f4efe6'),
+                mixBlendMode: 'multiply',
               }}
             />
           </div>

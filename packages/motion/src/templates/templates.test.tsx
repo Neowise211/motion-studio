@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render } from '@testing-library/react';
+import { render, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { AppWindow } from './AppWindow';
 import { Halftone } from './Halftone';
@@ -86,11 +86,35 @@ it('uses the CSS luminance halftone screen with image-driven cells', () => {
   const wrapper = view.getByTestId('halftone-luminance');
   const source = view.getByTestId('halftone-source');
   const screen = view.getByTestId('halftone-screen');
-  expect(wrapper.style.filter).toBe('contrast(22)');
+  expect(wrapper.style.filter).toBe('contrast(20)');
+  expect(wrapper.style.isolation).toBe('isolate');
+  expect(wrapper.style.mixBlendMode).toBe('screen');
   expect(source.style.filter).toContain('grayscale(1)');
+  expect(source.style.filter).toContain('blur(');
   expect(screen.style.backgroundSize).toBe('16px 16px');
+  expect(screen.style.backgroundImage).toContain('radial-gradient(closest-side');
   expect(screen.style.transform).toBe('rotate(32deg)');
   expect(screen.style.mixBlendMode).toBe('multiply');
+  expect(view.getByTestId('halftone-ink').style.background).toContain('rgb(17, 17, 17)');
+  expect(view.getByTestId('halftone-paper').style.mixBlendMode).toBe('multiply');
+  expect(view.getByTestId('halftone-group').style.opacity).toBe('1');
+});
+
+it('cross-fades the luminance halftone to the image and clips it with the reveal', () => {
+  const props = { image: 'ast_cover', mixStart: 10, mixFrames: 10, revealStart: 0, revealFrames: 20 };
+  const at = (frame: number) =>
+    render(<Halftone {...base} frame={frame} props={props} assetUrls={{ ast_cover: 'blob:cover' }} />);
+  const early = at(5);
+  const late = at(25);
+  expect(within(early.container).getByTestId('halftone-group').style.opacity).toBe('1');
+  expect((early.container.querySelector('img') as HTMLImageElement).style.opacity).toBe('0');
+  expect(within(late.container).getByTestId('halftone-group').style.opacity).toBe('0');
+  expect((late.container.querySelector('img') as HTMLImageElement).style.opacity).toBe('1');
+  const clip = (v: ReturnType<typeof at>) =>
+    (v.container.firstElementChild?.firstElementChild as HTMLElement | null)?.style.clipPath ?? '';
+  expect(clip(early)).toMatch(/^polygon\(\d/);
+  expect(clip(early)).toContain('px, ');
+  expect(clip(early)).not.toBe(clip(late));
 });
 
 it('switches pill label and dot at switchAt', () => {
