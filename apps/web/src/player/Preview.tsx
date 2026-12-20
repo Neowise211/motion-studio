@@ -4,6 +4,7 @@ import { type CallbackListener, Player, type PlayerRef } from '@remotion/player'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { assetUrlsFor } from './assetUrls';
+import { WorkAreaBar } from './WorkAreaBar';
 import './Preview.css';
 
 export function Preview() {
@@ -133,6 +134,7 @@ function Transport({
         </div>
         <span title="Duration">{timecode(durationInFrames, fps)}</span>
       </div>
+      <WorkAreaBar fps={fps} durationInFrames={durationInFrames} />
     </section>
   );
 }
