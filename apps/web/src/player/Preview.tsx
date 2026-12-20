@@ -1,10 +1,11 @@
-import type { Project } from '@motion-studio/core';
+import type { Project, VisionMode } from '@motion-studio/core';
 import { TimelineComposition, timelineMetadata } from '@motion-studio/motion';
 import { type CallbackListener, Player, type PlayerRef } from '@remotion/player';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { assetUrlsFor } from './assetUrls';
 import './Preview.css';
+import { VisionMonitor, visionStageStyle } from './VisionMonitor';
 
 export function Preview() {
   const project = useEditor((s) => s.previewProject ?? s.project);
@@ -36,6 +37,7 @@ function Transport({
   const ref = useRef<PlayerRef>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [vision, setVision] = useState<VisionMode>('normal');
   const inputProps = useMemo(
     () => ({
       project,
@@ -101,7 +103,7 @@ function Transport({
 
   return (
     <section className="ms-preview" aria-label="Preview">
-      <div className="ms-preview-stage">
+      <div className="ms-preview-stage" style={visionStageStyle(vision)}>
         <Player
           ref={ref}
           component={TimelineComposition}
@@ -131,7 +133,10 @@ function Transport({
             <Icon path="M18 5h2v14h-2zM5 5v14l11-7z" />
           </button>
         </div>
-        <span title="Duration">{timecode(durationInFrames, fps)}</span>
+        <span>
+          <VisionMonitor mode={vision} onChange={setVision} />
+          <span title="Duration">{timecode(durationInFrames, fps)}</span>
+        </span>
       </div>
     </section>
   );
