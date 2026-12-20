@@ -73,6 +73,8 @@ function makePng(
   ]);
 }
 
+const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status === 0;
+
 let app: Awaited<ReturnType<typeof createApp>>;
 let dataDir: string;
 let refDir: string;
@@ -310,45 +312,48 @@ describe('POST /api/projects/:projectId/critique', () => {
     expect(missingAsset.statusCode).toBe(404);
   });
 
-  it('extracts frames from a reference video path inside MOTION_IMPORT_ROOTS', async () => {
-    await addTitleClip(60);
-    const videoPath = join(refDir, 'ref.mp4');
-    const gen = spawnSync(
-      'ffmpeg',
-      [
-        '-nostdin',
-        '-v',
-        'error',
-        '-y',
-        '-f',
-        'lavfi',
-        '-i',
-        'color=c=0x101828:s=320x180:d=2:r=30',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:v',
-        'libx264',
-        videoPath,
-      ],
-      { timeout: 15000 },
-    );
-    expect(gen.status).toBe(0);
-    process.env.MOTION_IMPORT_ROOTS = refDir;
+  it.skipIf(!hasFfmpeg)(
+    'extracts frames from a reference video path inside MOTION_IMPORT_ROOTS',
+    async () => {
+      await addTitleClip(60);
+      const videoPath = join(refDir, 'ref.mp4');
+      const gen = spawnSync(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-y',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=0x101828:s=320x180:d=2:r=30',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:v',
+          'libx264',
+          videoPath,
+        ],
+        { timeout: 15000 },
+      );
+      expect(gen.status).toBe(0);
+      process.env.MOTION_IMPORT_ROOTS = refDir;
 
-    vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(
-      makePng(320, 180, [16, 24, 40], { x: 40, y: 30, w: 240, h: 120, color: [248, 250, 252] }),
-    );
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/projects/${project.id}/critique`,
-      payload: { frames: [0, 30], referencePath: videoPath, includeSheet: true },
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.hasReference).toBe(true);
-    expect(body.frames).toHaveLength(2);
-    expect(readPngDimensions(Buffer.from(body.contactSheetPngBase64, 'base64'))).toBeDefined();
-  });
+      vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(
+        makePng(320, 180, [16, 24, 40], { x: 40, y: 30, w: 240, h: 120, color: [248, 250, 252] }),
+      );
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${project.id}/critique`,
+        payload: { frames: [0, 30], referencePath: videoPath, includeSheet: true },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.hasReference).toBe(true);
+      expect(body.frames).toHaveLength(2);
+      expect(readPngDimensions(Buffer.from(body.contactSheetPngBase64, 'base64'))).toBeDefined();
+    },
+  );
 
   it('critiques a pending proposal candidate without applying it', async () => {
     const token = newId('req');
