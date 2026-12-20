@@ -1,4 +1,5 @@
 // Evidence for Lane U interface and image templates. Run with MOTION_EVIDENCE_API_PORT and MOTION_EVIDENCE_WEB_PORT.
+// Needs a local image at evidence/interface-fixture.jpg (git-ignored; images do not belong in the tree).
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -26,7 +27,7 @@ for (const [index, sample] of [
   test(`interface templates in ${sample.name}`, async ({ page }) => {
     await page.setViewportSize({ width: sample.width, height: sample.height });
     await page.goto(`/?project=${ids[index]}`);
-    await page.locator('input[type="file"]').setInputFiles(`${root}apps/web/e2e/fixtures/interface.jpg`);
+    await page.locator('input[type="file"]').setInputFiles(`${root}evidence/interface-fixture.jpg`);
     await page.waitForTimeout(3000);
     for (const [category, names] of [
       ['Interface templates', ['App window', 'Pill']],
