@@ -56,6 +56,10 @@ const SEVERITY_RANK: Record<IssueSeverity, number> = {
 const STATIC_DELTA_THRESHOLD = 0.005;
 const STATIC_RUN_LENGTH = 3;
 const EDGE_CLIP_MAJOR = 0.08;
+const REF_SCALE_MIN_RATIO = 0.55;
+const REF_SCALE_MAX_RATIO = 1.8;
+const REF_SCALE_ABS_FLOOR = 0.015;
+const REF_CLIP_TOLERANCE = 0.12;
 const PALETTE_SIM_MAJOR = 0.55;
 const VISUAL_SIM_MAJOR = 0.45;
 const LOW_CONTRAST_MAJOR = 0.06;
@@ -90,28 +94,106 @@ function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
+type ScaleAssessment = {
+  kind: 'ok' | 'tiny' | 'oversized';
+  mode: 'reference' | 'standalone';
+  fidelity: number;
+  ratio?: number;
+  refArea?: number;
+};
+
+function assessScale(frame: FrameMetrics, preset: Preset): ScaleAssessment {
+  const { critical, target } = scaleThresholds(preset);
+  const remakeArea = frame.activeBox.areaFraction;
+  const refMetrics = frame.reference?.referenceMetrics;
+
+  if (refMetrics) {
+    const refArea = refMetrics.areaRatio;
+    if (refArea < REF_SCALE_ABS_FLOOR) {
+      return { kind: 'ok', mode: 'reference', fidelity: 1, refArea };
+    }
+    const ratio = remakeArea / refArea;
+    if (remakeArea < REF_SCALE_ABS_FLOOR || ratio < REF_SCALE_MIN_RATIO) {
+      return {
+        kind: 'tiny',
+        mode: 'reference',
+        fidelity: Math.max(0, Math.min(1, ratio)),
+        ratio,
+        refArea,
+      };
+    }
+    if (ratio > REF_SCALE_MAX_RATIO) {
+      return {
+        kind: 'oversized',
+        mode: 'reference',
+        fidelity: Math.max(0, Math.min(1, refArea / remakeArea)),
+        ratio,
+        refArea,
+      };
+    }
+    return {
+      kind: 'ok',
+      mode: 'reference',
+      fidelity: Math.max(0, Math.min(1, 1 - Math.abs(ratio - 1) * 0.25)),
+      ratio,
+      refArea,
+    };
+  }
+
+  const standaloneFidelity = target > 0 ? Math.min(1, remakeArea / target) : 0;
+  return {
+    kind: remakeArea < critical ? 'tiny' : 'ok',
+    mode: 'standalone',
+    fidelity: standaloneFidelity,
+  };
+}
+
+function isEdgeClipped(frame: FrameMetrics): boolean {
+  const refMetrics = frame.reference?.referenceMetrics;
+  if (refMetrics) {
+    return frame.edgeClipRatio > refMetrics.edgeClipRatio + REF_CLIP_TOLERANCE;
+  }
+  return frame.edgeClipRatio > EDGE_CLIP_MAJOR;
+}
+
 function scoreFrameHeuristic(
   frame: FrameMetrics,
   preset: Preset,
   frameIssueCount: number,
   hasCritical: boolean,
 ): { score: number; reason: string } {
-  const { critical, target } = scaleThresholds(preset);
+  const { target } = scaleThresholds(preset);
   let score = 100;
   const reasons: string[] = [];
 
   if (frame.blank) {
     return { score: 0, reason: 'Blank or near-empty frame' };
   }
-  if (frame.activeBox.areaFraction < critical) {
+  const scale = assessScale(frame, preset);
+  if (scale.mode === 'reference') {
+    if (scale.kind === 'tiny') {
+      score -= 40;
+      reasons.push(`tiny content (${pct(frame.activeBox.areaFraction)} vs ${pct(scale.refArea ?? 0)} ref)`);
+    } else if (scale.kind === 'oversized') {
+      score -= 25;
+      reasons.push(
+        `oversized content (${pct(frame.activeBox.areaFraction)} vs ${pct(scale.refArea ?? 0)} ref)`,
+      );
+    }
+  } else if (scale.kind === 'tiny') {
     score -= 40;
     reasons.push(`tiny content (${pct(frame.activeBox.areaFraction)})`);
   } else if (frame.activeBox.areaFraction < target) {
     score -= Math.round(((target - frame.activeBox.areaFraction) / target) * 20);
   }
-  if (frame.edgeClipRatio > EDGE_CLIP_MAJOR) {
+  if (isEdgeClipped(frame)) {
     score -= 28;
-    reasons.push(`edge clipping (${pct(frame.edgeClipRatio)})`);
+    const refMetrics = frame.reference?.referenceMetrics;
+    if (refMetrics) {
+      reasons.push(`edge clipping (${pct(frame.edgeClipRatio)} vs ${pct(refMetrics.edgeClipRatio)} ref)`);
+    } else {
+      reasons.push(`edge clipping (${pct(frame.edgeClipRatio)})`);
+    }
   }
   if (frame.contrastStd < LOW_CONTRAST_MAJOR) {
     score -= 26;
@@ -186,12 +268,11 @@ export function evaluateCritique(frames: readonly FrameMetrics[], preset: Preset
   const blankFrames = frames.filter((f) => f.blank);
   const nonBlank = frames.filter((f) => !f.blank);
   const hasRef = frames.some((f) => f.reference !== undefined);
+  const hasRefMetrics = frames.some((f) => f.reference?.referenceMetrics !== undefined);
 
   // Per-frame checks
-  let maxClip = 0;
+  let hasEdgeClipIssue = false;
   for (const frame of frames) {
-    if (frame.edgeClipRatio > maxClip) maxClip = frame.edgeClipRatio;
-
     if (frame.blank) {
       issues.push({
         severity: 'critical',
@@ -203,7 +284,26 @@ export function evaluateCritique(frames: readonly FrameMetrics[], preset: Preset
       continue;
     }
 
-    if (frame.activeBox.areaFraction < minScaleArea) {
+    const scale = assessScale(frame, preset);
+    if (scale.mode === 'reference') {
+      if (scale.kind === 'tiny') {
+        issues.push({
+          severity: 'critical',
+          dimension: 'scale',
+          frame: frame.frame,
+          message: `Content occupies only ${pct(frame.activeBox.areaFraction)} of frame ${frame.frame} vs ${pct(scale.refArea ?? 0)} in reference (${(scale.ratio ?? 0).toFixed(2)}x).`,
+          suggestion: 'Scale foreground elements up to match the reference framing and occupancy.',
+        });
+      } else if (scale.kind === 'oversized') {
+        issues.push({
+          severity: 'major',
+          dimension: 'scale',
+          frame: frame.frame,
+          message: `Content occupies ${pct(frame.activeBox.areaFraction)} of frame ${frame.frame} vs ${pct(scale.refArea ?? 0)} in reference (${(scale.ratio ?? 0).toFixed(2)}x — oversized).`,
+          suggestion: 'Scale foreground elements down or add breathing room to match the reference framing.',
+        });
+      }
+    } else if (scale.kind === 'tiny') {
       issues.push({
         severity: 'critical',
         dimension: 'scale',
@@ -213,14 +313,26 @@ export function evaluateCritique(frames: readonly FrameMetrics[], preset: Preset
       });
     }
 
-    if (frame.edgeClipRatio > EDGE_CLIP_MAJOR) {
-      issues.push({
-        severity: 'major',
-        dimension: 'layout',
-        frame: frame.frame,
-        message: `Elements touch the frame edge on frame ${frame.frame} (${pct(frame.edgeClipRatio)} of border).`,
-        suggestion: 'Pull elements inside the 80% title-safe area or reduce scale.',
-      });
+    if (isEdgeClipped(frame)) {
+      hasEdgeClipIssue = true;
+      const refMetrics = frame.reference?.referenceMetrics;
+      if (refMetrics) {
+        issues.push({
+          severity: 'major',
+          dimension: 'layout',
+          frame: frame.frame,
+          message: `Elements touch the frame edge on frame ${frame.frame} (${pct(frame.edgeClipRatio)} of border vs ${pct(refMetrics.edgeClipRatio)} in reference).`,
+          suggestion: 'Pull unintended edge-touching elements inside the frame to match reference margins.',
+        });
+      } else {
+        issues.push({
+          severity: 'major',
+          dimension: 'layout',
+          frame: frame.frame,
+          message: `Elements touch the frame edge on frame ${frame.frame} (${pct(frame.edgeClipRatio)} of border).`,
+          suggestion: 'Pull elements inside the 80% title-safe area or reduce scale.',
+        });
+      }
     }
 
     if (frame.contrastStd < LOW_CONTRAST_MAJOR) {
@@ -326,15 +438,24 @@ export function evaluateCritique(frames: readonly FrameMetrics[], preset: Preset
 
   // Dimension scoring
   const medianArea = median(frames.map((f) => f.activeBox.areaFraction));
-  const scaleRatio = targetScaleArea > 0 ? Math.min(1, medianArea / targetScaleArea) : 0;
   const criticalScaleCount = issues.filter(
     (i) => i.dimension === 'scale' && i.severity === 'critical',
   ).length;
-  const scaleScore = clampScore(
-    scaleRatio * 95 + (nonBlank.length > 0 ? 5 : 0) - criticalScaleCount * 10 - blankFrames.length * 10,
-  );
+  const majorScaleCount = issues.filter((i) => i.dimension === 'scale' && i.severity === 'major').length;
+  let scaleScore: number;
+  if (hasRefMetrics) {
+    const medianFidelity = median(frames.map((f) => (f.blank ? 0 : assessScale(f, preset).fidelity)));
+    scaleScore = clampScore(
+      medianFidelity * 100 - criticalScaleCount * 10 - majorScaleCount * 6 - blankFrames.length * 10,
+    );
+  } else {
+    const scaleRatio = targetScaleArea > 0 ? Math.min(1, medianArea / targetScaleArea) : 0;
+    scaleScore = clampScore(
+      scaleRatio * 95 + (nonBlank.length > 0 ? 5 : 0) - criticalScaleCount * 10 - blankFrames.length * 10,
+    );
+  }
 
-  const clipPenalty = frames.filter((f) => f.edgeClipRatio > EDGE_CLIP_MAJOR).length * 18;
+  const clipPenalty = frames.filter((f) => !f.blank && isEdgeClipped(f)).length * 18;
   const blankPenalty = (blankFrames.length / frames.length) * 80;
   const refLayoutBonus = hasRef
     ? (() => {
@@ -440,8 +561,10 @@ export function evaluateCritique(frames: readonly FrameMetrics[], preset: Preset
 
   const polishChecklist: PolishChecklist = {
     noBlankFrames: blankFrames.length === 0,
-    subjectScaleHealthy: medianArea >= minScaleArea && criticalScaleCount === 0,
-    titleSafeClear: maxClip <= EDGE_CLIP_MAJOR,
+    subjectScaleHealthy: hasRefMetrics
+      ? nonBlank.length > 0 && criticalScaleCount === 0 && majorScaleCount === 0
+      : medianArea >= minScaleArea && criticalScaleCount === 0,
+    titleSafeClear: !hasEdgeClipIssue,
     contrastReadable: nonBlank.length > 0 && medianContrast >= LOW_CONTRAST_MAJOR * 1.5,
     motionPresent: frames.length < STATIC_RUN_LENGTH || longestStaticRun < STATIC_RUN_LENGTH,
     paletteMatched: !hasRef || meanPaletteSim >= PALETTE_SIM_MAJOR,

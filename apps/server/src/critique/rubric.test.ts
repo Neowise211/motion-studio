@@ -203,4 +203,259 @@ describe('critique rubric', () => {
     expect(result.issues.some((i) => i.dimension === 'motion' && i.severity === 'minor')).toBe(true);
     expect(result.scores.motion).toBeLessThan(35);
   });
+
+  it('rewards minimalist editorial headline scale when matching a minimalist reference', () => {
+    const minimalistBox = {
+      minX: 0.28,
+      minY: 0.41,
+      maxX: 0.72,
+      maxY: 0.59,
+      widthFraction: 0.44,
+      heightFraction: 0.18,
+      areaFraction: 0.08,
+      activePixelRatio: 0.05,
+      centerX: 0.5,
+      centerY: 0.5,
+    };
+    const makeMinFrame = (frame: number, motionDeltaFromPrev?: number) =>
+      baseFrame({
+        frame,
+        activeBox: minimalistBox,
+        ...(motionDeltaFromPrev !== undefined ? { motionDeltaFromPrev } : {}),
+        reference: {
+          visualSimilarity: 0.94,
+          luminanceMae: 0.03,
+          correlation: 0.95,
+          paletteSimilarity: 0.96,
+          dominantColors: [
+            { hex: '#101828', ratio: 0.85 },
+            { hex: '#f8fafc', ratio: 0.15 },
+          ],
+          referenceMetrics: {
+            areaRatio: 0.09,
+            edgeClipRatio: 0,
+            meanLuminance: 0.35,
+          },
+        },
+      });
+
+    const withRef = evaluateCritique([makeMinFrame(0), makeMinFrame(30, 0.05)], '16:9');
+    expect(withRef.readyToShip).toBe(true);
+    expect(withRef.scores.scale).toBeGreaterThanOrEqual(90);
+    expect(withRef.polishChecklist.subjectScaleHealthy).toBe(true);
+    expect(withRef.issues.some((i) => i.dimension === 'scale')).toBe(false);
+
+    // Same minimalist frame WITHOUT reference preserves standalone critical scale flag.
+    const standalone = evaluateCritique(
+      [
+        baseFrame({ frame: 0, activeBox: minimalistBox }),
+        baseFrame({ frame: 30, activeBox: minimalistBox, motionDeltaFromPrev: 0.05 }),
+      ],
+      '16:9',
+    );
+    expect(standalone.readyToShip).toBe(false);
+    expect(standalone.polishChecklist.subjectScaleHealthy).toBe(false);
+    expect(standalone.issues.some((i) => i.dimension === 'scale' && i.severity === 'critical')).toBe(true);
+  });
+
+  it('still flags tiny remake against large reference and oversized remake against minimalist reference', () => {
+    const tinyVsLarge = evaluateCritique(
+      [
+        baseFrame({
+          frame: 12,
+          activeBox: {
+            minX: 0.35,
+            minY: 0.35,
+            maxX: 0.65,
+            maxY: 0.65,
+            widthFraction: 0.3,
+            heightFraction: 0.3,
+            areaFraction: 0.09,
+            activePixelRatio: 0.06,
+            centerX: 0.5,
+            centerY: 0.5,
+          },
+          reference: {
+            visualSimilarity: 0.55,
+            luminanceMae: 0.25,
+            correlation: 0.5,
+            paletteSimilarity: 0.85,
+            dominantColors: [
+              { hex: '#101828', ratio: 0.5 },
+              { hex: '#f8fafc', ratio: 0.5 },
+            ],
+            referenceMetrics: {
+              areaRatio: 0.5,
+              edgeClipRatio: 0,
+              meanLuminance: 0.4,
+            },
+          },
+        }),
+      ],
+      '16:9',
+    );
+    expect(tinyVsLarge.readyToShip).toBe(false);
+    expect(tinyVsLarge.polishChecklist.subjectScaleHealthy).toBe(false);
+    expect(tinyVsLarge.scores.scale).toBeLessThan(30);
+    const tinyIssue = tinyVsLarge.issues.find((i) => i.dimension === 'scale' && i.severity === 'critical');
+    expect(tinyIssue?.message).toContain('vs 50% in reference');
+
+    const belowFloor = evaluateCritique(
+      [
+        baseFrame({
+          frame: 5,
+          activeBox: {
+            minX: 0.45,
+            minY: 0.45,
+            maxX: 0.55,
+            maxY: 0.55,
+            widthFraction: 0.1,
+            heightFraction: 0.1,
+            areaFraction: 0.01,
+            activePixelRatio: 0.008,
+            centerX: 0.5,
+            centerY: 0.5,
+          },
+          reference: {
+            visualSimilarity: 0.8,
+            luminanceMae: 0.05,
+            correlation: 0.8,
+            paletteSimilarity: 0.9,
+            dominantColors: [{ hex: '#101828', ratio: 0.95 }],
+            referenceMetrics: {
+              areaRatio: 0.018,
+              edgeClipRatio: 0,
+              meanLuminance: 0.35,
+            },
+          },
+        }),
+      ],
+      '16:9',
+    );
+    expect(belowFloor.issues.some((i) => i.dimension === 'scale' && i.severity === 'critical')).toBe(true);
+
+    const oversized = evaluateCritique(
+      [
+        baseFrame({
+          frame: 20,
+          activeBox: {
+            minX: 0.1,
+            minY: 0.1,
+            maxX: 0.9,
+            maxY: 0.85,
+            widthFraction: 0.8,
+            heightFraction: 0.75,
+            areaFraction: 0.6,
+            activePixelRatio: 0.5,
+            centerX: 0.5,
+            centerY: 0.475,
+          },
+          reference: {
+            visualSimilarity: 0.6,
+            luminanceMae: 0.2,
+            correlation: 0.55,
+            paletteSimilarity: 0.85,
+            dominantColors: [{ hex: '#101828', ratio: 0.9 }],
+            referenceMetrics: {
+              areaRatio: 0.08,
+              edgeClipRatio: 0,
+              meanLuminance: 0.35,
+            },
+          },
+        }),
+      ],
+      '16:9',
+    );
+    expect(oversized.readyToShip).toBe(false);
+    expect(oversized.polishChecklist.subjectScaleHealthy).toBe(false);
+    const overIssue = oversized.issues.find((i) => i.dimension === 'scale' && i.severity === 'major');
+    expect(overIssue?.message).toContain('oversized');
+  });
+
+  it('does not flag intentional full-bleed border contact when matching a full-bleed reference', () => {
+    const matched = evaluateCritique(
+      [
+        baseFrame({
+          frame: 0,
+          edgeClipRatio: 0.38,
+          reference: {
+            visualSimilarity: 0.95,
+            luminanceMae: 0.02,
+            correlation: 0.96,
+            paletteSimilarity: 0.95,
+            dominantColors: [
+              { hex: '#101828', ratio: 0.55 },
+              { hex: '#f8fafc', ratio: 0.3 },
+              { hex: '#38bdf8', ratio: 0.15 },
+            ],
+            referenceMetrics: {
+              areaRatio: 0.55,
+              edgeClipRatio: 0.35,
+              meanLuminance: 0.35,
+            },
+          },
+        }),
+        baseFrame({
+          frame: 30,
+          edgeClipRatio: 0.36,
+          motionDeltaFromPrev: 0.05,
+          reference: {
+            visualSimilarity: 0.96,
+            luminanceMae: 0.02,
+            correlation: 0.97,
+            paletteSimilarity: 0.96,
+            dominantColors: [
+              { hex: '#101828', ratio: 0.55 },
+              { hex: '#f8fafc', ratio: 0.3 },
+              { hex: '#38bdf8', ratio: 0.15 },
+            ],
+            referenceMetrics: {
+              areaRatio: 0.55,
+              edgeClipRatio: 0.35,
+              meanLuminance: 0.35,
+            },
+          },
+        }),
+      ],
+      '16:9',
+    );
+    expect(matched.readyToShip).toBe(true);
+    expect(matched.scores.layout).toBeGreaterThanOrEqual(95);
+    expect(matched.polishChecklist.titleSafeClear).toBe(true);
+    expect(matched.issues.some((i) => i.dimension === 'layout' && i.message.includes('frame edge'))).toBe(
+      false,
+    );
+
+    const excessClip = evaluateCritique(
+      [
+        baseFrame({
+          frame: 10,
+          edgeClipRatio: 0.3,
+          reference: {
+            visualSimilarity: 0.85,
+            luminanceMae: 0.05,
+            correlation: 0.85,
+            paletteSimilarity: 0.9,
+            dominantColors: [
+              { hex: '#101828', ratio: 0.55 },
+              { hex: '#f8fafc', ratio: 0.3 },
+              { hex: '#38bdf8', ratio: 0.15 },
+            ],
+            referenceMetrics: {
+              areaRatio: 0.55,
+              edgeClipRatio: 0.05,
+              meanLuminance: 0.35,
+            },
+          },
+        }),
+      ],
+      '16:9',
+    );
+    expect(excessClip.readyToShip).toBe(false);
+    expect(excessClip.polishChecklist.titleSafeClear).toBe(false);
+    const clipIssue = excessClip.issues.find(
+      (i) => i.dimension === 'layout' && i.severity === 'major' && i.message.includes('frame edge'),
+    );
+    expect(clipIssue?.message).toContain('vs 5% in reference');
+  });
 });
