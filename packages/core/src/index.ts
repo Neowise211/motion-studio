@@ -6,6 +6,7 @@ export * from './errors';
 export * from './fields';
 export * from './history';
 export * from './model';
+export * from './motionMath';
 export * from './occupancy';
 export * from './proposals';
 export * from './reducer/messages';
