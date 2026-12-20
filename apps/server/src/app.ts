@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import Fastify, { type FastifyInstance, LogController } from 'fastify';
 import { registerAgents } from './agents';
 import { registerAssets } from './assets/routes';
+import { registerAudioGen } from './audio-gen';
 import type { ServerContext } from './context';
 import { invalid, registerErrors } from './http/errors';
 import { events } from './http/events';
@@ -83,6 +84,7 @@ export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
   await registerProposals(app, ctx);
   await registerMcp(app, ctx);
   await registerAgents(app, ctx);
+  await registerAudioGen(app, ctx);
   // Lane E
   await registerRender(app, ctx);
   return app;

@@ -65,3 +65,40 @@
   white-space: nowrap;
   text-align: left;
 }
+.generate-audio {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.generate-audio label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.generate-audio input,
+.generate-audio select,
+.generate-audio textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px;
+}
+.generate-audio textarea {
+  min-height: 56px;
+  resize: vertical;
+}
+.generate-audio details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.generate-audio details[open] summary {
+  margin-bottom: 4px;
+}

@@ -16,6 +16,7 @@ import {
 } from '@motion-studio/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
+import { GenerateAudio } from './GenerateAudio';
 import { importAsset } from './importAsset';
 import './library.css';
 
@@ -262,6 +263,7 @@ export function Library() {
           ))}
         </>
       )}
+      <GenerateAudio />
       <h3>Motion templates</h3>
       {builtinEntries.map(button)}
       {templateSections.map(([category, entries]) => (
