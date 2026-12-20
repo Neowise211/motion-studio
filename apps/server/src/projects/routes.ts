@@ -1,13 +1,18 @@
 import {
   BatchSchema,
+  buildRecipeCommands,
   CreateProjectBodySchema,
+  CreateProjectFromRecipeBodySchema,
+  getRecipe,
   initialState,
+  newId,
   type ProjectResponse,
   type ProjectState,
+  RECIPE_SUMMARIES,
   UndoBodySchema,
 } from '@motion-studio/core';
 import type { FastifyInstance } from 'fastify';
-import { invalid, unwrap } from '../http/errors';
+import { invalid, missing, unwrap } from '../http/errors';
 import { prepareBatch } from '../prepare';
 import type { DiskStore } from './store';
 
@@ -23,10 +28,31 @@ function response({ project, past, future }: ProjectState): ProjectResponse {
 
 type Route = { Params: { projectId: string } };
 export function registerProjects(app: FastifyInstance, store: DiskStore) {
+  app.get('/api/recipes', async () => ({ recipes: RECIPE_SUMMARIES }));
   app.get('/api/projects', async () => ({ projects: await store.list() }));
   app.post('/api/projects', async (request) => {
     const { name, preset } = CreateProjectBodySchema.parse(request.body);
     return response(initialState(await store.create(name, preset)));
+  });
+  app.post('/api/projects/from-recipe', async (request) => {
+    const body = CreateProjectFromRecipeBodySchema.parse(request.body);
+    const recipe = getRecipe(body.recipeId);
+    if (!recipe) throw missing('Recipe not found.');
+    const project = await store.create(body.name ?? recipe.name, body.preset ?? recipe.preset);
+    const commands = buildRecipeCommands(recipe.id, project, {
+      title: body.title,
+      subtitle: body.subtitle,
+      brandColor: body.brandColor,
+    });
+    const batch = BatchSchema.parse({
+      projectId: project.id,
+      expectedRevision: project.revision,
+      requestId: newId('req'),
+      commands,
+      label: `Starter: ${recipe.name}`,
+    });
+    const prepared = unwrap(await prepareBatch(batch.commands));
+    return response(unwrap(await store.commit(project.id, batch, { kind: 'user' }, prepared)).state);
   });
   app.get<Route>('/api/projects/:projectId', async (request) =>
     response(await store.require(request.params.projectId)),

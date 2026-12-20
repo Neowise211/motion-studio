@@ -8,6 +8,7 @@ export * from './history';
 export * from './model';
 export * from './occupancy';
 export * from './proposals';
+export * from './recipes';
 export * from './reducer/messages';
 export * from './scene';
 export * from './templates';
