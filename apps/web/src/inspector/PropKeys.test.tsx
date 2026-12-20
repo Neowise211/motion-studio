@@ -52,7 +52,7 @@ it('adds a first prop key from the stored value as one command', () => {
 
 it('an unkeyed number edit is still a plain prop patch', () => {
   render(<Inspector />);
-  fireEvent.change(field('amplitude'), { target: { value: '0.3' } });
+  fireEvent.change(field('Amplitude'), { target: { value: '0.3' } });
   expect(dispatch).toHaveBeenCalledWith(
     [{ op: 'clip.props', id: 'clip_w', patch: { amplitude: 0.3 } }],
     'Edit props',
@@ -70,8 +70,8 @@ it('shows the sampled value, edits a keyed field as a key, and seeks and removes
   );
   playhead.set(25);
   render(<Inspector />);
-  expect(field('amplitude').value).toBe('0.5');
-  const input = field('amplitude');
+  expect(field('Amplitude').value).toBe('0.5');
+  const input = field('Amplitude');
   fireEvent.change(input, { target: { value: '0.25' } });
   expect(dispatch).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: 'Enter' });
@@ -91,7 +91,7 @@ it('shows the sampled value, edits a keyed field as a key, and seeks and removes
   fireEvent.click(button('Next amplitude keyframe'));
   expect(seek).toHaveBeenCalledWith(40);
   act(() => playhead.set(40));
-  expect(field('amplitude').value).toBe('1');
+  expect(field('Amplitude').value).toBe('1');
   fireEvent.click(button('Remove amplitude keyframe'));
   expect(dispatch).toHaveBeenLastCalledWith(
     [{ op: 'key.remove', id: 'clip_w', channel: 'prop:amplitude', at: 30 }],
