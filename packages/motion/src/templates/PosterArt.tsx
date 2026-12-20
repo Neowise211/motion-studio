@@ -8,6 +8,8 @@ const FONTS = ['Figtree', 'Lato', 'Inter', 'Plus Jakarta Sans'];
 const BLACK = '#000000';
 const WHITE = '#ffffff';
 
+const STRIPS = 9;
+
 type Art = {
   w: number;
   h: number;
@@ -16,6 +18,7 @@ type Art = {
   /** Artwork radius in px. */
   R: number;
   n: number;
+  finWidth: number;
   twist: number;
   /** Rotation in radians, from the frame. */
   rot: number;
@@ -34,14 +37,16 @@ const stops = (list: [number, string, number?][]) =>
 function spiral(p: Art): ReactNode {
   const { n, R, twist, rot, a, b, c, uid } = p;
   const pitch = (Math.PI * 2) / n;
-  const halfWidth = pitch * 0.75;
+  const halfWidth = pitch * p.finWidth;
   const fins: ReactNode[] = [];
   const defs: ReactNode[] = [];
   const tw = (twist * Math.PI) / 180;
   const at = (r: number, ang: number) => [r2(r * Math.cos(ang)), r2(r * Math.sin(ang))] as const;
   for (let i = 0; i < n; i++) {
     const theta = i * pitch;
-    const [gx1, gy1] = at(R, theta);
+    // Each fin reaches a little further than the last, so the rim steps outward like a nautilus, not a circle.
+    const Ri = R * (0.88 + 0.12 * (i / Math.max(1, n - 1)));
+    const [gx1, gy1] = at(Ri, theta);
     const [gx2, gy2] = at(R * 0.04, theta + tw);
     defs.push(
       <linearGradient
@@ -54,23 +59,36 @@ function spiral(p: Art): ReactNode {
         y2={gy2}
       >
         {stops([
-          [0, a],
-          [0.5, b],
+          [0.05, a],
+          [0.6, b],
           [1, c],
         ])}
       </linearGradient>,
     );
-    const steps = 28;
-    const whole = pointsToPath(finPoints(R, theta, tw, halfWidth, 0.6, steps));
-    // Two facets give each fin a ridge: the leading half catches light, the trailing half falls into shade.
-    const lit = pointsToPath(finPoints(R, theta, tw, halfWidth, 0.6, steps, -1, -0.1));
-    const shade = pointsToPath(finPoints(R, theta, tw, halfWidth, 0.6, steps, 0.1, 1));
+    const steps = 32;
+    const whole = pointsToPath(finPoints(Ri, theta, tw, halfWidth, 0.6, steps));
+    // Shade across the width in strips: the leading edge catches light, the trailing edge falls into shadow.
+    const strips: ReactNode[] = [];
+    for (let k = 0; k < STRIPS; k++) {
+      const t = (k + 0.5) / STRIPS;
+      const from = -1 + (2 * k) / STRIPS;
+      const to = Math.min(1, -1 + (2 * (k + 1)) / STRIPS + 0.03);
+      const light = t < 0.4;
+      const amount = light ? (0.4 - t) / 0.4 : (t - 0.4) / 0.6;
+      strips.push(
+        <path
+          key={k}
+          d={pointsToPath(finPoints(Ri, theta, tw, halfWidth, 0.6, steps, from, to))}
+          fill={light ? WHITE : BLACK}
+          fillOpacity={r2(light ? amount * 0.38 : amount ** 1.3 * 0.62)}
+        />,
+      );
+    }
     fins.push(
       <g key={i}>
         <path d={whole} fill={`url(#${uid}g${i})`} />
-        <path d={lit} fill={WHITE} fillOpacity={0.16} />
-        <path d={shade} fill={BLACK} fillOpacity={0.3} />
-        <path d={whole} fill="none" stroke={BLACK} strokeOpacity={0.35} strokeWidth={1.2} />
+        {strips}
+        <path d={whole} fill="none" stroke={BLACK} strokeOpacity={0.22} strokeWidth={1} />
       </g>,
     );
   }
@@ -252,9 +270,10 @@ export function PosterArt({ frame, fps, width, height, props }: MotionComponentP
     w: pw,
     h: ph,
     cx: Number(props.centerX ?? 0.5) * pw,
-    cy: Number(props.centerY ?? 0.58) * ph,
-    R: (pw / 2) * Number(props.artScale ?? 1) * 0.98,
-    n: Math.max(3, Math.round(Number(props.fins ?? 18))),
+    cy: Number(props.centerY ?? 0.62) * ph,
+    R: (pw / 2) * Number(props.scale ?? 1.3),
+    n: Math.max(3, Math.round(Number(props.fins ?? 12))),
+    finWidth: Number(props.finWidth ?? 1),
     twist: Number(props.twist ?? 230),
     rot,
     a: String(props.colorA),

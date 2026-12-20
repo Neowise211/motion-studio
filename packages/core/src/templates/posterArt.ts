@@ -46,17 +46,17 @@ export const posterArt: TemplateManifest = {
       min: 3,
       max: 48,
       step: 1,
-      default: 18,
+      default: 12,
       label: 'Fins',
       description:
-        'How many fins, rings, rays, wave layers or blobs the pattern has, as a whole number from 3 to 48.',
+        'How many fins, rings, rays, wave layers or blobs the pattern has, as a whole number from 3 to 48; 10 to 16 big fins suit a spiral cover.',
     },
     twist: {
       type: 'number',
       min: 0,
       max: 720,
       step: 1,
-      default: 230,
+      default: 250,
       label: 'Twist (degrees)',
       description:
         'How far each fin winds from rim to centre in degrees (0 = straight, 720 = two turns); for rings it offsets the centres, for waves it deepens them.',
@@ -76,18 +76,29 @@ export const posterArt: TemplateManifest = {
       min: 0,
       max: 1,
       step: 0.01,
-      default: 0.58,
+      default: 0.62,
       label: 'Centre Y',
       description: 'Vertical centre of the artwork down the poster, from 0 (top edge) to 1 (bottom edge).',
     },
-    artScale: {
+    scale: {
+      type: 'number',
+      min: 0.3,
+      max: 3,
+      step: 0.01,
+      default: 1.3,
+      label: 'Scale',
+      description:
+        'How far the artwork extends, as a multiple of half the poster width: 1 just fits the width, 1.3 bleeds off the sides and bottom, and the poster clips the overflow.',
+    },
+    finWidth: {
       type: 'number',
       min: 0.3,
       max: 2.5,
-      step: 0.01,
+      step: 0.05,
       default: 1,
-      label: 'Art scale',
-      description: 'Size of the artwork relative to the poster width (1 = fills the width, 2 = bleeds off).',
+      label: 'Fin width',
+      description:
+        'Spiral only: how wide each fin is compared with the gap between fins; 1 makes neighbours overlap like petals, 0.5 leaves thin ridges, 2 piles them deep.',
     },
     rotateSpeed: {
       type: 'number',
