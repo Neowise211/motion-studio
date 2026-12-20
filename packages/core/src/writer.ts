@@ -155,6 +155,16 @@ function changedIds(before: Project, after: Project) {
       if (before[key][id] !== after[key][id]) ids.add(id);
     }
   }
+  // Compare only surviving tracks so inserting a new track does not flag every track above it.
+  if (before.tracks !== after.tracks) {
+    const previous = new Set(before.tracks.map((track) => track.id));
+    const current = new Set(after.tracks.map((track) => track.id));
+    const order = before.tracks.filter((track) => current.has(track.id));
+    const retained = after.tracks.filter((track) => previous.has(track.id));
+    retained.forEach((track, index) => {
+      if (track.id !== order[index]?.id) ids.add(track.id);
+    });
+  }
   for (const track of after.tracks) if (!before.tracks.includes(track)) ids.add(track.id);
   for (const track of before.tracks) if (!after.tracks.includes(track)) ids.add(track.id);
   return [...ids];

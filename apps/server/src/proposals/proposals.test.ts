@@ -357,7 +357,7 @@ describe('rebase conflicts beyond simulated ids', () => {
     expect((await edit(1, later({ track }))).statusCode).toBe(200);
     const refused = await post(`/proposals/${id}/rebase`, { requestId: newId('req'), expectedRevision: 2 });
     const current = (await app.inject(path)).json().project as Project;
-    return { app, dataDir, refused, current };
+    return { app, dataDir, refused, current, track };
   }
 
   it('refuses a stale rename after the user renamed the project', async () => {
@@ -367,7 +367,7 @@ describe('rebase conflicts beyond simulated ids', () => {
     );
     try {
       expect(refused.statusCode).toBe(409);
-      expect(refused.json().conflictIds).toHaveLength(1);
+      expect(refused.json().conflictIds).toEqual([current.id]);
       expect(current.name).toBe('User');
       expect(current.revision).toBe(2);
     } finally {
@@ -376,7 +376,10 @@ describe('rebase conflicts beyond simulated ids', () => {
     }
   });
 
-  it('refuses a caption added to a track the user hid since', async () => {
+  it.each([
+    { change: 'hid', command: { op: 'track.update', hidden: true } },
+    { change: 'moved', command: { op: 'track.move', index: 0 } },
+  ])('refuses a caption added to a track the user $change since', async ({ command }) => {
     const caption = {
       id: newId('clip'),
       kind: 'caption',
@@ -384,14 +387,14 @@ describe('rebase conflicts beyond simulated ids', () => {
       length: 30,
       text: 'Hi',
     };
-    const { app, dataDir, refused, current } = await scenario(
+    const { app, dataDir, refused, current, track } = await scenario(
       ({ track }) => [{ op: 'clip.add', clip: { ...caption, trackId: track } }],
-      ({ track }) => [{ op: 'track.update', id: track, hidden: true }],
+      ({ track }) => [{ ...command, id: track }],
     );
     try {
       expect(refused.json().error.code).toBe('STALE_REVISION');
       expect(refused.statusCode).toBe(409);
-      expect(refused.json().conflictIds).toHaveLength(1);
+      expect(refused.json().conflictIds).toEqual([track]);
       expect(current.revision).toBe(2);
       expect(Object.keys(current.clips)).toHaveLength(0);
     } finally {
