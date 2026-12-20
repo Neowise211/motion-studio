@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
 import type { DiskStore } from '../projects/store';
+import { analyzeBeats } from './beats';
 import { ensurePeaks } from './peaks';
 import { MAX_UPLOAD, storeMedia } from './upload';
 
@@ -76,6 +77,17 @@ export function registerAssets(app: FastifyInstance, store: DiskStore) {
         .header('X-Content-Type-Options', 'nosniff')
         .header('Cache-Control', 'private, max-age=31536000, immutable')
         .send(Buffer.from(peaks.values));
+    },
+  );
+
+  app.get<{ Params: { projectId: string; assetId: string } }>(
+    '/api/projects/:projectId/assets/:assetId/beats',
+    async ({ params: { projectId, assetId } }) => {
+      const { project } = await store.require(projectId);
+      const asset = project.assets[assetId];
+      if (!asset || !Object.hasOwn(project.assets, assetId)) throw missing('Asset not found.');
+      if (asset.kind !== 'audio' || !asset.length) throw invalid('Beat analysis requires audio.', 422);
+      return analyzeBeats(join(store.directory(projectId), 'media', asset.sha256), asset.length);
     },
   );
 
