@@ -1,9 +1,11 @@
 import { join } from 'node:path';
 import { type ProviderId, projectTools, type ToolOutputs } from '@motion-studio/agents';
 import {
+  type AnyCommand,
   ApplyProposalBodySchema,
   type EditError,
   newId,
+  type Project,
   type Proposal,
   ProposeInputSchema,
   type Receipt,
@@ -222,45 +224,47 @@ export const registerProposals: RouteModule = async (app, ctx) => {
   }));
   // "Rebase and apply": a stale proposal is replayed on the current project and applied as one batch (one undo)
   // only when it still simulates and touches none of the ids changed since its base revision. The user asks for it.
-  app.post<{ Params: Params }>(`${path}/:proposalId/rebase`, async (req, reply) => {
-    const { projectId, proposalId } = req.params;
-    const state = await ctx.store.get(projectId);
-    const p = service.read(projectId, proposalId);
-    if (!state || !p) return failure(reply, 404, 'NOT_FOUND', 'Unknown project or proposal.');
-    const { revision } = state.project;
-    if (p.status !== 'stale' && !(p.status === 'pending' && revision !== p.baseRevision))
-      return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'Only a stale proposal can be rebased.');
-    if (service.applying.has(p.id))
-      return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'This proposal is already being applied.');
-    const body = ApplyProposalBodySchema.safeParse(req.body);
-    if (!body.success)
-      return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
-    if (body.data.expectedRevision !== revision)
-      return reply.code(409).send({ error: staleRevision(body.data.expectedRevision, revision) });
-    const since = Object.values(state.receipts).filter((r) => r.revision > p.baseRevision);
-    if (new Set(since.map((r) => r.revision)).size < revision - p.baseRevision)
-      return failure(
-        reply,
-        409,
-        'STALE_REVISION',
-        'The project changed too much since this proposal was made to compare safely. Re-read the timeline and propose again.',
-      );
-    const prepared = await ctx.prepare(p.commands);
-    if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
-    const sim = simulate(state.project, p.commands, prepared.value);
-    const changedSince = new Set(since.flatMap((r) => r.changedIds));
-    const touched = new Set([...p.changedIds, ...(sim.ok ? sim.value.changedIds : [])]);
-    const conflictIds = [...touched].filter((id) => changedSince.has(id)).sort();
-    if (conflictIds.length) {
-      const error = {
-        ...staleRevision(p.baseRevision, revision),
-        message: `Cannot rebase: this proposal and your later edits both change ${conflictIds.join(', ')}. Re-read the timeline and propose again.`,
-      };
-      return reply.code(409).send({ error, conflictIds });
-    }
-    if (!sim.ok) return reply.code(422).send({ error: sim.error });
-    service.applying.add(p.id);
-    try {
+  app.post<{ Params: Params }>(`${path}/:proposalId/rebase`, (req, reply) =>
+    service.run(req.params.projectId, async () => {
+      const { projectId, proposalId } = req.params;
+      const state = await ctx.store.get(projectId);
+      const p = service.read(projectId, proposalId);
+      if (!state || !p) return failure(reply, 404, 'NOT_FOUND', 'Unknown project or proposal.');
+      const { revision } = state.project;
+      if (p.status !== 'stale' && !(p.status === 'pending' && revision !== p.baseRevision))
+        return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'Only a stale proposal can be rebased.');
+      const body = ApplyProposalBodySchema.safeParse(req.body);
+      if (!body.success)
+        return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
+      if (body.data.expectedRevision !== revision)
+        return reply.code(409).send({ error: staleRevision(body.data.expectedRevision, revision) });
+      // Disjointness must be provable: every revision since the base needs its receipt. Otherwise refuse.
+      const since = Object.values(state.receipts).filter((r) => r.revision > p.baseRevision);
+      if (new Set(since.map((r) => r.revision)).size < revision - p.baseRevision)
+        return failure(
+          reply,
+          409,
+          'STALE_REVISION',
+          'The project changed too much since this proposal was made to compare safely. Re-read the timeline and propose again.',
+        );
+      const prepared = await ctx.prepare(p.commands);
+      if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
+      const sim = simulate(state.project, p.commands, prepared.value);
+      if (!sim.ok) return reply.code(422).send({ error: sim.error });
+      const changedSince = new Set(since.flatMap((r) => r.changedIds));
+      const touched = new Set([
+        ...p.changedIds,
+        ...sim.value.changedIds,
+        ...referencedIds(p.commands, state.project),
+      ]);
+      const conflictIds = [...touched].filter((id) => changedSince.has(id)).sort();
+      if (conflictIds.length) {
+        const error = {
+          ...staleRevision(p.baseRevision, revision),
+          message: `Cannot rebase: this proposal and your later edits both change ${conflictIds.join(', ')}. Re-read the timeline and propose again.`,
+        };
+        return reply.code(409).send({ error, conflictIds });
+      }
       const result = await ctx.store.commit(
         projectId,
         { projectId, ...body.data, commands: p.commands, label: p.rationale.slice(0, 100) },
@@ -271,18 +275,17 @@ export const registerProposals: RouteModule = async (app, ctx) => {
         return reply.code(result.error.code === 'STALE_REVISION' ? 409 : 422).send({ error: result.error });
       const { receipt, state: after } = result.value;
       const current = service.read(projectId, p.id) ?? p;
-      const proposal = current.status === 'applied' ? current : service.update(current, 'applied');
+      if (current.status !== 'applied')
+        await service.save({ ...current, status: 'applied', error: undefined });
       return {
-        proposal,
+        proposal: service.read(projectId, p.id),
         receipt,
         project: after.project,
         canUndo: !!after.past.length,
         canRedo: !!after.future.length,
       };
-    } finally {
-      service.applying.delete(p.id);
-    }
-  });
+    }),
+  );
   for (const action of ['candidate', 'apply', 'reject']) {
     app.route<{ Params: Params }>({
       method: action === 'candidate' ? 'GET' : 'POST',
@@ -340,3 +343,37 @@ export const registerProposals: RouteModule = async (app, ctx) => {
     });
   }
 };
+
+// Ids a proposal reads or writes beyond what simulating it changes: destination tracks, clip endpoints, assets,
+// generated components, the owning track of an edited clip, and the project itself for a rename. Anything the
+// user changed since the base revision that is in this set blocks a rebase.
+const REFERENCE_KEYS = new Set(['id', 'ids', 'trackId', 'rightId', 'left', 'right', 'assetId']);
+export function referencedIds(commands: readonly AnyCommand[], project: Project) {
+  const ids = new Set<string>();
+  const walk = (value: unknown, key?: string) => {
+    if (typeof value === 'string') {
+      if (key && REFERENCE_KEYS.has(key)) ids.add(value);
+    } else if (Array.isArray(value)) for (const item of value) walk(item, key);
+    else if (value && typeof value === 'object')
+      for (const [k, v] of Object.entries(value)) walk(v, k === 'component' ? undefined : k);
+  };
+  for (const command of commands) {
+    walk(command);
+    if (command.op === 'project.rename') ids.add(project.id);
+    if ('component' in command && command.component.type === 'generated') ids.add(command.component.id);
+    if (
+      command.op === 'clip.add' &&
+      'component' in command.clip &&
+      command.clip.component.type === 'generated'
+    )
+      ids.add(command.clip.component.id);
+  }
+  for (const id of [...ids]) {
+    const clip = project.clips[id];
+    if (!clip) continue;
+    ids.add(clip.trackId);
+    if ('assetId' in clip) ids.add(clip.assetId);
+    if ('component' in clip && clip.component.type === 'generated') ids.add(clip.component.id);
+  }
+  return ids;
+}

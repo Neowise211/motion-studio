@@ -2,7 +2,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId, type Project, type Proposal } from '@motion-studio/core';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { ProposalDisk, prune } from './persist';
 
@@ -324,4 +324,79 @@ it('rebases a stale proposal only when it is disjoint from later edits, as one u
     await app.close();
     await rm(dataDir, { recursive: true, force: true });
   }
+});
+
+describe('rebase conflicts beyond simulated ids', () => {
+  async function scenario(
+    proposed: (ids: { track: string }) => object[],
+    later: (ids: { track: string }) => object[],
+  ) {
+    const dataDir = await mkdtemp(join(tmpdir(), 'ms-rebase-'));
+    const app = await createApp({ dataDir });
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Rebase', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const path = `/api/projects/${project.id}`;
+    const post = (url: string, payload: object) =>
+      app.inject({ method: 'POST', url: `${path}${url}`, payload });
+    const edit = (expectedRevision: number, commands: object[]) =>
+      post('/edits', { projectId: project.id, requestId: newId('req'), expectedRevision, commands });
+    const track = newId('trk');
+    expect((await edit(0, [{ op: 'track.add', id: track, kind: 'caption', name: 'Top' }])).statusCode).toBe(
+      200,
+    );
+    const created = await post('/proposals', {
+      projectId: project.id,
+      expectedRevision: 1,
+      commands: proposed({ track }),
+      requestId: newId('req'),
+      rationale: 'Agent edit',
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json<{ proposal: Proposal }>().proposal.id;
+    expect((await edit(1, later({ track }))).statusCode).toBe(200);
+    const refused = await post(`/proposals/${id}/rebase`, { requestId: newId('req'), expectedRevision: 2 });
+    const current = (await app.inject(path)).json().project as Project;
+    return { app, dataDir, refused, current };
+  }
+
+  it('refuses a stale rename after the user renamed the project', async () => {
+    const { app, dataDir, refused, current } = await scenario(
+      () => [{ op: 'project.rename', name: 'Agent' }],
+      () => [{ op: 'project.rename', name: 'User' }],
+    );
+    try {
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().conflictIds).toHaveLength(1);
+      expect(current.name).toBe('User');
+      expect(current.revision).toBe(2);
+    } finally {
+      await app.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a caption added to a track the user hid since', async () => {
+    const caption = {
+      id: newId('clip'),
+      kind: 'caption',
+      start: 0,
+      length: 30,
+      text: 'Hi',
+    };
+    const { app, dataDir, refused, current } = await scenario(
+      ({ track }) => [{ op: 'clip.add', clip: { ...caption, trackId: track } }],
+      ({ track }) => [{ op: 'track.update', id: track, hidden: true }],
+    );
+    try {
+      expect(refused.json().error.code).toBe('STALE_REVISION');
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().conflictIds).toHaveLength(1);
+      expect(current.revision).toBe(2);
+      expect(Object.keys(current.clips)).toHaveLength(0);
+    } finally {
+      await app.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
 });

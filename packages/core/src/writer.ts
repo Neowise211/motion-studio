@@ -147,6 +147,8 @@ function run(
 
 function changedIds(before: Project, after: Project) {
   const ids = new Set<string>();
+  // Project-level fields have no id of their own: report the project id so rebase sees renames (also undo/redo).
+  if (before.name !== after.name) ids.add(after.id);
   for (const key of ['assets', 'components', 'clips', 'markers', 'transitions'] as const) {
     if (before[key] === after[key]) continue;
     for (const id of [...Object.keys(before[key]), ...Object.keys(after[key])]) {
