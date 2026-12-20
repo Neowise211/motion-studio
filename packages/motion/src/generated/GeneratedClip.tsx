@@ -79,11 +79,14 @@ function local(value: unknown, prefix: string) {
 // the cache lookup so two simultaneous uses never share an SVG id or asset map.
 export function sceneElement(node: SceneNode, assets: Assets, prefix: string, key = 0): ReactNode {
   const props: Record<string, unknown> = { key };
+  let style: Record<string, unknown> | undefined;
   for (const [name, value] of Object.entries(node.props)) {
     if (name === 'style' && typeof value === 'object') {
-      const style: Record<string, unknown> = {};
+      style = style ?? {};
       for (const [property, entry] of Object.entries(value)) style[property] = local(entry, prefix);
-      props.style = style;
+    } else if (name === 'mixBlendMode') {
+      style = style ?? {};
+      if (!Object.hasOwn(style, 'mixBlendMode')) style.mixBlendMode = value;
     } else if (name === 'src') {
       const id = String(value).slice(6);
       if (!Object.hasOwn(assets, id) || !assets[id]) throw new Error('Missing scene asset.');
@@ -93,6 +96,7 @@ export function sceneElement(node: SceneNode, assets: Assets, prefix: string, ke
       props[name === 'href' ? 'href' : 'xlinkHref'] = `#${prefix}${String(value).slice(1)}`;
     else props[name === 'stop-color' ? 'stopColor' : name] = local(value, prefix);
   }
+  if (style) props.style = style;
   if (node.type === 'img') {
     if (typeof props.src !== 'string') throw new Error('Missing scene asset.');
     return createElement(Img, props as { src: string });
