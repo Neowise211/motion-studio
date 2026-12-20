@@ -9,13 +9,17 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { ComparisonTable } from './ComparisonTable';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { MapRoute } from './MapRoute';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
+import { ProcessFlow } from './ProcessFlow';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { StatHighlight } from './StatHighlight';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  comparisonTable: define('comparisonTable', ComparisonTable),
+  processFlow: define('processFlow', ProcessFlow),
+  statHighlight: define('statHighlight', StatHighlight),
+  mapRoute: define('mapRoute', MapRoute),
 });
