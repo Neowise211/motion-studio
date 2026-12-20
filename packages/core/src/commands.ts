@@ -24,6 +24,8 @@ export const CommandSchema = z.discriminatedUnion('op', [
     /** Insert position in tracks (back to front). Default: on top. */
     index: z.number().int().min(0).optional(),
   }),
+  /** Reorder: the track ends at `index` in tracks (back to front), clamped to the last position. Locked tracks may move. */
+  z.strictObject({ op: z.literal('track.move'), id: IdSchema, index: z.number().int().min(0) }),
   z.strictObject({
     op: z.literal('track.update'),
     id: IdSchema,

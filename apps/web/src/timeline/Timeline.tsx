@@ -27,9 +27,57 @@ const switches = [
   ['muted', 'Mute', 'M2 8h4l5-4v12l-5-4H2z M14 7l5 6m0-6-5 6'],
   ['hidden', 'Hide', 'M1 10Q10-3 19 10Q10 23 1 10Z M13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
 ] as const;
-function Header({ track }: { track: Track }) {
+/** Rows include their keyframe lanes, front-most first. Clamp outside the list and ignore gaps. */
+export function trackIndexAt(rows: { id: string; top: number; bottom: number }[], ids: string[], y: number) {
+  const first = rows[0];
+  const last = rows.at(-1);
+  if (!first || !last) return -1;
+  if (y < first.top) return ids.indexOf(first.id);
+  if (y >= last.bottom) return ids.indexOf(last.id);
+  const hit = rows.find((r) => y >= r.top && y < r.bottom);
+  return hit ? ids.indexOf(hit.id) : -1;
+}
+function Header({ track, index, count }: { track: Track; index: number; count: number }) {
+  const drag = useRef<number | null>(null);
+  const move = (to: number) => {
+    if (to >= 0 && to < count && to !== index)
+      send([{ op: 'track.move', id: track.id, index: to }], 'Move track');
+  };
+  const drop = (y: number) => {
+    const ids = useEditor.getState().project?.tracks.map((t) => t.id) ?? [];
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-track-group]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.dataset.trackGroup ?? '', top: r.top, bottom: r.bottom };
+    });
+    move(trackIndexAt(rows, ids, y));
+  };
   return (
-    <div className="tl-header">
+    <div
+      className="tl-header"
+      role="toolbar"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the header is the keyboard target for Alt+Up/Down reordering
+      tabIndex={0}
+      data-dragging={drag.current !== null || undefined}
+      aria-label={`Track ${track.name}. Alt+Up or Alt+Down to reorder.`}
+      onKeyDown={(e) => {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        move(index + (e.key === 'ArrowUp' ? 1 : -1));
+      }}
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        drag.current = e.pointerId;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerUp={(e) => {
+        if (drag.current !== e.pointerId) return;
+        drag.current = null;
+        drop(e.clientY);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+    >
       <strong title={track.name}>{track.name}</strong>
       {switches.map(([field, label, path]) => (
         <button
@@ -349,13 +397,13 @@ function Board({ project }: { project: Project }) {
             <Ruler {...view} zoom={zoom} />
           </div>
           <Markers project={project} zoom={zoom} />
-          {tracks.map((track) => {
+          {tracks.map((track, displayIndex) => {
             const row = rows.get(track.id) ?? [];
             const f = floating?.clip;
             return (
-              <div key={track.id}>
+              <div key={track.id} data-track-group={track.id}>
                 <div className="tl-row" data-track={track.id} data-dim={track.hidden || track.muted}>
-                  <Header track={track} />
+                  <Header track={track} index={tracks.length - 1 - displayIndex} count={tracks.length} />
                   <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>
                     {visible(row, from, to).map((c) => (
                       <ClipView key={c.id} id={c.id} zoom={zoom} />
