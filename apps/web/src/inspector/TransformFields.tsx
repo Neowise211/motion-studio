@@ -10,6 +10,7 @@ import { useId, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { NumericInput } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
+import { KeyframeClipboardBar } from './KeyframeClipboardBar';
 
 const subscribe = (notify: () => void) => playhead.subscribe(notify);
 const snapshot = () => playhead.frame;
@@ -26,6 +27,7 @@ export function TransformFields({ clip }: { clip: Clip }) {
       <h3 className="motion-transform">
         Transform <small>{inside ? `Source ${at} f` : 'Outside clip'}</small>
       </h3>
+      <KeyframeClipboardBar clip={clip} />
       <div className="motion-channels">
         {ChannelSchema.options.map((channel) => {
           const label = channel === 'rotate' ? 'rotation' : channel;
