@@ -52,7 +52,7 @@ const scenes: Scene[] = [
       textColor: '#f4f4f6',
       mutedColor: '#9aa0ae',
       borderColor: '#343b4b',
-      content: '{mic video screen smile | hand} [[Huddle: On v]] (!Leave!)',
+      content: '{mic video screen smile | hand} [[Call: On v]] (!Leave!)',
     },
   },
   {
@@ -62,7 +62,7 @@ const scenes: Scene[] = [
       chrome: 'header',
       title: 'Thread',
       content:
-        '@avatar:3 **Priya** ~9:03 AM~ | Notes from the sync are in the doc.\n--- New\n@avatar:6 **Leo** ~9:10 AM~ | Thanks, adding my part now.\n[card :canvas: **Notes for July 8** ~Last viewed today~]',
+        '@avatar:3 **Priya** ~9:03 AM~ | Notes from the sync are in the doc.\n--- New\n@avatar:6 **Leo** ~9:10 AM~ | Thanks, adding my part now.\n[card :canvas: **Sprint notes** ~Last viewed today~]',
     },
   },
   {
@@ -72,7 +72,7 @@ const scenes: Scene[] = [
       chrome: 'window',
       title: 'Notes',
       content:
-        '# Notes for July 8\n:star: **Summary**\nShip the new onboarding flow, ping @Maya for copy.\n[x] Write the announcement\n[ ] Record the demo\n- Collect feedback from the beta group',
+        '# Sprint notes\n:star: **Summary**\nShip the new onboarding flow, ping @Maya for copy.\n[x] Write the announcement\n[ ] Record the demo\n- Collect feedback from the beta group',
     },
   },
   {

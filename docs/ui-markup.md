@@ -18,12 +18,12 @@ text and never throws. A literal `\n` in a single-line value is treated as a lin
 | `> Menu item` | Menu row |
 | `>> Highlighted menu item` | Menu row drawn in the accent colour |
 | `--- New` | Divider with a coloured label (`---` alone is a plain line) |
-| `[card :canvas: **Notes for July 8** ~Last viewed today~]` | Attachment card: icon, bold title, muted subtitle |
+| `[card :canvas: **Sprint notes** ~Last viewed today~]` | Attachment card: icon, bold title, muted subtitle |
 | `(Cancel) (*Start*) (!Leave!)` | Buttons on one row, pushed right. `*...*` primary (accent), `!...!` danger, plain is outlined |
 | `{minus plus \| pencil expand close}` | Icon toolbar (`\|` is a separator). Every word must be an icon name |
 | `[[Pill: Off v]]` | Pill badge; a trailing ` v` adds a chevron |
 
-A row made only of buttons, toolbars and pills may mix them: `{mic video screen} [[Huddle: On v]] (!Leave!)`.
+A row made only of buttons, toolbars and pills may mix them: `{mic video screen} [[Call: On v]] (!Leave!)`.
 
 ## Inline
 
@@ -73,7 +73,7 @@ You will stop getting messages from this channel. You can rejoin at any time.
 Call footer bar (`width` 980, `radius` 48, dark `background` `#1f2430`, light `textColor`):
 
 ```
-{mic video screen smile | hand} [[Huddle: On v]] (!Leave!)
+{mic video screen smile | hand} [[Call: On v]] (!Leave!)
 ```
 
 Thread panel with a card (`chrome` header, `title` "Thread"):
@@ -82,13 +82,13 @@ Thread panel with a card (`chrome` header, `title` "Thread"):
 @avatar:3 **Priya** ~9:03 AM~ | Notes from the sync are in the doc.
 --- New
 @avatar:6 **Leo** ~9:10 AM~ | Thanks, adding my part now.
-[card :canvas: **Notes for July 8** ~Last viewed today~]
+[card :canvas: **Sprint notes** ~Last viewed today~]
 ```
 
 Notes document (`chrome` window, `title` "Notes"):
 
 ```
-# Notes for July 8
+# Sprint notes
 :star: **Summary**
 Ship the new onboarding flow, ping @Maya for copy.
 [x] Write the announcement

@@ -80,7 +80,7 @@ it('renders rows at the last frame: message, mention, buttons, card, divider, ta
       '[ ] Open',
       '{mic | video}',
       '(Cancel) (*Go*) (!Leave!)',
-      '[[Huddle: On v]]',
+      '[[Call: On v]]',
     ].join('\n'),
   });
   for (const id of [

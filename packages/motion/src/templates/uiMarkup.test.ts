@@ -73,7 +73,7 @@ it('parses button, toolbar and pill rows including mixed bars', () => {
     kind: 'bar',
     items: [{ kind: 'pill', label: 'Plain', chevron: false }],
   });
-  const mixed = one('{mic video} [[Huddle v]] (!Leave!)');
+  const mixed = one('{mic video} [[Call v]] (!Leave!)');
   expect(mixed?.kind === 'bar' && mixed.items.map((i) => i.kind)).toEqual(['toolbar', 'pill', 'button']);
 });
 
@@ -87,10 +87,10 @@ it('falls back to plain text for malformed groups', () => {
 it('parses dividers and attachment cards', () => {
   expect(one('--- New')).toEqual({ kind: 'divider', label: 'New' });
   expect(one('---')).toEqual({ kind: 'divider', label: '' });
-  const card = one('[card :canvas: **Notes for July 8** ~Last viewed today~]');
+  const card = one('[card :canvas: **Sprint notes** ~Last viewed today~]');
   expect(card).toMatchObject({ kind: 'card', icon: 'canvas' });
   if (card?.kind === 'card') {
-    expect(spansText(card.title)).toBe('Notes for July 8');
+    expect(spansText(card.title)).toBe('Sprint notes');
     expect(spansText(card.subtitle)).toBe('Last viewed today');
   }
   expect(one('[card Plain title]')).toMatchObject({ kind: 'card', icon: 'doc' });
