@@ -2,6 +2,7 @@
 export * from './api';
 export * from './catalog';
 export * from './commands';
+export * from './designSystem';
 export * from './errors';
 export * from './fields';
 export * from './history';
