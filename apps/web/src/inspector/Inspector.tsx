@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { AudioFields } from './AudioFields';
+import { ClipTimingBar } from './ClipTimingBar';
 import { FieldsForm, type NumberKeying } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
 import { TransformFields } from './TransformFields';
@@ -153,6 +154,7 @@ export function Inspector() {
       </dl>
       {track?.locked && <p>Track locked</p>}
       <fieldset disabled={track?.locked} key={project.id + clip.id}>
+        <ClipTimingBar project={project} clip={clip} />
         {clip.kind === 'motion' && fields && (
           <MotionFields key={clip.component.id} projectId={project.id} clip={clip} fields={fields} />
         )}
