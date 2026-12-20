@@ -12,14 +12,30 @@ type Turn = {
   tools: string[];
   status: string;
   error?: string;
+  /** Epoch milliseconds when the turn started (for the elapsed timer). */
+  startedAt?: number;
+};
+type Saved = {
+  runId: string;
+  provider: string;
+  prompt: string;
+  text: string;
+  status: string;
+  error?: string;
 };
 type Status = Pick<Turn, 'text' | 'status' | 'error'>;
-async function api<T>(url: string, body?: unknown): Promise<T> {
+async function api<T>(url: string, body?: unknown, method?: string): Promise<T> {
   const response = await fetch(
     url,
     body === undefined
-      ? {}
-      : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      ? method
+        ? { method }
+        : {}
+      : {
+          method: method ?? 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
   );
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message ?? 'Request failed.');
@@ -29,6 +45,10 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
 type Attached = { name: string; size: number; preview: string };
 const IMAGE = /^image\/(png|jpeg|webp|gif)$/;
 const MAX_IMAGES = 8;
+const clock = (ms: number) => {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
 
 export function ChatPanel() {
   const id = useEditor((s) => s.project?.id);
@@ -51,6 +71,8 @@ function Chat({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState('');
   const [files, setFiles] = useState<Attached[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [limit, setLimit] = useState<{ minutes: number; source: string }>();
+  const [now, setNow] = useState(() => Date.now());
   const picker = useRef<HTMLInputElement>(null);
   const preview = useEditor((s) => s.previewProposal);
   const setPreview = useEditor((s) => s.setPreviewProposal);
@@ -58,6 +80,7 @@ function Chat({ projectId }: { projectId: string }) {
   const log = useRef<HTMLDivElement>(null);
   const early = useRef(new Map<string, string[]>());
   const last = turns.at(-1);
+  const running = active?.runId;
   const refresh = useRef<() => void>(() => {});
   useEffect(() => {
     const stream = new EventSource(`${root}/events`);
@@ -65,6 +88,21 @@ function Chat({ projectId }: { projectId: string }) {
     const report = (e: Error) => {
       if (!disposed) setError(e.message);
     };
+    api<{ minutes: number; source: string }>('/api/settings/agent')
+      .then((value) => !disposed && setLimit(value))
+      .catch(() => {});
+    // The conversation is kept on the server (also across restarts) until "New conversation".
+    api<{ turns: Saved[] }>(`${root}/chat/history`)
+      .then(({ turns }) => {
+        if (disposed) return;
+        setTurns((list) => [
+          ...turns
+            .filter((t) => !list.some((x) => x.runId === t.runId))
+            .map((t) => ({ ...t, label: t.provider, tools: [] })),
+          ...list,
+        ]);
+      })
+      .catch(() => {});
     api<{ agents: AgentInfo[] }>('/api/agents')
       .then(({ agents }) => {
         if (disposed) return;
@@ -120,8 +158,12 @@ function Chat({ projectId }: { projectId: string }) {
       stream.close();
     };
   }, [root, setPreview]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
   // Reconcile fast completions and missed SSE messages after reconnect.
-  const running = active?.runId;
   useEffect(() => {
     if (!running) return;
     let disposed = false;
@@ -196,6 +238,7 @@ function Chat({ projectId }: { projectId: string }) {
           label: agent.label,
           text: '',
           status: 'running',
+          startedAt: Date.now(),
           tools: early.current.get(runId) ?? [],
         },
       ]);
@@ -234,7 +277,29 @@ function Chat({ projectId }: { projectId: string }) {
       setBusy('');
     }
   }
+  async function newConversation() {
+    if (active) return;
+    try {
+      await api(`${root}/chat`, undefined, 'DELETE');
+      setTurns([]);
+      early.current.clear();
+      setError('');
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function saveLimit(minutes: number) {
+    setError('');
+    try {
+      setLimit(await api(`/api/settings/agent`, { agentTurnMinutes: minutes }, 'PUT'));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   function card(p: Proposal) {
+    const number = proposals.findIndex((item) => item.id === p.id) + 1;
+    const base = p.baseProposalId ? proposals.find((item) => item.id === p.baseProposalId) : undefined;
+    const waiting = base?.status === 'pending';
     const count = p.changedIds.filter((id) => id.startsWith('clip_')).length;
     const showing = preview?.id === p.id;
     const turn = turns.find((t) => t.runId === p.runId);
@@ -246,6 +311,12 @@ function Chat({ projectId }: { projectId: string }) {
           </strong>
           <span>{showing ? 'Previewing' : p.status}</span>
         </header>
+        {p.baseProposalId && (
+          <small className="ms-chain">
+            #{number} · after proposal #{proposals.findIndex((item) => item.id === p.baseProposalId) + 1}
+            {waiting ? ' (apply it first)' : ''}
+          </small>
+        )}
         <p>{p.rationale}</p>
         {p.status === 'pending' && (
           <div className="ms-actions">
@@ -255,7 +326,8 @@ function Chat({ projectId }: { projectId: string }) {
             <button
               type="button"
               className="ms-send"
-              disabled={!!busy}
+              disabled={!!busy || waiting}
+              title={waiting ? 'Apply the proposal this one builds on first' : undefined}
               onClick={() => void decide(p, 'apply')}
             >
               Apply
@@ -289,6 +361,9 @@ function Chat({ projectId }: { projectId: string }) {
     <section className="ms-chat" aria-label="Agent chat">
       <header>
         <strong>Agent chat</strong>
+        <button type="button" disabled={!!active || !turns.length} onClick={() => void newConversation()}>
+          New conversation
+        </button>
         <select
           aria-label="Agent"
           value={provider}
@@ -303,6 +378,30 @@ function Chat({ projectId }: { projectId: string }) {
           ))}
         </select>
       </header>
+      <details className="ms-settings">
+        <summary>Settings</summary>
+        <label>
+          Turn limit (minutes)
+          <input
+            type="number"
+            min={1}
+            max={60}
+            step={1}
+            aria-label="Agent turn limit in minutes"
+            key={limit?.minutes}
+            defaultValue={limit?.minutes ?? 3}
+            disabled={limit?.source === 'env'}
+            onBlur={(e) => {
+              const minutes = Number(e.target.value);
+              if (Number.isInteger(minutes) && minutes !== limit?.minutes) void saveLimit(minutes);
+            }}
+          />
+        </label>
+        <small>
+          1 to 60. A turn that runs longer is stopped.
+          {limit?.source === 'env' ? ' Set by MOTION_AGENT_TURN_MINUTES.' : ''}
+        </small>
+      </details>
       <div ref={log} role="log" className="ms-messages">
         {!turns.length && !proposals.length && (
           <div className="ms-help">
@@ -323,6 +422,13 @@ function Chat({ projectId }: { projectId: string }) {
                 <code key={name}>{name}</code>
               ))}
             </div>
+            {t.status === 'running' && t.startedAt && (
+              <small className="ms-elapsed">
+                Elapsed
+                {clock(now - t.startedAt)}
+                {limit ? ` of ${limit.minutes}:00` : ''}
+              </small>
+            )}
             <p>{t.error || t.text || (t.status === 'running' ? 'Reading timeline…' : t.status)}</p>
             {proposals.filter((p) => p.runId === t.runId).map(card)}
           </div>
@@ -398,7 +504,7 @@ function Chat({ projectId }: { projectId: string }) {
                 void api(`${root}/chat/${active.runId}/cancel`, {}).catch((e) => setError(e.message))
               }
             >
-              Cancel
+              Stop
             </button>
           ) : (
             <button

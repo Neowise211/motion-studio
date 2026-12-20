@@ -14,9 +14,11 @@ import { ChatBodySchema, newId, type ServerEvent } from '@motion-studio/core';
 import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { grant } from '../mcp';
-import { failure, toolPort } from '../proposals';
+import { failure, proposalStatuses, toolPort } from '../proposals';
 import { ATTACHMENT_MIME, attachmentsFor, MAX_ATTACHMENT_BYTES } from './attachments';
+import { ChatHistory, historyFor } from './history';
 import { retainFinished } from './retention';
+import { MAX_TURN_MINUTES, MIN_TURN_MINUTES, turnMinutes, writeTurnMinutes } from './settings';
 
 async function settings(ctx: ServerContext): Promise<EndpointConfig | undefined> {
   const configured = ctx.options.agents?.openai;
@@ -46,6 +48,9 @@ type Run = {
   text: string;
   proposalIds: string[];
   error?: string;
+  /** Epoch milliseconds when the turn started, and how long it may run. */
+  startedAt: number;
+  deadlineMs: number;
 };
 type Params = { projectId: string; runId: string };
 export const registerAgents: RouteModule = async (app, ctx) => {
@@ -58,10 +63,27 @@ export const registerAgents: RouteModule = async (app, ctx) => {
   ];
   const runs = new Map<string, { projectId: string; run: Run; cancel: () => void }>();
   const finished = retainFinished(runs);
+  const attachments = attachmentsFor(ctx.dataDir);
+  const conversations = new ChatHistory(join(ctx.dataDir, 'projects'));
   app.addHook('onClose', async () => {
     for (const entry of runs.values()) entry.cancel();
+    await conversations.flush();
   });
-  const attachments = attachmentsFor(ctx.dataDir);
+  app.get('/api/settings/agent', async () => turnMinutes(ctx));
+  app.put('/api/settings/agent', async (req, reply) => {
+    const parsed = z
+      .strictObject({ agentTurnMinutes: z.number().int().min(MIN_TURN_MINUTES).max(MAX_TURN_MINUTES) })
+      .safeParse(req.body);
+    if (!parsed.success)
+      return failure(
+        reply,
+        422,
+        'INVALID_INPUT',
+        `Enter a whole number of minutes from ${MIN_TURN_MINUTES} to ${MAX_TURN_MINUTES}.`,
+      );
+    await writeTurnMinutes(ctx.dataDir, parsed.data.agentTurnMinutes);
+    return turnMinutes(ctx);
+  });
   // Reference images for the chat: raw image bytes, stored in the project data dir (not as assets).
   await app.register(async (uploads) => {
     uploads.removeAllContentTypeParsers();
@@ -121,11 +143,20 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     );
     await attachments.sweep(projectId);
     const runId = newId('run');
-    const run: Run = { runId, status: 'running', text: '', proposalIds: [] };
+    const deadlineMs = (await turnMinutes(ctx)).minutes * 60_000;
+    const earlier = historyFor(await conversations.load(projectId), proposalStatuses(ctx, projectId));
+    const run: Run = {
+      runId,
+      status: 'running',
+      text: '',
+      proposalIds: [],
+      startedAt: Date.now(),
+      deadlineMs,
+    };
     const controller = new AbortController();
     const { signal } = controller;
     const publish = (event: ServerEvent) => ctx.publish(projectId, event);
-    const finish = (status: Run['status'], failure?: AgentFailure) => {
+    const finish = (status: Exclude<Run['status'], 'running'>, failure?: AgentFailure) => {
       if (run.status !== 'running') return;
       run.status = status;
       finished(runId);
@@ -136,6 +167,18 @@ export const registerAgents: RouteModule = async (app, ctx) => {
         run.error = message;
         publish({ type: 'chat.error', runId, code, message });
       }
+      void conversations
+        .append(projectId, {
+          runId,
+          at: new Date().toISOString(),
+          provider,
+          prompt,
+          text: run.text,
+          status,
+          proposalIds: run.proposalIds,
+          ...(run.error ? { error: run.error } : {}),
+        })
+        .catch((error) => app.log.warn({ runId, error: String(error) }, 'Could not save chat history'));
       publish({ type: 'chat.done', runId });
     };
     runs.set(runId, { projectId, run, cancel: () => finish('cancelled') });
@@ -151,11 +194,19 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       },
     });
     async function start(agent: AgentAdapter, revision: number) {
-      const timeout = setTimeout(() => finish('error', new AgentFailure('TIMEOUT', 'deadline')), 180000);
+      const timeout = setTimeout(() => finish('error', new AgentFailure('TIMEOUT', 'deadline')), deadlineMs);
       try {
         signal.throwIfAborted();
         const mcp = grant(ctx, tools, signal);
-        const turn = { runId, projectId, revision, prompt, history: [], attachments: attached };
+        const turn = {
+          runId,
+          projectId,
+          revision,
+          prompt,
+          history: earlier,
+          deadlineMs,
+          attachments: attached,
+        };
         const failedTools = new Set<string>();
         for await (const event of agent.run(turn, { tools, mcp }, signal)) {
           signal.throwIfAborted();
@@ -187,6 +238,18 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     }
     setImmediate(() => void start(adapter, state.project.revision));
     return { runId };
+  });
+  app.get<{ Params: { projectId: string } }>(`${path}/history`, async (req, reply) => {
+    if (!(await ctx.store.get(req.params.projectId)))
+      return failure(reply, 404, 'NOT_FOUND', 'Unknown project.');
+    return { turns: await conversations.load(req.params.projectId) };
+  });
+  // "New conversation": the next turn starts without history.
+  app.delete<{ Params: { projectId: string } }>(path, async (req, reply) => {
+    if (!(await ctx.store.get(req.params.projectId)))
+      return failure(reply, 404, 'NOT_FOUND', 'Unknown project.');
+    await conversations.clear(req.params.projectId);
+    return { turns: [] };
   });
   for (const cancel of [false, true]) {
     app.route<{ Params: Params }>({

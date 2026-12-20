@@ -208,3 +208,55 @@ it('sends only the current run’s preview as an image to a compatible endpoint'
   expect(requests[4]).toContain(`data:image/png;base64,${png.toString('base64')}`);
   expect(requests[4]).not.toContain('pngBase64');
 });
+
+async function decide(proposalId: string, action: 'apply' | 'reject') {
+  const { revision } = (await app.inject(`/api/projects/${project.id}`)).json().project;
+  const response = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/proposals/${proposalId}/${action}`,
+    payload: action === 'apply' ? { requestId: newId('req'), expectedRevision: revision } : {},
+  });
+  expect(response.statusCode).toBe(200);
+}
+it('renders the committed project for an applied proposal and says so', async () => {
+  const still = vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(png);
+  const proposalId = await propose();
+  await decide(proposalId, 'apply');
+  const result = await preview({ proposalId, frame: 10 });
+  expect(result.isError).toBeUndefined();
+  expect(result.structuredContent.note).toMatch(/already applied; showing the current timeline/);
+  expect(result.structuredContent.revision).toBe(1);
+  expect(result.content[0].text).toContain('already applied');
+  expect(Object.keys(still.mock.calls[0]?.[0].clips ?? {})).toHaveLength(1);
+});
+it('names the status of a rejected or stale proposal and what to do', async () => {
+  const still = vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(png);
+  const rejected = await propose();
+  await decide(rejected, 'reject');
+  const first = await preview({ proposalId: rejected });
+  expect(first.isError).toBe(true);
+  expect(first.content[0].text).toMatch(/rejected.*Propose again/);
+  const stale = await propose();
+  await rename();
+  const second = await preview({ proposalId: stale });
+  expect(second.isError).toBe(true);
+  expect(second.content[0].text).toMatch(/stale.*timeline_summary.*propose again/);
+  expect(still).not.toHaveBeenCalled();
+});
+it('returns the real message of a render failure the agent can fix, and logs it', async () => {
+  vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(png);
+  const warn = vi.spyOn(app.log, 'warn');
+  const range = await preview({ frame: 100000 });
+  expect(range.isError).toBe(true);
+  expect(range.content[0].text).toBe('Choose a frame inside the timeline.');
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ message: range.content[0].text }),
+    'frame_preview failed',
+  );
+  vi.spyOn(RenderEngine.prototype, 'still').mockRejectedValue(
+    new Error('Generated clip clip_a at frame 3 failed. Scene threw: boom'),
+  );
+  const scene = await preview();
+  expect(scene.isError).toBe(true);
+  expect(scene.content[0].text).toBe('Scene threw: boom');
+});
