@@ -85,6 +85,7 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'guide_read',
       'image_generate',
       'motion_read',
+      'project_audit',
       'proposal_read',
       'timeline_read',
       'timeline_summary',

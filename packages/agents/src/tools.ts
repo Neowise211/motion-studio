@@ -3,6 +3,7 @@
 // There is deliberately no edit_apply, edit_undo or export tool for agents. Owner: lane H.
 import {
   type Asset,
+  type AuditResult,
   CommandSchema,
   IdSchema,
   type Project,
@@ -26,6 +27,8 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  // N18: static visual/timing quality audit.
+  'project_audit',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +85,8 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Run the fast static visual and timing quality audit on a project (read-only). */
+  project_audit: z.strictObject({ projectId: IdSchema }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +174,7 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  project_audit: AuditResult;
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +199,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  project_audit:
+    'Run a fast static visual and timing quality audit (tiny text, tiny UI panels, safe-area clipping, dead static stretches, camera layer order, WCAG contrast, 1-3 frame background gaps). Returns {score, grade, issues, summary} with fix hints. Read-only; call before rendering to catch ugly defaults instantly.',
 };
 
 export { CommandSchema };

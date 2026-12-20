@@ -1,9 +1,12 @@
 import {
+  auditProject,
   BatchSchema,
+  buildReframeCommands,
   CreateProjectBodySchema,
   initialState,
   type ProjectResponse,
   type ProjectState,
+  ReframePlanBodySchema,
   UndoBodySchema,
 } from '@motion-studio/core';
 import type { FastifyInstance } from 'fastify';
@@ -31,6 +34,15 @@ export function registerProjects(app: FastifyInstance, store: DiskStore) {
   app.get<Route>('/api/projects/:projectId', async (request) =>
     response(await store.require(request.params.projectId)),
   );
+  app.get<Route>('/api/projects/:projectId/audit', async (request) => {
+    const { project } = await store.require(request.params.projectId);
+    return auditProject(project);
+  });
+  app.post<Route>('/api/projects/:projectId/reframe-plan', async (request) => {
+    const { targetPreset } = ReframePlanBodySchema.parse(request.body);
+    const { project } = await store.require(request.params.projectId);
+    return buildReframeCommands(project, targetPreset);
+  });
   app.post<Route>('/api/projects/:projectId/edits', async (request) => {
     const batch = BatchSchema.parse(request.body);
     if (batch.projectId !== request.params.projectId)

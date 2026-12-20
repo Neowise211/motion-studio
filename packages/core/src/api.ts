@@ -13,6 +13,8 @@ export const ROUTES = {
   listProjects: 'GET /api/projects',
   createProject: 'POST /api/projects',
   getProject: 'GET /api/projects/:projectId',
+  auditProject: 'GET /api/projects/:projectId/audit',
+  reframePlan: 'POST /api/projects/:projectId/reframe-plan',
   edits: 'POST /api/projects/:projectId/edits',
   undo: 'POST /api/projects/:projectId/undo',
   redo: 'POST /api/projects/:projectId/redo',
@@ -47,6 +49,10 @@ export const ROUTES = {
 export const CreateProjectBodySchema = z.strictObject({
   name: z.string().min(1).max(100),
   preset: PresetSchema,
+});
+
+export const ReframePlanBodySchema = z.strictObject({
+  targetPreset: PresetSchema,
 });
 
 export const ProjectResponseSchema = z.object({

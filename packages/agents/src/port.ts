@@ -1,4 +1,5 @@
 import {
+  auditProject,
   BUILTIN_CATALOG,
   fieldsFor,
   type Project,
@@ -223,6 +224,7 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'project_audit') return auditProject(project);
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,
