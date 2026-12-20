@@ -39,3 +39,19 @@ it.each([0, 3, 4, 6, 8, 9, 12])('glitch filters only the middle third, frame %i'
     { opacity: frame / 12, filter: active ? 'url(#b)' : undefined },
   ]);
 });
+
+it.each([
+  [0, 0, -90, 1],
+  [6, 45, -45, 0.92],
+  [12, 90, 0, 1],
+] as const)('flip turns both layers at frame %i', (frame, left, right, scale) => {
+  const poses = styles('flip', frame);
+  for (const [i, angle] of [left, right].entries()) {
+    const tilt = angle ? ` perspective(3200px) rotateX(0deg) rotateY(${angle}deg)` : '';
+    expect(poses[i]).toEqual({
+      transform: `scale(${scale})${tilt}`,
+      opacity: i ? frame / 12 : 1 - frame / 12,
+      backfaceVisibility: 'hidden',
+    });
+  }
+});

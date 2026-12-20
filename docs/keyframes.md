@@ -8,7 +8,7 @@ outside the keyed range the end values hold.
 
 `key.set` and `key.remove` take a `channel`:
 
-- Transform channels: `x`, `y`, `scale`, `rotate`, `opacity`, `volume`.
+- Transform channels: `x`, `y`, `scale`, `rotate`, `rotateX`, `rotateY`, `opacity`, `volume`.
 - `prop:<fieldName>`: any **number** field of a motion clip's component (builtin, template or generated), for example
   `prop:amplitude` on a waveform, `prop:fontSize` on a text template or `prop:reveal` on a halftone.
 
@@ -41,3 +41,17 @@ Remove a key:
 ```
 
 Keys use source frames. If a clip starts at `in: 30`, its first visible frame is key `at: 30`.
+
+## 3D flip
+
+Both axes use degrees, default to zero and share a fixed 3200 px perspective. Back faces are hidden.
+For two adjacent clips with zero source offsets, key a 21-frame waveform's `rotateY` from 0 at frame 0
+to 90 at frame 20. Start the poster at timeline frame 21 and key its `rotateY` from -90 at source frame 0
+to 0 at source frame 20. Use `rotateX` for a vertical turn.
+
+For an automatic horizontal turn, overlap the clips by 25 frames and include this command in the same
+batch. Omit the manual rotation keys because the transition also rotates each layer.
+
+```json
+{"op":"transition.set","transition":{"id":"trn_flip","left":"clip_wave","right":"clip_poster","frames":25,"kind":"flip"}}
+```

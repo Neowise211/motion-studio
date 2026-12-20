@@ -31,7 +31,16 @@ afterEach(cleanup);
 
 const key = (
   id: string,
-  channel: 'x' | 'y' | 'scale' | 'opacity' | 'rotate' | 'prop:originX' | 'prop:originY',
+  channel:
+    | 'x'
+    | 'y'
+    | 'scale'
+    | 'opacity'
+    | 'rotate'
+    | 'rotateX'
+    | 'rotateY'
+    | 'prop:originX'
+    | 'prop:originY',
   at: number,
   value: number,
 ): Command => ({
@@ -380,4 +389,20 @@ describe('transition rendering', () => {
     expect(rounded(transitionStyle('wave', 5))).toBe(rounded(waveClipPath(0.5)));
     expect(rounded(transitionStyle('wave', 10))).toBe(rounded(waveClipPath(1)));
   });
+});
+
+it('interpolates both 3D axes on the source clock and leaves flat clips unchanged', () => {
+  const project = build([
+    caption('clip_a', 'trk_below', 'card'),
+    key('clip_a', 'rotateX', 0, 0),
+    key('clip_a', 'rotateX', 98, 30),
+    key('clip_a', 'rotateY', 0, 0),
+    key('clip_a', 'rotateY', 98, -90),
+  ]);
+  at(project, 0);
+  expect(chain('card')).toEqual([own]);
+  at(project, 49);
+  expect(chain('card')).toEqual([`${own} perspective(3200px) rotateX(15deg) rotateY(-45deg)`]);
+  at(project, 99);
+  expect(chain('card')).toEqual([`${own} perspective(3200px) rotateX(30deg) rotateY(-90deg)`]);
 });
