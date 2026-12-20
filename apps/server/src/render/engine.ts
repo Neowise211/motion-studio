@@ -73,12 +73,14 @@ export class RenderEngine {
     this.stills.clear();
     await this.dropBrowser();
   }
-  private sharedBrowser() {
-    this.browser ??= openBrowser('chrome', { chromiumOptions: {}, logLevel: 'error' });
-    this.browser.catch(() => {
-      this.browser = undefined;
-    });
-    return this.browser;
+  private async withRecovery<T>(render: () => Promise<T>) {
+    try {
+      return await render();
+    } catch (error) {
+      // A crashed or cancelled render may leave Chrome in a bad state. Start clean next time.
+      await this.dropBrowser();
+      throw error;
+    }
   }
   private async dropBrowser() {
     const pending = this.browser;
@@ -90,12 +92,13 @@ export class RenderEngine {
       await this.close();
       this.bundle = { digest, url: await bundle({ entryPoint }) };
     }
+    this.browser ??= openBrowser('chrome', { chromiumOptions: {}, logLevel: 'error' });
     const inputProps = { project, assetUrls };
     const options = {
       serveUrl: this.bundle.url,
       inputProps,
       cancelSignal: this.signal.cancelSignal,
-      puppeteerInstance: await this.sharedBrowser(),
+      puppeteerInstance: await this.browser,
     };
     const composition = await selectComposition({ ...options, id: TIMELINE_COMPOSITION_ID });
     return { ...options, composition };
@@ -108,12 +111,14 @@ export class RenderEngine {
       .digest('hex');
     const cached = this.stills.get(key);
     if (cached) return cached;
-    const options = await this.prepare(project, assetUrls, digest);
-    const { buffer } = await renderStill({ ...options, frame, scale, imageFormat: 'png' });
-    if (!buffer) throw new Error('Missing still');
-    if (this.stills.size >= 8) this.stills.delete(this.stills.keys().next().value as string);
-    this.stills.set(key, buffer);
-    return buffer;
+    return this.withRecovery(async () => {
+      const options = await this.prepare(project, assetUrls, digest);
+      const { buffer } = await renderStill({ ...options, frame, scale, imageFormat: 'png' });
+      if (!buffer) throw new Error('Missing still');
+      if (this.stills.size >= 8) this.stills.delete(this.stills.keys().next().value as string);
+      this.stills.set(key, buffer);
+      return buffer;
+    });
   }
   async video(
     project: Project,
@@ -121,9 +126,9 @@ export class RenderEngine {
     outputLocation: string,
     progress: (value: number, encoding: boolean) => void,
   ) {
-    const options = await this.prepare(project, assetUrls, await codeDigest());
-    progress(0, false);
-    try {
+    return this.withRecovery(async () => {
+      const options = await this.prepare(project, assetUrls, await codeDigest());
+      progress(0, false);
       // Every frame is rendered at full quality, in order of the timeline. Only the worker count varies.
       await renderMedia({
         ...options,
@@ -133,10 +138,6 @@ export class RenderEngine {
         concurrency: renderConcurrency(),
         onProgress: ({ progress: value, stitchStage }) => progress(value, stitchStage === 'muxing'),
       });
-    } catch (error) {
-      // A crashed or cancelled render may leave Chrome in a bad state. Start clean next time.
-      await this.dropBrowser();
-      throw error;
-    }
+    });
   }
 }

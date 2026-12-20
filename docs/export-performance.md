@@ -2,7 +2,7 @@
 
 Export uses Remotion with these settings. Frames are never skipped and quality never drops, so output matches the Player frame for frame.
 
-- **Worker count.** Default is half the CPU cores, between 1 and 6. Override with `MOTION_RENDER_CONCURRENCY` (a whole number, 1 to 16). Invalid values fall back to the default.
+- **Worker count.** Default is half the CPU cores, between 1 and 6. Override with `MOTION_RENDER_CONCURRENCY` (a positive whole number). Values above 16 are capped at 16. Empty, fractional, zero, negative and nonnumeric inputs use the default.
 - **Reuse.** The server keeps one bundle (keyed by a hash of the source) and one headless Chrome for all stills and exports. Chrome is restarted after a failed render.
 - **Assets.** Render asset URLs are one-off capabilities, so they are served with `Cache-Control: private, max-age=3600` and Chrome reads each image once per job instead of once per frame.
 - **Sandbox samples.** `createCachedSceneRunner` already caches the scene tree per (compiled definition, input) inside each render page.

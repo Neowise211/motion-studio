@@ -10,7 +10,7 @@ export function defaultConcurrency(cpuCount: number) {
 }
 
 /**
- * `MOTION_RENDER_CONCURRENCY` must be a whole number from 1 to 16. Anything else
+ * `MOTION_RENDER_CONCURRENCY` accepts positive whole numbers and caps them at 16. Other inputs
  * (empty, fractional, zero, negative, text) falls back to the default.
  */
 export function parseConcurrency(raw: string | undefined, cpuCount: number) {

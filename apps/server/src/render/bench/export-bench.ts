@@ -13,6 +13,7 @@ import { deflateSync } from 'node:zlib';
 import { type AnyCommand, FPS, newId } from '@motion-studio/core';
 import { createApp } from '../../app';
 import { renderConcurrency } from '../engine';
+import { waitForExport } from './poll';
 
 if (process.env.MOTION_RENDER_TESTS !== '1') {
   console.log('Skipped. Set MOTION_RENDER_TESTS=1 to run the export benchmark.');
@@ -208,35 +209,19 @@ async function main() {
     const runs: Record<string, number>[] = [];
     for (let round = 0; round < Number(process.env.MOTION_BENCH_RUNS ?? 2); round++) {
       const started = Date.now();
-      const { jobId } = (
-        await app.inject({
-          method: 'POST',
-          url: `${base}/exports`,
-          headers,
-          payload: {
-            expectedRevision: revision,
-            requestId: newId('req'),
-            format: 'mp4',
-          },
-        })
-      ).json();
-      let status: { phase: string; progress: number; etaSeconds?: number; outputPath?: string } = {
-        phase: 'queued',
-        progress: 0,
-      };
-      let firstRender = 0;
-      let sawEta = false;
-      const etas: number[] = [];
-      while (!['done', 'error', 'cancelled'].includes(status.phase)) {
-        await new Promise((r) => setTimeout(r, 250));
-        status = (await app.inject({ url: `${base}/exports/${jobId}`, headers })).json();
-        if (status.phase === 'rendering' && !firstRender) firstRender = Date.now();
-        if (status.etaSeconds !== undefined) {
-          sawEta = true;
-          etas.push(status.etaSeconds);
-        }
-      }
-      if (status.phase !== 'done') throw new Error(`export ended as ${status.phase}`);
+      const start = await app.inject({
+        method: 'POST',
+        url: `${base}/exports`,
+        headers,
+        payload: {
+          expectedRevision: revision,
+          requestId: newId('req'),
+          format: 'mp4',
+        },
+      });
+      const { outputPath, firstRender, firstEta } = await waitForExport(start, async (jobId) =>
+        app.inject({ url: `${base}/exports/${jobId}`, headers }),
+      );
       const total = (Date.now() - started) / 1000;
       const render = (Date.now() - (firstRender || started)) / 1000;
       const frames = Number(
@@ -250,7 +235,7 @@ async function main() {
           'stream=nb_read_frames',
           '-of',
           'csv=p=0',
-          status.outputPath as string,
+          outputPath,
         ])
           .toString()
           .trim(),
@@ -261,7 +246,7 @@ async function main() {
         renderSeconds: Number(render.toFixed(1)),
         msPerFrame: Number(((render * 1000) / length).toFixed(1)),
         frames,
-        firstEta: sawEta ? (etas[0] ?? -1) : -1,
+        firstEta: firstEta ?? -1,
       });
       console.log(JSON.stringify(runs.at(-1)));
     }
