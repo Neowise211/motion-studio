@@ -70,7 +70,7 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
           return {
             messages: [
               ...messages,
-              { role: 'user', content: [{ type: 'image', image, mediaType: 'image/png' }] },
+              { role: 'user', content: [{ type: 'file', data: image, mediaType: 'image/png' }] },
             ],
           };
         },
