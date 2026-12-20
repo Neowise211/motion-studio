@@ -59,6 +59,16 @@ Ids below exist on main unless marked. If `catalog_search` does not list an id, 
 - Audio and beat markers: audio clips go on an audio track; markers give cut points. Place scene starts on markers when the music has a beat.
 - Reference images the user attached: listed in the prompt; call `attachment_read` to see them.
 
+## Layout recipes on 1920x1080
+
+All coordinates are frame pixels from the centre `(0, 0)` with positive `y` pointing down (`x` in `-960..960`, `y` in `-540..540`).
+
+- **Split screen:** two full-width `shape` clips with `kind: "band"` — top band at `y: -280`, `height: 520` (spans `-540` to `-20`) and bottom band at `y: 280`, `height: 520` (spans `20` to `540`) — plus a horizontal divider `shape` at `y: 0` (`kind: "line"`, `width: 1920`, `height: 4`, or `kind: "band"` with `height: 40` to fill the seam flush).
+- **Two covers with a centred line between them:** left and right covers (`imageCard` or `posterArt`) at `x: -560` and `x: 560`, `y: 0`, `height: 520` (width `380-420` px leaves ~700 px clear in the middle). Place a short `typeText` line at `x: 0`, `y: 0`, `fontSize: 96`, `align: "center"`.
+- **Avatar left and right of a headline:** two `avatar` clips with `size: 150` at `x: -620` and `x: 620`, `y: 0` (leaving ~1090 px between them; set `speaking` outward or `"none"` so waveforms stay clear). Place a short `typeText` headline at `x: 0`, `y: 0`, `fontSize: 100`, `align: "center"`.
+- **Window centred with a headline above:** `typeText` headline at `x: 0`, `y: -420`, `fontSize: 96`, `vertical: "center"`, `align: "center"`, and an `appWindow` (or `uiPanel`) at `x: 0`, `y: 60`, `width: 1300`, `height: 700` (spans `y -290` to `410`, leaving room below the headline).
+- **Typed headline that shrinks to the top:** start a `typeText` clip (`mode: "type"`, `fontSize: 96`) at `y: 0`, `scale: 1`, let typing finish at least `0.3 s` (9 frames at 30 fps) before moving, then keyframe both channels with `key.set` using `ease: "backOut"` on the starting key (keys take source frames, and the left key sets the curve to the next key): `scale` from `{ at: 45, value: 1, ease: "backOut" }` to `{ at: 65, value: 0.65, ease: "linear" }` and `y` from `{ at: 45, value: 0, ease: "backOut" }` to `{ at: 65, value: -400, ease: "linear" }`.
+
 ## Keyframes
 
 `key.set` animates clip channels `x`, `y`, `scale`, `rotate`, `opacity`, `volume`. Key times are in source frames (`clip.in` plus frames from the clip start). The ease on a key shapes the motion to the next key. Names: see `reference.easings`.
