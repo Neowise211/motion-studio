@@ -7,6 +7,10 @@ type Job = Status & {
   projectId: string;
   name: string;
   revision: number;
+  format: api.ExportFormat;
+  quality?: api.ExportQuality;
+  fromFrame?: number;
+  toFrame?: number;
   jobId?: string;
   reconnecting?: boolean;
 };
@@ -58,11 +62,19 @@ export function createExportTracker() {
     const job = current();
     if (job?.projectId === projectId && job.jobId === event.jobId) update(job, event);
   }
-  async function start(project: Project) {
+  async function start(project: Project, options?: api.ExportOptions) {
+    const format = options?.format ?? 'mp4';
+    const quality = options?.quality;
+    const fromFrame = options?.fromFrame;
+    const toFrame = options?.toFrame;
     const pending: Job = {
       projectId: project.id,
       name: project.name,
       revision: project.revision,
+      format,
+      ...(quality ? { quality } : {}),
+      ...(fromFrame !== undefined ? { fromFrame } : {}),
+      ...(toFrame !== undefined ? { toFrame } : {}),
       phase: 'queued',
       progress: 0,
     };
@@ -71,7 +83,10 @@ export function createExportTracker() {
       const { jobId } = await api.startExport(project.id, {
         expectedRevision: project.revision,
         requestId: newId('req'),
-        format: 'mp4',
+        format,
+        ...(quality && quality !== 'standard' ? { quality } : {}),
+        ...(fromFrame !== undefined ? { fromFrame } : {}),
+        ...(toFrame !== undefined ? { toFrame } : {}),
       });
       if (current() !== pending) return;
       const job = { ...pending, jobId };

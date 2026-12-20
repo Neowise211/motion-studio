@@ -142,11 +142,32 @@ export const framePreview = async (
   id: string,
   body: { frame: number; scale?: number; proposalId?: string },
 ) => (await request(`${projectPath(id)}/frame`, post(body))).blob();
-export const startExport = (id: string, body: RevisionRequest & { format: 'mp4' }) =>
+export type ExportFormat = 'mp4' | 'webm' | 'gif';
+export type ExportQuality = 'draft' | 'standard' | 'high';
+export type ExportOptions = {
+  format?: ExportFormat;
+  quality?: ExportQuality;
+  fromFrame?: number;
+  toFrame?: number;
+};
+export type ExportRecord = {
+  filename: string;
+  format: ExportFormat;
+  quality?: ExportQuality;
+  sizeBytes: number;
+  revision: number | null;
+  createdAt: string;
+  fromFrame?: number;
+  toFrame?: number;
+};
+export const startExport = (id: string, body: RevisionRequest & ExportOptions) =>
   json<{ jobId: string }>(`${projectPath(id)}/exports`, body);
 type ExportStatus = Omit<Extract<ServerEvent, { type: 'export' }>, 'type' | 'jobId'>;
 export const exportStatus = (id: string, key: string) =>
   json<ExportStatus>(`${projectPath(id)}/exports/${encodeURIComponent(key)}`);
+export const listExports = (id: string) => json<{ exports: ExportRecord[] }>(`${projectPath(id)}/exports`);
+export const exportDownloadUrl = (id: string, filename: string) =>
+  `${projectPath(id)}/exports/files/${encodeURIComponent(filename)}`;
 export function subscribe(id: string, receive: (event: ServerEvent) => void, sync: () => void) {
   const stream = new EventSource(`${projectPath(id)}/events`);
   // Catch changes between the initial GET and connection, including each reconnect.

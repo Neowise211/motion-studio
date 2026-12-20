@@ -14,6 +14,7 @@ import {
   renderStill,
   selectComposition,
 } from '@remotion/renderer';
+import type { VideoRenderOptions } from './exportPresets';
 import { parseConcurrency } from './tuning';
 
 const entryPoint = fileURLToPath(
@@ -61,11 +62,17 @@ export class RenderEngine {
   // One Chrome for every still and export, so a render never pays the launch cost again.
   private browser?: Promise<HeadlessBrowser>;
   private signal = makeCancelSignal();
+  private abortController = new AbortController();
+  get abortSignal() {
+    return this.abortController.signal;
+  }
   resetSignal() {
     this.signal = makeCancelSignal();
+    this.abortController = new AbortController();
   }
   cancel() {
     this.signal.cancel();
+    this.abortController.abort();
   }
   async close() {
     if (this.bundle) await rm(this.bundle.url, { recursive: true, force: true });
@@ -125,15 +132,19 @@ export class RenderEngine {
     assetUrls: Record<string, string>,
     outputLocation: string,
     progress: (value: number, encoding: boolean) => void,
+    renderOptions: VideoRenderOptions = {},
   ) {
     return this.withRecovery(async () => {
       const options = await this.prepare(project, assetUrls, await codeDigest());
       progress(0, false);
-      // Every frame is rendered at full quality, in order of the timeline. Only the worker count varies.
+      // Every frame is rendered in order of the timeline. Only codec, quality preset, frame range and worker count vary.
       await renderMedia({
         ...options,
-        codec: 'h264',
-        audioCodec: 'aac',
+        codec: renderOptions.codec ?? 'h264',
+        audioCodec: renderOptions.audioCodec ?? 'aac',
+        ...(renderOptions.crf !== undefined ? { crf: renderOptions.crf } : {}),
+        ...(renderOptions.scale !== undefined ? { scale: renderOptions.scale } : {}),
+        ...(renderOptions.frameRange !== undefined ? { frameRange: renderOptions.frameRange } : {}),
         outputLocation,
         concurrency: renderConcurrency(),
         onProgress: ({ progress: value, stitchStage }) => progress(value, stitchStage === 'muxing'),
