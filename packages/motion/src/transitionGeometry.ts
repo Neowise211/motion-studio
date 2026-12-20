@@ -33,6 +33,7 @@ const DEFAULT_DIRECTION: Record<Transition['kind'], Direction> = {
   zoom: 'right',
   blur: 'right',
   glitch: 'right',
+  flip: 'right',
 };
 
 export function resolveOptions(kind: Transition['kind'], options: TransitionOptions = {}): Resolved {

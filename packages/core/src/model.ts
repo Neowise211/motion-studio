@@ -35,14 +35,16 @@ export const TrackSchema = z.strictObject({
 });
 export type Track = z.infer<typeof TrackSchema>;
 
-/** Animatable channels. Defaults: x 0, y 0 (px from centre), scale 1, rotate 0 (deg), opacity 1, volume 1. */
-export const ChannelSchema = z.enum(['x', 'y', 'scale', 'rotate', 'opacity', 'volume']);
+/** Animatable channels. Defaults: x 0, y 0 (px from centre), scale 1, rotate/rotateX/rotateY 0 (deg), opacity 1, volume 1. */
+export const ChannelSchema = z.enum(['x', 'y', 'scale', 'rotate', 'rotateX', 'rotateY', 'opacity', 'volume']);
 export type Channel = z.infer<typeof ChannelSchema>;
 export const CHANNEL_DEFAULTS: Record<Channel, number> = {
   x: 0,
   y: 0,
   scale: 1,
   rotate: 0,
+  rotateX: 0,
+  rotateY: 0,
   opacity: 1,
   volume: 1,
 };
@@ -198,7 +200,7 @@ export const TransitionSchema = z.strictObject({
   left: IdSchema,
   right: IdSchema,
   frames: z.number().int().min(2).max(MAX_FRAMES),
-  kind: z.enum(['fade', 'wipe', 'slide', 'wave', 'iris', 'push', 'zoom', 'blur', 'glitch']),
+  kind: z.enum(['fade', 'wipe', 'slide', 'wave', 'iris', 'push', 'zoom', 'blur', 'glitch', 'flip']),
   options: TransitionOptionsSchema.optional(),
 });
 export type Transition = z.infer<typeof TransitionSchema>;

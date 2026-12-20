@@ -103,7 +103,16 @@ function cameraPose(project: Project, clip: Clip, frame: number) {
   // to pan so the requested offset from the center remains fixed.
   const x = value('x') + ox - scale * (ox * Math.cos(radians) - oy * Math.sin(radians));
   const y = value('y') + oy - scale * (ox * Math.sin(radians) + oy * Math.cos(radians));
-  return { x, y, scale, rotate, opacity: value('opacity'), blur: props.motionBlur ? 1 : 0 };
+  return {
+    x,
+    y,
+    scale,
+    rotate,
+    rotateX: value('rotateX'),
+    rotateY: value('rotateY'),
+    opacity: value('opacity'),
+    blur: props.motionBlur ? 1 : 0,
+  };
 }
 
 function blendedPose(project: Project, cameras: CameraLayer[], frame: number) {
@@ -123,9 +132,15 @@ function blendedPose(project: Project, cameras: CameraLayer[], frame: number) {
     y: mix('y'),
     scale: mix('scale'),
     rotate: mix('rotate'),
+    rotateX: mix('rotateX'),
+    rotateY: mix('rotateY'),
     opacity: mix('opacity'),
     blur: mix('blur'),
   };
+}
+
+function tilt(rotateX: number, rotateY: number) {
+  return rotateX || rotateY ? ` perspective(3200px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)` : '';
 }
 
 function cameraStyle(project: Project, cameras: CameraLayer[], frame: number): CSSProperties {
@@ -136,7 +151,8 @@ function cameraStyle(project: Project, cameras: CameraLayer[], frame: number): C
   const speed = Math.hypot(x - previous.x, y - previous.y);
   return {
     opacity,
-    transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)`,
+    transform: `translate(${x}px, ${y}px) scale(${scale}) rotate(${rotate}deg)${tilt(pose.rotateX, pose.rotateY)}`,
+    backfaceVisibility: pose.rotateX || pose.rotateY ? 'hidden' : undefined,
     filter: blur ? `blur(${blur * Math.min(6, speed / 2)}px)` : undefined,
   };
 }
@@ -214,6 +230,15 @@ export function reveal(
     return revealWithOptions(edge, progress, incoming, filterId, size);
   }
   switch (edge.kind) {
+    case 'flip': {
+      const angle = 90 * (progress - Number(incoming));
+      const scale = 1 - 0.08 * Math.sin(Math.PI * progress);
+      return {
+        transform: `scale(${scale})${tilt(0, angle)}`,
+        opacity: incoming ? progress : 1 - progress,
+        backfaceVisibility: 'hidden',
+      };
+    }
     case 'push':
       return { transform: `translateX(${100 * (Number(incoming) - progress)}%)` };
     case 'zoom':
@@ -275,14 +300,21 @@ function ClipFrame(layer: LayerProps) {
     ) : null;
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
-  const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)`;
+  const rotation = tilt(value('rotateX'), value('rotateY'));
+  const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)${rotation}`;
   return (
     <>
       <AbsoluteFill style={{ overflow: 'hidden', ...style }}>
         {edge?.kind === 'glitch' && style.filter && (
           <GlitchFilter id={filterId} seed={edge.id} frame={elapsed} />
         )}
-        <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
+        <AbsoluteFill
+          style={{
+            opacity: value('opacity'),
+            transform,
+            backfaceVisibility: rotation ? 'hidden' : undefined,
+          }}
+        >
           <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * audioGain(layer, local)} />
         </AbsoluteFill>
       </AbsoluteFill>
