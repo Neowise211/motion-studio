@@ -1,0 +1,48 @@
+.tl-pro-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 1px solid var(--rule, #31353f);
+  flex-shrink: 0;
+}
+
+.tl-pro-actions button {
+  padding: 5px 8px;
+  background: #2f3542;
+  color: #e6e9f1;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tl-pro-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tl-pro-actions button:enabled:hover {
+  background: #40485a;
+}
+
+.tl-pro-actions button.tl-pro-danger:enabled:hover {
+  background: #5a2c36;
+  color: #ffd7de;
+}
+
+@container (max-width: 600px) {
+  .tl-pro-actions {
+    border-left: 0;
+    padding-left: 0;
+    margin-left: 0;
+    gap: 3px;
+  }
+
+  .tl-pro-actions button {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+}
