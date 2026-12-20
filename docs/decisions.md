@@ -108,7 +108,7 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 - F-2 UI session capability separate from Origin checks (ADR-007).
 - F-3 "Adjust" a pending proposal (ADR-006).
 - F-4 Persist pending proposals across restarts. **Done:** `<dataDir>/projects/<id>/proposals.json` (atomic, mode 600, proposal records only, no transcripts), reloaded on start; pending ones whose revision moved become stale; at most 50 kept per project, oldest non-pending pruned first.
-- F-5 Rebase a stale proposal automatically when it touches disjoint clips.
+- F-5 Rebase a stale proposal when it touches disjoint ids: done as the explicit "Rebase and apply" action (replay with `simulate`, refuse on overlap with ids changed since the base revision, one undo). Covers proposals stored before the intervening edit; one first submitted at an outdated revision is refused at creation and has no card. Touched ids include the project id (rename) and ids the commands reference (tracks, assets, components, transition ends). Edited by lane H3.
 - F-6 WebM export, SRT captions.
 
 ## ADR-014: Camera clips group lower tracks
