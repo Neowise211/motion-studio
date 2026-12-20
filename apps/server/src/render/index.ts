@@ -34,8 +34,9 @@ function failureDetails(cause: unknown) {
 // with clip and frame context. Keep that diagnostic for callers while leaving
 // renderer and filesystem failures as internal errors.
 function sceneFailure(message: string) {
-  const match = /^Generated clip .* failed\. (.+)$/.exec(message);
-  return match?.[1];
+  const prefix = /^Generated clip (\S+) at frame \d+ failed\. /.exec(message);
+  if (!prefix || !IdSchema.safeParse(prefix[1]).success) return undefined;
+  return message.slice(prefix[0].length) || undefined;
 }
 
 export const registerRender: RouteModule = (app, ctx) => {
