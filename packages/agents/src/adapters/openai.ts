@@ -49,7 +49,11 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
             // multimodal request instead of tokenizing the PNG as base64.
             if ('pngBase64' in output) {
               images.push({ data: output.pngBase64, mediaType: 'image/png' });
-              return { frame: output.frame, revision: output.revision };
+              return {
+                frame: output.frame,
+                revision: output.revision,
+                ...(output.note ? { note: output.note } : {}),
+              };
             }
             if ('imageBase64' in output) {
               const { imageBase64, mimeType, ...meta } = output;

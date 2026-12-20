@@ -152,7 +152,7 @@ export type ToolOutputs = {
     | { ok: true; proposal: Proposal }
     | { ok: false; error: import('@motion-studio/core').EditError };
   proposal_read: Proposal;
-  frame_preview: { pngBase64: string; frame: number; revision: number };
+  frame_preview: { pngBase64: string; frame: number; revision: number; note?: string };
   image_generate: {
     asset: Asset;
     /** Include this command, unchanged, in your `edit_propose` batch before any clip that uses the image. */

@@ -84,11 +84,14 @@ export const registerMcp: RouteModule = async (app, ctx) => {
             try {
               const result = await tools.call(name, input as ToolInputs[typeof name], extra.signal);
               if ('pngBase64' in result) {
-                const { pngBase64, frame, revision } = result;
+                const { pngBase64, frame, revision, note } = result;
                 return {
                   structuredContent: result,
                   content: [
-                    { type: 'text' as const, text: JSON.stringify({ frame, revision }) },
+                    {
+                      type: 'text' as const,
+                      text: JSON.stringify({ frame, revision, ...(note ? { note } : {}) }),
+                    },
                     { type: 'image' as const, mimeType: 'image/png', data: pngBase64 },
                   ],
                 };

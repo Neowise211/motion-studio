@@ -11,18 +11,40 @@ export function framePreview(
   read: ToolStore['proposal'],
   runSignal?: AbortSignal,
 ): NonNullable<ToolStore['preview']> {
-  return async ({ projectId, proposalId, frame, scale = 0.5 }, signal) => {
+  const fail = (message: string, detail?: object) => {
+    app.log.warn({ ...detail, message }, 'frame_preview failed');
+    return new PreviewError(message);
+  };
+  return async ({ projectId, proposalId: requested, frame, scale = 0.5 }, signal) => {
     const stop = runSignal ? AbortSignal.any([signal, runSignal]) : signal;
+    // An applied proposal is part of the project now: show the committed timeline and say so.
+    let note: string | undefined;
+    let proposalId = requested;
+    if (requested) {
+      const known = read(projectId, requested);
+      if (known?.status === 'applied') {
+        note = 'Proposal already applied; showing the current timeline.';
+        proposalId = undefined;
+      }
+    }
     const currentRevision = async () => {
       stop.throwIfAborted();
       const state = await ctx.store.get(projectId);
       stop.throwIfAborted();
-      if (!state) throw new PreviewError('Project unavailable.');
+      if (!state) throw fail('Project unavailable.', { projectId });
       const revision = state.project.revision;
       if (proposalId) {
         const proposal = read(projectId, proposalId);
-        if (proposal?.status !== 'pending' || proposal.baseRevision !== revision)
-          throw new PreviewError('Choose a visible pending proposal at the current revision.');
+        if (!proposal) throw fail(`Unknown proposal ${proposalId}. Use a proposal id from edit_propose.`);
+        if (proposal.status !== 'pending' || proposal.baseRevision !== revision) {
+          const status = proposal.status === 'pending' ? 'stale' : proposal.status;
+          throw fail(
+            status === 'rejected'
+              ? `Proposal ${proposalId} was rejected by the user. Propose again (read timeline_summary first) before previewing.`
+              : `Proposal ${proposalId} is ${status}: the project changed after it was made. Read timeline_summary and propose again, then preview the new proposal.`,
+            { proposalId, status },
+          );
+        }
       }
       return revision;
     };
@@ -36,14 +58,28 @@ export function framePreview(
       payload: { frame, scale, proposalId },
     });
     if ((await currentRevision()) !== revision)
-      throw new PreviewError('Project changed during rendering. Read the timeline again.');
-    if (response.statusCode === 409)
-      throw new PreviewError('Renderer busy. Retry after the current render finishes.');
-    if (response.statusCode === 422) throw new PreviewError('Choose a frame inside the timeline.');
-    if (response.statusCode !== 200 || response.headers['content-type'] !== 'image/png')
-      throw new PreviewError('Frame render failed.');
+      throw fail('Project changed during rendering. Read the timeline again.');
+    if (response.statusCode === 409 && !response.headers['content-type']?.includes('json'))
+      throw fail('Renderer busy. Retry after the current render finishes.');
+    if (response.statusCode !== 200) {
+      const body = (() => {
+        try {
+          return response.json<{ error?: { message?: string } }>();
+        } catch {
+          return {};
+        }
+      })();
+      const message = body.error?.message;
+      if (response.statusCode === 409 && !message)
+        throw fail('Renderer busy. Retry after the current render finishes.');
+      // Client errors carry a safe, actionable message (scene error, frame out of range, busy renderer).
+      if (message && response.statusCode < 500)
+        throw fail(message, { projectId, frame, status: response.statusCode });
+      throw fail('Frame render failed.', { projectId, frame, status: response.statusCode });
+    }
+    if (response.headers['content-type'] !== 'image/png') throw fail('Frame render failed.');
     if (response.rawPayload.length > maxPngBytes)
       throw new PreviewError('PNG exceeds 2 MiB. Choose a smaller scale.');
-    return { pngBase64: response.rawPayload.toString('base64'), frame, revision };
+    return { pngBase64: response.rawPayload.toString('base64'), frame, revision, ...(note ? { note } : {}) };
   };
 }
