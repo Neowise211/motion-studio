@@ -7,6 +7,7 @@ import { registerAgents } from './agents';
 import { registerAssets } from './assets/routes';
 import { registerAudioGen } from './audio-gen';
 import type { ServerContext } from './context';
+import { registerCritique } from './critique';
 import { invalid, registerErrors } from './http/errors';
 import { events } from './http/events';
 import { registerImageGen } from './image-gen';
@@ -89,5 +90,6 @@ export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
   await registerImageGen(app, ctx);
   // Lane E
   await registerRender(app, ctx);
+  await registerCritique(app, ctx);
   return app;
 }
