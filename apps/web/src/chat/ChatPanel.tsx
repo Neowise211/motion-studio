@@ -149,6 +149,7 @@ function Chat({ projectId }: { projectId: string }) {
           if (t.runId !== event.runId || t.status !== 'running') return t;
           if (event.type === 'chat.text') return { ...t, text: t.text + event.delta };
           if (event.type === 'chat.tool') return { ...t, tools: early.current.get(t.runId) ?? [] };
+          if (event.type === 'chat.error') return { ...t, status: 'error', error: event.message };
           return t;
         }),
       );
@@ -429,7 +430,14 @@ function Chat({ projectId }: { projectId: string }) {
                 {limit ? ` of ${limit.minutes}:00` : ''}
               </small>
             )}
-            <p>{t.error || t.text || (t.status === 'running' ? 'Reading timeline…' : t.status)}</p>
+            {(t.text || !t.error) && (
+              <p>{t.text || (t.status === 'running' ? 'Reading timeline…' : t.status)}</p>
+            )}
+            {t.error && (
+              <p className="ms-turn-error" data-status={t.status}>
+                {t.error}
+              </p>
+            )}
             {proposals.filter((p) => p.runId === t.runId).map(card)}
           </div>
         ))}

@@ -8,7 +8,9 @@ import {
   type EndpointConfig,
   endpoint,
   mock,
+  partialFailureMessage,
   ToolError,
+  TURN_DEADLINE_MESSAGE,
 } from '@motion-studio/agents';
 import { ChatBodySchema, newId, type ServerEvent } from '@motion-studio/core';
 import { z } from 'zod';
@@ -162,8 +164,22 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       finished(runId);
       controller.abort();
       if (failure) {
-        const { code, message, reason, httpStatus } = failure;
-        app.log.warn({ provider, runId, code, reason, httpStatus }, 'Agent turn failed');
+        const { code, reason, httpStatus, subtype, detail } = failure;
+        const proposalCount = run.proposalIds.length;
+        const message = proposalCount > 0 ? partialFailureMessage(proposalCount, failure) : failure.message;
+        app.log.warn(
+          {
+            provider,
+            runId,
+            code,
+            reason,
+            httpStatus,
+            ...(subtype ? { subtype } : {}),
+            ...(detail ? { detail } : {}),
+            ...(proposalCount > 0 ? { proposalCount } : {}),
+          },
+          'Agent turn failed',
+        );
         run.error = message;
         publish({ type: 'chat.error', runId, code, message });
       }
@@ -194,7 +210,17 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       },
     });
     async function start(agent: AgentAdapter, revision: number) {
-      const timeout = setTimeout(() => finish('error', new AgentFailure('TIMEOUT', 'deadline')), deadlineMs);
+      const timeout = setTimeout(
+        () =>
+          finish(
+            'error',
+            new AgentFailure('TIMEOUT', 'deadline', undefined, {
+              subtype: 'turn_deadline',
+              message: TURN_DEADLINE_MESSAGE,
+            }),
+          ),
+        deadlineMs,
+      );
       try {
         signal.throwIfAborted();
         const mcp = grant(ctx, tools, signal);

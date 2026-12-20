@@ -124,6 +124,13 @@
   color: #ffb9b9;
   padding: 8px 14px;
 }
+.ms-chat .ms-turn-error {
+  color: #ffb9b9;
+  background: rgba(255, 110, 110, 0.1);
+  border: 1px solid rgba(255, 110, 110, 0.35);
+  border-radius: 7px;
+  padding: 8px 10px;
+}
 @media (max-width: 1050px) {
   .ms-chat > header,
   .ms-chat form {
