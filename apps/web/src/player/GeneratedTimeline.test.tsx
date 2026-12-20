@@ -70,7 +70,8 @@ it('shares a QuickJS budget across a fade, resets it next frame and isolates a g
   view.rerender(at(18));
   expect(view.container.textContent).toBe('scene 18scene 3');
   view.rerender(at(19));
-  expect(view.container.textContent).toBe('scene 19Scene failed in the sandbox.');
+  // Guest exceptions keep their message and first scene.js stack line (lane G2).
+  expect(view.container.textContent).toMatch(/^scene 19guest\s+at Sample \(scene\.js:\d+:\d+\)$/);
   view.rerender(at(20));
   expect(view.container.textContent).toBe('scene 5');
   view.unmount();

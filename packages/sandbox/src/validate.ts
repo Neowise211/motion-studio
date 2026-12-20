@@ -314,21 +314,22 @@ export function inspectTree(tree: unknown) {
     if (++nodes > limits.maxNodesPerClip || depth > limits.maxDepth)
       return reject('Scene exceeds node or depth limit.');
     const type = record(item) && typeof item.type === 'string' ? item.type : 'scene';
+    const where = path || type;
     if (
       !record(item) ||
       Object.keys(item).length !== 3 ||
-      !SCENE_TAGS.some((tag) => tag === item.type) ||
       !record(item.props) ||
-      !Array.isArray(item.children) ||
-      propsValid(item.type as SceneTag, item.props) ||
-      (item.type === 'img' && item.children.length)
+      !Array.isArray(item.children)
     )
+      return reject(`${where}: invalid element`.slice(0, 300));
+    if (!SCENE_TAGS.some((tag) => tag === item.type))
       return reject(
-        `${path || type}: ${record(item) && record(item.props) ? (propsValid(item.type as SceneTag, item.props) ?? 'invalid element') : 'invalid element'}`.slice(
-          0,
-          300,
-        ),
+        `${where}: element type "${String(item.type).slice(0, 40)}" is not allowed`.slice(0, 300),
       );
+    const problem =
+      propsValid(item.type as SceneTag, item.props) ??
+      (item.type === 'img' && item.children.length ? 'img cannot have children' : undefined);
+    if (problem) return reject(`${where}: ${problem}`.slice(0, 300));
     for (const child of item.children) {
       if (typeof child === 'string' || (typeof child === 'number' && Number.isFinite(child))) {
         text += String(child).length;
