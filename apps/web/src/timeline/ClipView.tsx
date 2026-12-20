@@ -1,6 +1,7 @@
 import { type Clip, componentName, type Project } from '@motion-studio/core';
 import { memo } from 'react';
 import { useEditor } from '../state/store';
+import { Waveform } from './Waveform';
 
 function description(c: Clip, p: Project) {
   if (c.kind === 'caption') return c.text;
@@ -22,6 +23,7 @@ export const ClipView = memo(function ClipView({
   const confirmed = useEditor((s) => s.project?.clips[id]);
   const c = ghost ?? confirmed;
   const label = useEditor((s) => (c && s.project ? description(c, s.project) : ''));
+  const projectId = useEditor((s) => s.project?.id);
   const selected = useEditor((s) => s.selection.includes(id));
   if (!c) return null;
   const width = c.length * zoom;
@@ -41,6 +43,7 @@ export const ClipView = memo(function ClipView({
       }}
     >
       <span data-edge="left" />
+      {c.kind === 'audio' && projectId && <Waveform projectId={projectId} clip={c} zoom={zoom} />}
       <b>{label}</b>
       <small>{c.length}f</small>
       <span data-edge="right" />

@@ -92,6 +92,9 @@ export const assetUrl = (id: string, assetId: string) =>
   `${projectPath(id)}/assets/${encodeURIComponent(assetId)}`;
 export const assetBytes = async (id: string, assetId: string) =>
   (await request(assetUrl(id, assetId))).blob();
+/** Derived waveform peaks: one byte (0..255) per 1/100 s of mono audio. */
+export const assetPeaks = async (id: string, assetId: string) =>
+  new Uint8Array(await (await request(`${assetUrl(id, assetId)}/peaks`)).arrayBuffer());
 export const createProposal = (body: ProposeInput) =>
   json<{ proposal: Proposal }>(`${projectPath(body.projectId)}/proposals`, body);
 export const listProposals = (id: string) => json<{ proposals: Proposal[] }>(`${projectPath(id)}/proposals`);

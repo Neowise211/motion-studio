@@ -205,6 +205,24 @@
   background: #15564e;
   color: #a6f7da;
 }
+.tl-wave {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.tl-clip b,
+.tl-clip small {
+  position: relative;
+}
+.tl-clip[data-kind="audio"] b,
+.tl-clip[data-kind="audio"] small {
+  text-shadow:
+    0 0 3px #0b2f2a,
+    0 0 3px #0b2f2a;
+}
 .tl-clip:hover {
   filter: brightness(1.16);
 }
