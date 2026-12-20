@@ -3,6 +3,7 @@
 import { TEMPLATE_CATALOG } from '@motion-studio/core';
 import type { ComponentType } from 'react';
 import type { MotionComponentProps, TemplateDefinition } from '../index';
+import { AppWindow } from './AppWindow';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
@@ -12,6 +13,10 @@ import { TypeText } from './TypeText';
 import { Waveform } from './Waveform';
 
 export { FONT_FAMILIES } from './fonts';
+
+import { Halftone } from './Halftone';
+import { ImageCard } from './ImageCard';
+import { Pill } from './Pill';
 
 function define(id: string, component: ComponentType<MotionComponentProps>): TemplateDefinition {
   const manifest = TEMPLATE_CATALOG[id];
@@ -26,5 +31,12 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   checkbox: define('checkbox', Checkbox),
   typeText: define('typeText', TypeText),
   waveform: define('waveform', Waveform),
+<<<<<<< HEAD
   camera: define('camera', Camera),
+=======
+  appWindow: define('appWindow', AppWindow),
+  imageCard: define('imageCard', ImageCard),
+  halftone: define('halftone', Halftone),
+  pill: define('pill', Pill),
+>>>>>>> 8de85dc (Add interface and image templates)
 });

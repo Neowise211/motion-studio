@@ -1,0 +1,53 @@
+import { interpolate } from 'remotion';
+import type { MotionComponentProps } from '../index';
+
+const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
+const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
+export function Pill({ frame, props }: MotionComponentProps) {
+  const switchAt = n(props.switchAt, 45),
+    on = switchAt > 0 && frame >= switchAt;
+  const pressAt = n(props.pressAt, 0),
+    dip =
+      pressAt > 0
+        ? interpolate(frame, [pressAt, pressAt + 4, pressAt + 10], [1, 0.92, 1], {
+            extrapolateLeft: 'clamp',
+            extrapolateRight: 'clamp',
+          })
+        : 1;
+  const font = s(props.fontFamily, 'Inter');
+  return (
+    <div
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 10,
+        borderRadius: 999,
+        padding: `${n(props.padding, 22) * 0.45}px ${n(props.padding, 22)}px`,
+        background: s(props.background, '#fff'),
+        color: s(props.color, '#111827'),
+        border: `1px solid ${s(props.borderColor, '#e5e7eb')}`,
+        fontSize: n(props.fontSize, 36),
+        fontFamily: `${font}, Arial, sans-serif`,
+        transform: `scale(${dip})`,
+        transformOrigin: 'center',
+      }}
+    >
+      {props.dot !== false && (
+        <span
+          style={{
+            width: n(props.fontSize, 36) * 0.42,
+            height: n(props.fontSize, 36) * 0.42,
+            borderRadius: '50%',
+            background: on ? s(props.dotColorOn, '#22c55e') : s(props.dotColorOff, '#9ca3af'),
+          }}
+        />
+      )}
+      <span>{on ? s(props.labelAfter, 'On') : s(props.label, 'Auto')}</span>
+      {props.chevron === true && (
+        <span aria-hidden="true" style={{ fontSize: '.8em', lineHeight: 1 }}>
+          ⌄
+        </span>
+      )}
+    </div>
+  );
+}
