@@ -9,13 +9,17 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { CodeSnippet } from './CodeSnippet';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { NotificationStack } from './NotificationStack';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { TerminalDemo } from './TerminalDemo';
+import { TimelineRoadmap } from './TimelineRoadmap';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  codeSnippet: define('codeSnippet', CodeSnippet),
+  terminalDemo: define('terminalDemo', TerminalDemo),
+  notificationStack: define('notificationStack', NotificationStack),
+  timelineRoadmap: define('timelineRoadmap', TimelineRoadmap),
 });
