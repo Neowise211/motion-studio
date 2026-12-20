@@ -63,6 +63,7 @@ export const ToolInputSchemas = {
     proposalId: IdSchema.optional(),
     frame: z.number().int().min(0),
     scale: z.union([z.literal(0.25), z.literal(0.5), z.literal(1)]).default(0.5),
+    guides: z.boolean().optional(),
   }),
   /** Generate an image on the configured endpoint and store it. Never edits the project. */
   image_generate: z.strictObject({
@@ -157,7 +158,7 @@ export type ToolOutputs = {
       }
     | { ok: false; error: import('@motion-studio/core').EditError };
   proposal_read: Proposal;
-  frame_preview: { pngBase64: string; frame: number; revision: number; note?: string };
+  frame_preview: { pngBase64: string; frame: number; revision: number; note?: string; summary?: string };
   image_generate: {
     asset: Asset;
     /** Include this command, unchanged, in your `edit_propose` batch before any clip that uses the image. */
@@ -184,7 +185,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Propose an ordered batch of commands (clip.add, clip.trim, clip.split, clip.move, clips.concat, clip.props, motion.define, key.set, transition.set, ...) with a short rationale. key.set channel: x, y, scale, rotate, rotateX, rotateY, opacity, or `prop:<numberField>` to animate a number field of a motion clip over time (e.g. `prop:amplitude`, values within the field min and max). transition.set accepts optional options {direction left|right|up|down, edge none|soft|glow|halftone|wavy, edgeColor, edgeColor2 (hex), edgeWidth 0-400px, waves 0-12, amplitude px, centerX/centerY 0-1, easing linear|easeIn|easeOut|easeInOut} for wipe, wave, slide, push, iris (see docs/transitions.md). The user previews and applies it. Errors name the failing command index. For long videos pass baseProposalId (your previous PENDING proposal, same expectedRevision): the batch is validated after that proposal, so it can use the clips, tracks and assets it creates; frame_preview of the new proposalId shows the whole chain. The user applies a chain in order. A successful result may include `hints` (soft layout advice such as text that is too small for the frame); consider them and re-propose if they apply.',
   proposal_read: 'Read a proposal status: pending, applied, rejected or stale.',
   frame_preview:
-    'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal (for a stacked one the still includes every proposal it builds on). Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',
+    'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal (for a stacked one the still includes every proposal it builds on). Scale defaults to 0.5 (maximum 1). Pass guides: true to overlay a 10% grid with edge labels, the title-safe box and size labels for visible text clips (never shown in exports or the Player), plus a short text size summary. PNG limit 2 MiB.',
   image_generate:
     'Generate an image (cover, avatar, halftone source) from a prompt; takes up to 2 minutes. It stores the file but does NOT change the project. It returns {asset, command, revision}: put `command` (an asset.register) unchanged in your edit_propose batch BEFORE the clips or template props that use asset.id (image fields take the asset id), then check it with frame_preview on that proposalId. Sizes: 1024x1024, 1024x1536, 1536x1024, auto. At most 2 generations run at once; do not repeat a call that succeeded.',
   catalog_search:

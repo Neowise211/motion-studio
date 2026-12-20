@@ -7,7 +7,7 @@ How to build a video in Motion Studio through the tools. Read this once (`guide_
 1. `timeline_summary` for the revision and track ids. Use that revision as `expectedRevision`.
 2. `catalog_search {projectId, query}` for the looks you need. Search by what you want to see ("glitch", "avatar", "pointer"), then ask again with `ids` for full fields and examples.
 3. `edit_propose` one batch per scene (or two). 1-100 commands, a short rationale, a fresh `req_<uuid>` requestId.
-4. `frame_preview` with the returned proposalId at a frame inside each edited clip. Look at it. Fix and re-propose if text is cut off, overlaps or is unreadable.
+4. `frame_preview` with the returned proposalId at a frame inside each edited clip. Pass `guides: true` to overlay a 10 % grid, the title-safe box and text-size labels with a short text summary (never in exports or the Player). Look at it. Fix and re-propose if text is cut off, overlaps or is unreadable.
 5. Read errors: they name the clip, the prop, what you gave and what is allowed. Repair and propose again.
 
 Only the user applies proposals. You cannot export or undo.
@@ -21,7 +21,7 @@ All numbers are frame pixels. The centre is x 0, y 0 and positive y is down. Mos
 - Avatars: 110-200 px. Posters and covers: 380-650 px tall. Pointer: 64-90 px.
 - Compare with the reference: measure the reference text height relative to the frame height and apply the same ratio to yours.
 - A successful `edit_propose` may return `hints` (for example text too small for the frame). They never block the proposal: consider each one and re-propose when it applies.
-- Check with `frame_preview` at scale 1 on an area of interest (or a camera zoom), because scale 0.5 hides small text.
+- Check with `frame_preview` at scale 1 on an area of interest (or a camera zoom), because scale 0.5 hides small text. Pass `guides: true` when checking sizes and alignment: it overlays a 10 % grid with edge percentages, the title-safe box and a font-size label next to each visible text clip, and returns a text summary of each size as a share of the frame height. Guides are drawn only on the preview still, never in exports or the Player.
 - If a template positions from the top-left instead of the centre (`appWindow`, `pill` until a follow-up lands), check its placement with `frame_preview`.
 
 ## Plan scenes on tracks

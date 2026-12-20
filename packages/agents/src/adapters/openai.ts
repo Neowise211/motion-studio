@@ -65,6 +65,7 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
                 frame: output.frame,
                 revision: output.revision,
                 ...(output.note ? { note: output.note } : {}),
+                ...(output.summary ? { summary: output.summary } : {}),
               };
             }
             if ('imageBase64' in output) {
