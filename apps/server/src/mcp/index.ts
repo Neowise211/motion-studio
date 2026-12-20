@@ -15,6 +15,7 @@ import {
 import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { toolPort } from '../proposals';
+import { PreviewError } from '../proposals/preview';
 
 function secret() {
   return randomBytes(32).toString('base64url');
@@ -47,7 +48,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
   const operator = Buffer.from(await operatorToken(ctx));
   const runs = new Map<string, ToolPort>();
   sessions.set(ctx, runs);
-  const external = toolPort(ctx);
+  const external = toolPort(app, ctx);
   const authorize = (header?: string) => {
     const token = /^Bearer (\S+)$/i.exec(header ?? '')?.[1];
     if (!token) return;
@@ -73,21 +74,38 @@ export const registerMcp: RouteModule = async (app, ctx) => {
           .send({ error: { code: 'INVALID_INPUT', message: 'MCP bearer token required.' } });
       const server = new McpServer({ name: 'motion_studio', version: '1.0.0' });
       for (const name of TOOL_NAMES) {
-        if (name === 'frame_preview') continue;
         server.registerTool(
           name,
           { description: TOOL_DESCRIPTIONS[name], inputSchema: ToolInputSchemas[name] },
           async (input: unknown, extra: { signal: AbortSignal }) => {
             try {
               const result = await tools.call(name, input as ToolInputs[typeof name], extra.signal);
+              if ('pngBase64' in result) {
+                const { pngBase64, frame, revision } = result;
+                return {
+                  structuredContent: result,
+                  content: [
+                    { type: 'text' as const, text: JSON.stringify({ frame, revision }) },
+                    { type: 'image' as const, mimeType: 'image/png', data: pngBase64 },
+                  ],
+                };
+              }
               return {
                 content: [{ type: 'text' as const, text: JSON.stringify(result) }],
                 structuredContent: result,
               };
-            } catch {
+            } catch (error) {
               return {
                 isError: true,
-                content: [{ type: 'text' as const, text: 'Project or resource unavailable for this token.' }],
+                content: [
+                  {
+                    type: 'text' as const,
+                    text:
+                      error instanceof PreviewError
+                        ? error.message
+                        : 'Project or resource unavailable for this token.',
+                  },
+                ],
               };
             }
           },
@@ -97,7 +115,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
       // when it encounters the array-valued "items" of a bezier tuple. Publish
       // the same schemas using prefixItems, retaining the SDK's Zod validators.
       server.server.setRequestHandler(ListToolsRequestSchema, () => ({
-        tools: TOOL_NAMES.filter((name) => name !== 'frame_preview').map((name) => ({
+        tools: TOOL_NAMES.map((name) => ({
           name,
           description: TOOL_DESCRIPTIONS[name],
           inputSchema: z.toJSONSchema(ToolInputSchemas[name], {
