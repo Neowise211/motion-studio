@@ -83,6 +83,7 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'motion_read',
       'proposal_read',
       'timeline_read',
+      'timeline_summary',
     ]);
     expect(JSON.stringify(tools.find((t) => t.name === 'edit_propose')?.inputSchema)).toContain(
       'prefixItems',
