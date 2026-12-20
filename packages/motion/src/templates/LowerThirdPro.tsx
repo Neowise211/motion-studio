@@ -1,4 +1,4 @@
-import { Easing, interpolate } from 'remotion';
+import { interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
 import { useBundledFont } from './fonts';
 
@@ -16,8 +16,11 @@ function hexAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1).toFixed(3)})`;
 }
 
-const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
-const EASE_IN = Easing.bezier(0.55, 0, 1, 0.45);
+const EASE_OUT = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 4;
+const EASE_IN = (t: number) => {
+  const c = clamp(t, 0, 1);
+  return c * c * c;
+};
 
 export type LowerThirdStyle = 'glassPill' | 'editorialBar' | 'minimalTag';
 

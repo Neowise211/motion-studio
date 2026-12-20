@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Easing, interpolate, spring } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import type { MotionComponentProps } from '../index';
 import { useBundledFont } from './fonts';
 
@@ -28,8 +28,11 @@ function deriveInitials(name: string, override: string): string {
 
 const STAR_PATH =
   'M12 2.2l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.1l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.2z';
-const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
-const EASE_IN = Easing.bezier(0.55, 0, 1, 0.45);
+const EASE_OUT = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 4;
+const EASE_IN = (t: number) => {
+  const c = clamp(t, 0, 1);
+  return c * c * c;
+};
 
 export function TestimonialCard({ width, height, frame, fps, duration, props }: MotionComponentProps) {
   const rawUid = useId();

@@ -1,4 +1,4 @@
-import { Easing, interpolate, spring } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import type { MotionComponentProps } from '../index';
 import { useBundledFont } from './fonts';
 
@@ -16,8 +16,15 @@ function hexAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1).toFixed(3)})`;
 }
 
-const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
-const EASE_IN = Easing.bezier(0.55, 0, 1, 0.45);
+const EASE_OUT = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 4;
+const EASE_IN = (t: number) => {
+  const c = clamp(t, 0, 1);
+  return c * c * c;
+};
+const EASE_IN_OUT = (t: number) => {
+  const c = clamp(t, 0, 1);
+  return c < 0.5 ? 4 * c * c * c : 1 - (-2 * c + 2) ** 3 / 2;
+};
 
 export function EndCardPro({ width, height, frame, fps, duration, props }: MotionComponentProps) {
   const safeW = Math.max(1, n(width, 1920));
@@ -109,7 +116,7 @@ export function EndCardPro({ width, height, frame, fps, duration, props }: Motio
       ? interpolate(sheenCycle, [0, 32], [-1, 2], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
-          easing: Easing.bezier(0.35, 0, 0.25, 1),
+          easing: EASE_IN_OUT,
         })
       : -1;
   const sheenGlowPulse = 0.78 + 0.22 * Math.sin(safeFrame * 0.09);
