@@ -17,6 +17,7 @@ import { type PointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, us
 import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
 import { addKey, nextMarkerLabel, transitionBatch } from './animation';
+import { addBeatMarkers } from './beats';
 import { ClipView } from './ClipView';
 import { type Clipboard, copyBatch, snapshot } from './clipboard';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
@@ -140,6 +141,8 @@ export function Timeline() {
   );
 }
 function Board({ project }: { project: Project }) {
+  const [beatTarget, setBeatTarget] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
   const [kind, setKind] = useState<Transition['kind']>('fade');
   const [channel, setChannel] = useState<Channel>('opacity');
   const zoom = useEditor((s) => s.zoom);
@@ -374,9 +377,23 @@ function Board({ project }: { project: Project }) {
             <kbd>⌘/Ctrl {key.toUpperCase()}</kbd>
           </button>
         ))}
+        {beatTarget && (
+          <button
+            type="button"
+            disabled={analyzing}
+            onClick={() => {
+              menu.current?.hidePopover();
+              setAnalyzing(true);
+              void addBeatMarkers(beatTarget).finally(() => setAnalyzing(false));
+            }}
+          >
+            Add beat markers
+          </button>
+        )}
       </div>
       <div className="tl-tools">
         <output ref={clock} aria-live="off" />
+        {analyzing && <output>Analyzing beats…</output>}
         <button type="button" disabled={!selected.length} onClick={split} title="Split at playhead (S)">
           Split
         </button>
@@ -439,6 +456,7 @@ function Board({ project }: { project: Project }) {
           e.preventDefault();
           const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
           if (id && !selection.includes(id)) useEditor.getState().select([id]);
+          setBeatTarget(id && project.clips[id]?.kind === 'audio' ? id : '');
           const el = menu.current;
           if (!el) return;
           el.showPopover();

@@ -150,3 +150,6 @@ export function subscribe(id: string, receive: (event: ServerEvent) => void, syn
   };
   return () => stream.close();
 }
+
+export const assetBeats = (id: string, assetId: string) =>
+  json<{ bpm: number; beats: number[]; onsets: number[] }>(`${assetUrl(id, assetId)}/beats`);
