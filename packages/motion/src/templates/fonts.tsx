@@ -8,6 +8,7 @@ if (typeof document !== 'undefined') {
   void import('@fontsource/lato/400.css');
   void import('@fontsource/lato/700.css');
 }
+
 import { useLayoutEffect, useState } from 'react';
 import { cancelRender, continueRender, delayRender } from 'remotion';
 
