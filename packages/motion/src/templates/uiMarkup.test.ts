@@ -134,7 +134,7 @@ it('ships about 30 icons, all drawable, matching the manifest list', () => {
 
 describe('inline avatars, trailing actions and raw ids', () => {
   it('parses several avatar tokens in one row (call tiles)', () => {
-    const row = parseMarkup('@img:ast_a **Mae**   @img:ast_b **Ravi**')[0];
+    const row = parseMarkup('@img:ast_a **Ada**   @img:ast_b **Kofi**')[0];
     expect(row?.kind).toBe('text');
     const spans = (row as { spans: Array<{ t: string }> }).spans;
     expect(spans.filter((s) => s.t === 'avatar')).toHaveLength(2);

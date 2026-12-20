@@ -83,7 +83,7 @@ const scenes: Scene[] = [
     panel: {
       width: 1100,
       content:
-        '@avatar:2 **Mae**   @avatar:5 **Ravi**   @img:ast_missing **Noor**\n~Three people in the call~',
+        '@avatar:2 **Ada**   @avatar:5 **Kofi**   @img:ast_missing **Noor**\n~Three people in the call~',
     },
   },
   {

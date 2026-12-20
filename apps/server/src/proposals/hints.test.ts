@@ -58,7 +58,7 @@ it('flags small uiPanel text and narrow panels at scale 1 only', () => {
 
 it('flags raw asset ids in text fields but not @img tokens', () => {
   expect(hints('typeText', { text: 'Photo ast_abc123 here', fontSize: 100 })[0]).toContain('raw asset id');
-  expect(hints('uiPanel', { content: '@img:ast_abc123 **Mae**' })).toEqual([]);
+  expect(hints('uiPanel', { content: '@img:ast_abc123 **Ada**' })).toEqual([]);
   expect(hints('uiPanel', { content: 'See ast_abc123' })[0]).toContain('raw asset id');
 });
 

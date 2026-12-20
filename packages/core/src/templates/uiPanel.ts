@@ -29,7 +29,7 @@ export const uiPanel: TemplateManifest = {
   name: 'UI Panel',
   description:
     'A rounded app-UI panel or card (chat window, menu, dialog, call bar, side panel, document) built from one `content` markup, one row per line. Sizes are in frame pixels at 1920x1080; use `scale` to enlarge. ' +
-    'Rows: `# Title`, `## Sub`, text, `~muted~`, `**bold**`, `@Mention`, `:icon:` (any icon name); `@avatar:2 **Name** ~time~ | Message` (or `@img:<assetId>`); `@img:<assetId>` and `@avatar:<n>` also work anywhere in a row, several per row (call tiles: `@img:<id> **Mae**   @img:<id> **Ravi**`); an unresolved id shows a placeholder, never its text; ' +
+    'Rows: `# Title`, `## Sub`, text, `~muted~`, `**bold**`, `@Mention`, `:icon:` (any icon name); `@avatar:2 **Name** ~time~ | Message` (or `@img:<assetId>`); `@img:<assetId>` and `@avatar:<n>` also work anywhere in a row, several per row (call tiles: `@img:<id> **Ada**   @img:<id> **Kofi**`); an unresolved id shows a placeholder, never its text; ' +
     '`[ ] Task`, `[x] Done`, `- item`; `> Menu item`, `>> Highlighted item`; `(Cancel) (*Primary*) (!Danger!)` buttons, `{mic video | hand}` icon toolbar, `[[Pill: Off v]]` pill (a row may mix these, and they may follow text on the same row: `Ready? (Cancel) (*Start*)`, `**Title** {minus plus}`); ' +
     '`--- New` divider; `[card :canvas: **Title** ~subtitle~]` attachment card. Unknown syntax shows as plain text. Full guide: docs/ui-markup.md.',
   category: 'Interface',

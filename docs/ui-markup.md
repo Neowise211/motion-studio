@@ -34,7 +34,7 @@ They may also follow text on the same row; the text stays on the left and the gr
   pencil, expand, headphones, mic, micOff, video, screen, hand, smile, more, list, search, star, heart, check,
   checkSquare, square, doc, canvas, thread, bell, send, user, users, record. Unknown names stay as typed.
 - `@img:<assetId>` and `@avatar:<n>` work anywhere in a row, several per row, and draw an avatar circle inline (call tiles:
-  `@img:<id> **Mae**   @img:<id> **Ravi**`). With a single token at the start of a row followed by text it is a message row (see above).
+  `@img:<id> **Ada**   @img:<id> **Kofi**`). With a single token at the start of a row followed by text it is a message row (see above).
   An id that is not a project image shows a grey placeholder circle. An internal id (`ast_...`) is never printed as text.
 - `@Mention` becomes a chip in the accent colour (not inside words, so `ann@example.com` stays plain).
 
