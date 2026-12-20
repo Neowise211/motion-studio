@@ -287,6 +287,15 @@ function ClipFrame(layer: LayerProps) {
   );
 }
 
+/** The URLs of the project's image assets only. */
+export function imageUrls(project: LayerProps['project'], assetUrls: Record<string, string>) {
+  const out: Record<string, string> = {};
+  for (const [id, url] of Object.entries(assetUrls)) {
+    if (Object.hasOwn(project.assets, id) && project.assets[id]?.kind === 'image') out[id] = url;
+  }
+  return out;
+}
+
 const mediaStyle = { width: '100%', height: '100%', objectFit: 'contain' } as const;
 
 function Content({
@@ -341,7 +350,12 @@ function Content({
           : Object.hasOwn(TEMPLATES, id)
             ? TEMPLATES[id]?.component
             : undefined;
-      if (Component) return <Component {...input} assetUrls={assetUrls} />;
+      // Templates only draw image assets (through Img); an audio or video id must not reach Img, which would
+      // retry and cancel the render, so they get an image-only map and show their placeholder instead.
+      if (Component)
+        return (
+          <Component {...input} assetUrls={type === 'template' ? imageUrls(project, assetUrls) : assetUrls} />
+        );
     }
     return <Placeholder label={`Missing component · ${clip.component.id}`} />;
   }

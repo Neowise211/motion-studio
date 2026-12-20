@@ -144,3 +144,41 @@ it('scale zooms the whole panel around its centre and is clamped to 0.25-4', () 
   expect(TEMPLATE_CATALOG.uiPanel?.fields.fontSize).toMatchObject({ default: 30 });
   expect(TEMPLATE_CATALOG.icon?.fields.size).toMatchObject({ default: 64 });
 });
+
+it('avatar mounts Img only for image assets: audio, video and unknown ids show the placeholder', async () => {
+  const { imageUrls } = await import('../TimelineComposition');
+  const asset = (kind: string) => ({
+    id: 'x',
+    name: 'f',
+    sha256: 'a'.repeat(64),
+    mime: 'x/y',
+    kind,
+    length: null,
+  });
+  const project = {
+    assets: { ast_img: asset('image'), ast_aud: asset('audio'), ast_vid: asset('video') },
+  } as never;
+  const urls = imageUrls(project, {
+    ast_img: '/a.png',
+    ast_aud: '/a.wav',
+    ast_vid: '/a.mp4',
+    ast_gone: '/gone',
+  });
+  expect(urls).toEqual({ ast_img: '/a.png' });
+  const render = (id: string) =>
+    renderToStaticMarkup(
+      <UiPanel
+        {...base}
+        frame={110}
+        assetUrls={urls}
+        props={
+          materializeProps(TEMPLATE_CATALOG.uiPanel?.fields ?? {}, {
+            enter: 'none',
+            content: `@img:${id} **Ann** | Hi`,
+          }) as Record<string, string | number | boolean>
+        }
+      />,
+    );
+  // The image id stays in the map (the valid control); Img itself needs a Remotion context, so it is not rendered here.
+  for (const id of ['ast_aud', 'ast_vid', 'ast_gone']) expect(render(id)).not.toContain('<img');
+});
