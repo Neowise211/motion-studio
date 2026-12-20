@@ -3,7 +3,7 @@ import { fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditError, EditErrorCode } from '../errors';
 import { schemaFor } from '../fields';
-import { MAX_FRAMES, type Project, ProjectSchema, TRACK_ACCEPTS } from '../model';
+import { MAX_FRAMES, type Project, ProjectSchema, propChannelField, TRACK_ACCEPTS } from '../model';
 import { checkOccupancy } from '../occupancy';
 import { clipEnd } from '../time';
 
@@ -89,7 +89,41 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
       report('OUT_OF_RANGE', 'Keep the clip within the timeline.', ids, 'start');
     if (clip.in < 0 || clip.in > MAX_FRAMES)
       report('OUT_OF_RANGE', 'Keep the source offset in range.', ids, 'in');
-    for (const keys of Object.values(clip.keys)) {
+    for (const [channel, keys] of Object.entries(clip.keys)) {
+      const propName = propChannelField(channel);
+      if (propName !== undefined) {
+        const fields = clip.kind === 'motion' ? fieldsFor(p, clip.component) : undefined;
+        const field = fields?.[propName];
+        const numbers = fields
+          ? Object.entries(fields)
+              .filter(([, f]) => f.type === 'number')
+              .map(([n]) => n)
+          : [];
+        if (clip.kind !== 'motion')
+          report(
+            'INVALID_INPUT',
+            `Clip ${clip.id} is a ${clip.kind} clip; ${channel} keys need a motion clip.`,
+            ids,
+            'keys',
+          );
+        else if (fields && field?.type !== 'number')
+          report(
+            'INVALID_INPUT',
+            `Clip ${clip.id} has no number field "${propName}" (${channel}). Number fields: ${numbers.join(', ') || 'none'}.`,
+            ids,
+            'keys',
+          );
+        else if (field?.type === 'number') {
+          const bad = keys.find((k) => k.value < field.min || k.value > field.max);
+          if (bad)
+            report(
+              'OUT_OF_RANGE',
+              `Clip ${clip.id} field "${propName}" takes values from ${field.min} to ${field.max}; key at ${bad.at} has ${bad.value}.`,
+              ids,
+              'keys',
+            );
+        }
+      }
       if (keys.some((k, i) => i > 0 && k.at <= (keys[i - 1]?.at ?? -1)))
         report('INVALID_INPUT', 'Sort keys by distinct source frames.', ids, 'keys');
       if (keys.length > 256) report('OUT_OF_RANGE', 'Use at most 256 keys per channel.', ids, 'keys');

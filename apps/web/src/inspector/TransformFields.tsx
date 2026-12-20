@@ -9,6 +9,7 @@ import {
 import { useId, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { NumericInput } from './FieldsForm';
+import { KeyButtons } from './KeyButtons';
 
 const subscribe = (notify: () => void) => playhead.subscribe(notify);
 const snapshot = () => playhead.frame;
@@ -36,7 +37,6 @@ export function TransformFields({ clip }: { clip: Clip }) {
           const current = inside ? keys.find((k) => k.at === at) : undefined;
           // Keep the exact sample for key.set even when the compact input rounds it.
           const value = channelValueAt(clip, channel, at);
-          const toggleLabel = `${current ? 'Remove' : 'Add'} ${label} keyframe`;
           function setKey(value: number) {
             if (!inside) return;
             void useEditor
@@ -70,36 +70,15 @@ export function TransformFields({ clip }: { clip: Clip }) {
                 }}
               />
               {channel !== 'volume' && (
-                <div className="motion-keys">
-                  <button
-                    type="button"
-                    aria-label={`Previous ${label} keyframe`}
-                    title="Previous keyframe"
-                    disabled={!previous}
-                    onClick={() => previous && seek(previous)}
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={toggleLabel}
-                    title={inside ? toggleLabel : 'Move the playhead inside this clip'}
-                    disabled={!inside}
-                    aria-pressed={!!current}
-                    onClick={toggle}
-                  >
-                    {current ? '◆' : '◇'}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Next ${label} keyframe`}
-                    title="Next keyframe"
-                    disabled={!next}
-                    onClick={() => next && seek(next)}
-                  >
-                    ›
-                  </button>
-                </div>
+                <KeyButtons
+                  label={label}
+                  previous={previous}
+                  next={next}
+                  current={!!current}
+                  inside={inside}
+                  onSeek={seek}
+                  onToggle={toggle}
+                />
               )}
             </div>
           );

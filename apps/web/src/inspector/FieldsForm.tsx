@@ -5,7 +5,7 @@
 // Every change calls `onChange({ [name]: value })` with a typed value.
 
 import type { Fields, Props } from '@motion-studio/core';
-import { cloneElement, useId, useState } from 'react';
+import { cloneElement, type ReactNode, useId, useState } from 'react';
 import { humanizeName } from './humanize';
 
 export type FieldsFormProps = {
@@ -14,6 +14,18 @@ export type FieldsFormProps = {
   onChange: (patch: Props) => void;
   /** Image assets offered by `image` fields. */
   images?: { id: string; name: string }[];
+  /** Keyframing hook for number fields: return a binding to show the sampled value and key controls. */
+  keying?: (name: string) => NumberKeying | undefined;
+};
+
+export type NumberKeying = {
+  /** Value sampled at the playhead. */
+  value: number;
+  /** Source frame of the playhead when keyed (edits are deferred until blur or Enter), else undefined. */
+  frame: number | undefined;
+  disabled: boolean;
+  onChange: (value: number) => void;
+  controls: ReactNode;
 };
 
 // Preserve partial input such as "-" until a finite, in-range value is available.
@@ -80,7 +92,7 @@ export function NumericInput({
   );
 }
 
-export function FieldsForm({ fields, values, onChange, images = [] }: FieldsFormProps) {
+export function FieldsForm({ fields, values, onChange, images = [], keying }: FieldsFormProps) {
   const prefix = useId();
   return (
     <div className="motion-fields">
@@ -118,17 +130,21 @@ export function FieldsForm({ fields, values, onChange, images = [] }: FieldsForm
                   onChange={(e) => change(e.currentTarget.value)}
                 />
               );
-            case 'number':
+            case 'number': {
+              const keyed = keying?.(name);
               return (
                 <NumericInput
                   id={id}
                   min={field.min}
                   max={field.max}
                   step={field.step}
-                  value={Number(value)}
-                  onChange={change}
+                  keyframe={keyed?.frame}
+                  disabled={keyed?.disabled}
+                  value={keyed ? keyed.value : Number(value)}
+                  onChange={keyed ? keyed.onChange : change}
                 />
               );
+            }
             case 'enum':
               return (
                 <select id={id} value={String(value)} onChange={(e) => change(e.currentTarget.value)}>
@@ -154,12 +170,23 @@ export function FieldsForm({ fields, values, onChange, images = [] }: FieldsForm
           }
         }
         const helpId = field.description ? `${id}-help` : undefined;
+        const controls = field.type === 'number' ? keying?.(name)?.controls : undefined;
+        const label = (
+          <label htmlFor={id}>
+            <span>{field.label ?? humanizeName(name)}</span>
+            {cloneElement(control(), { 'aria-describedby': helpId })}
+          </label>
+        );
         return (
           <div className="motion-field" key={name}>
-            <label htmlFor={id}>
-              <span>{field.label ?? humanizeName(name)}</span>
-              {cloneElement(control(), { 'aria-describedby': helpId })}
-            </label>
+            {controls ? (
+              <div className="motion-keyed-field">
+                {label}
+                {controls}
+              </div>
+            ) : (
+              label
+            )}
             {field.description && (
               <small className="motion-field-help" id={helpId}>
                 {field.description}

@@ -1,5 +1,14 @@
 // Time math on the unified source clock. Pure.
-import { CHANNEL_DEFAULTS, type Channel, type Clip, type Key, type Project } from './model';
+import type { Fields } from './fields';
+import {
+  CHANNEL_DEFAULTS,
+  type Channel,
+  type Clip,
+  type Key,
+  type MotionClip,
+  type Project,
+  propChannelField,
+} from './model';
 
 /** Exclusive end frame of a clip on the timeline. Spans are half-open: [start, start + length). */
 export const clipEnd = (clip: Pick<Clip, 'start' | 'length'>): number => clip.start + clip.length;
@@ -46,8 +55,12 @@ function cubicBezier(x1: number, y1: number, x2: number, y2: number): (x: number
  * the LEFT key's easing; `hold` keeps the left value until the next key.
  */
 export function channelValueAt(clip: Pick<Clip, 'values' | 'keys'>, channel: Channel, u: number): number {
-  const keys: Key[] | undefined = clip.keys[channel];
-  if (!keys || keys.length === 0) return clip.values[channel] ?? CHANNEL_DEFAULTS[channel];
+  return keysValueAt(clip.keys[channel], clip.values[channel] ?? CHANNEL_DEFAULTS[channel], u);
+}
+
+/** Interpolated value of a key list at SOURCE frame `u`, or `fallback` with no keys. */
+export function keysValueAt(keys: readonly Key[] | undefined, fallback: number, u: number): number {
+  if (!keys || keys.length === 0) return fallback;
   const first = keys[0] as Key;
   const last = keys[keys.length - 1] as Key;
   if (u <= first.at) return first.value;
@@ -63,4 +76,27 @@ export function channelValueAt(clip: Pick<Clip, 'values' | 'keys'>, channel: Cha
     }
   }
   return last.value;
+}
+
+/**
+ * Props for a motion clip at SOURCE frame `u`: the stored props with every `prop:<field>` keyed number field replaced
+ * by its interpolated value, clamped to the field's min/max. Unkeyed props are returned as stored.
+ */
+export function propsAt(
+  clip: Pick<MotionClip, 'props' | 'keys'>,
+  fields: Fields | undefined,
+  u: number,
+): MotionClip['props'] {
+  let out: MotionClip['props'] | undefined;
+  for (const [channel, keys] of Object.entries(clip.keys)) {
+    const name = propChannelField(channel);
+    if (name === undefined || keys.length === 0) continue;
+    const field = fields?.[name];
+    if (field && field.type !== 'number') continue;
+    const stored = clip.props[name];
+    const v = keysValueAt(keys, typeof stored === 'number' ? stored : (field?.default ?? 0), u);
+    out ??= { ...clip.props };
+    out[name] = field ? Math.min(field.max, Math.max(field.min, v)) : v;
+  }
+  return out ?? clip.props;
 }

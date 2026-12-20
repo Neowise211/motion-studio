@@ -9,6 +9,7 @@ import {
   ComponentRefSchema,
   FrameSchema,
   IdSchema,
+  KeyChannelSchema,
   KeySchema,
   LengthSchema,
   TrackKindSchema,
@@ -90,8 +91,8 @@ export const CommandSchema = z.discriminatedUnion('op', [
     value: z.number().finite(),
   }),
   /** Set (insert or replace at the same `at`) a key. `key.at` is in source frames. */
-  z.strictObject({ op: z.literal('key.set'), id: IdSchema, channel: ChannelSchema, key: KeySchema }),
-  z.strictObject({ op: z.literal('key.remove'), id: IdSchema, channel: ChannelSchema, at: FrameSchema }),
+  z.strictObject({ op: z.literal('key.set'), id: IdSchema, channel: KeyChannelSchema, key: KeySchema }),
+  z.strictObject({ op: z.literal('key.remove'), id: IdSchema, channel: KeyChannelSchema, at: FrameSchema }),
   z.strictObject({ op: z.literal('caption.text'), id: IdSchema, text: z.string().max(500) }),
   z.strictObject({ op: z.literal('transition.set'), transition: TransitionSchema }),
   z.strictObject({ op: z.literal('transition.remove'), id: IdSchema }),

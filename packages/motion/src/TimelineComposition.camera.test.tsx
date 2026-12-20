@@ -31,7 +31,7 @@ afterEach(cleanup);
 
 const key = (
   id: string,
-  channel: 'x' | 'y' | 'scale' | 'opacity' | 'rotate',
+  channel: 'x' | 'y' | 'scale' | 'opacity' | 'rotate' | 'prop:originX' | 'prop:originY',
   at: number,
   value: number,
 ): Command => ({
@@ -127,6 +127,25 @@ describe('camera composition', () => {
     at(project, 99);
     expect(chain('below')[1]).toBe('translate(99px, -49.5px) scale(1.99) rotate(0deg)');
     expect(chain('above')).toEqual([own]);
+  });
+
+  it('renders keyed camera pivot props (prop:originX, prop:originY) at the keyed frames', () => {
+    const project = build([
+      caption('clip_below', 'trk_below', 'below'),
+      camera('cam_1', 'trk_cam', 0, 100),
+      key('cam_1', 'scale', 0, 2),
+      key('cam_1', 'prop:originX', 0, 0),
+      key('cam_1', 'prop:originX', 100, 100),
+      key('cam_1', 'prop:originY', 0, 0),
+      key('cam_1', 'prop:originY', 100, -40),
+    ]);
+    // translate = origin - scale * origin (no rotation): -origin for scale 2.
+    at(project, 0);
+    expect(chain('below')[1]).toBe('translate(0px) scale(2) rotate(0deg)');
+    at(project, 50);
+    expect(chain('below')[1]).toBe('translate(-50px, 20px) scale(2) rotate(0deg)');
+    at(project, 99);
+    expect(chain('below')[1]).toBe('translate(-99px, 39.6px) scale(2) rotate(0deg)');
   });
 
   it('nests lower cameras inside higher ones', () => {
