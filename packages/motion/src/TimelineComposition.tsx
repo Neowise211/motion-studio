@@ -8,7 +8,7 @@ import {
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
-import { type CSSProperties, type ReactNode, useMemo } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } from 'remotion';
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
@@ -58,26 +58,33 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
         const ahead = 'assetId' in clip ? project.fps : 0;
         if (!clipContains(clip, frame) && !(frame < clip.start && frame >= clip.start - ahead)) return null;
         if (isCamera(clip)) return null;
-        const affecting = cameras
-          .filter((camera) => camera.trackIndex > layer.trackIndex && clipContains(camera.clip, frame))
-          .filter((camera) => {
-            if (!camera.outgoing) return true;
-            const right = cameras.find((candidate) => candidate.clip.id === camera.outgoing?.right);
-            return !right || !clipContains(right.clip, frame);
-          })
-          .sort((a, b) => a.trackIndex - b.trackIndex);
+        // Every camera above the layer always wraps it (inactive ones pass through), so the element tree of a clip
+        // does not change shape when a camera starts or ends and the clip subtree is not remounted.
+        const above = cameras
+          .filter((camera) => camera.trackIndex > layer.trackIndex)
+          .sort((a, b) => a.trackIndex - b.trackIndex || a.clip.start - b.clip.start);
+        const active = (camera: CameraLayer) => {
+          if (!clipContains(camera.clip, frame)) return false;
+          if (!camera.outgoing) return true;
+          const right = cameras.find((candidate) => candidate.clip.id === camera.outgoing?.right);
+          return !right || !clipContains(right.clip, frame);
+        };
         const content = (
-          <Sequence key={clip.id} from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
+          <Sequence from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
             <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
           </Sequence>
         );
-        return affecting.reduce(
-          (child, camera) => (
-            <CameraGroup key={`${clip.id}-camera-${camera.trackIndex}`} camera={camera} cameras={cameras}>
-              {child}
-            </CameraGroup>
-          ),
-          content,
+        return (
+          <Fragment key={clip.id}>
+            {above.reduce(
+              (child, camera) => (
+                <CameraGroup key={camera.clip.id} camera={camera} cameras={cameras} active={active(camera)}>
+                  {child}
+                </CameraGroup>
+              ),
+              content,
+            )}
+          </Fragment>
         );
       })}
     </AbsoluteFill>
@@ -93,13 +100,16 @@ type CameraLayer = Pick<LayerProps, 'clip' | 'trackIndex' | 'outgoing' | 'transi
 function CameraGroup({
   camera,
   cameras,
+  active,
   children,
 }: {
   camera: CameraLayer;
   cameras: CameraLayer[];
+  active: boolean;
   children: ReactNode;
 }) {
   const frame = useCurrentFrame();
+  if (!active) return <AbsoluteFill>{children}</AbsoluteFill>;
   const valueAt = (clip: Clip, channel: Channel) => channelValueAt(clip, channel, sourceFrameAt(clip, frame));
   const value = (channel: Channel) => {
     const edge = camera.transition;
