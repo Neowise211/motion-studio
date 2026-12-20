@@ -1,9 +1,12 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import { dynamicTool, stepCountIs, streamText, type ToolSet } from 'ai';
+import { dynamicTool, jsonSchema, stepCountIs, streamText, type ToolSet } from 'ai';
 import type { AgentAdapter } from '../contract';
 import { AgentFailure, classifyFailure } from '../failures';
-import { TOOL_DESCRIPTIONS, ToolInputSchemas, type ToolInputs } from '../tools';
+import { TOOL_DESCRIPTIONS, ToolInputSchemas, type ToolInputs, toolJsonSchema } from '../tools';
 import { activeTools, promptFor } from './prompt';
+
+/** Tool-call steps per turn. A 28-scene build needs about 40-80; the turn deadline is the real bound. */
+export const MAX_STEPS = 200;
 
 export type EndpointConfig = { baseURL: string; apiKey?: string; model: string };
 
@@ -40,7 +43,16 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
       function define<N extends (typeof activeTools)[number]>(name: N) {
         return dynamicTool({
           description: TOOL_DESCRIPTIONS[name],
-          inputSchema: ToolInputSchemas[name],
+          // Send the portable draft 2020-12 schema (the SDK's own conversion emits draft-07 tuples, which strict
+          // endpoints reject with HTTP 400) and still validate every call with the Zod schema.
+          inputSchema: jsonSchema(toolJsonSchema(name), {
+            validate: (value) => {
+              const parsed = ToolInputSchemas[name].safeParse(value);
+              return parsed.success
+                ? { success: true, value: parsed.data }
+                : { success: false, error: parsed.error };
+            },
+          }),
           execute: async (input) => {
             // An endpoint may echo its Authorization header into tool arguments.
             if (apiKey && JSON.stringify(input)?.includes(apiKey)) throw new Error('Invalid tool input.');
@@ -83,7 +95,8 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
           return { messages: [...messages, { role: 'user', content: parts }] };
         },
         tools,
-        stopWhen: stepCountIs(8),
+        // Long sessions build a whole video in one turn (dozens of tool calls); the turn deadline bounds it.
+        stopWhen: stepCountIs(MAX_STEPS),
         abortSignal: turn.deadlineMs
           ? AbortSignal.any([signal, AbortSignal.timeout(turn.deadlineMs)])
           : signal,
