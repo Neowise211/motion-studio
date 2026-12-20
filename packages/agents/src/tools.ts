@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 
 export const TOOL_NAMES = [
+  'timeline_summary',
   'timeline_read',
   'components_list',
   'motion_read',
@@ -20,9 +21,27 @@ export const TOOL_NAMES = [
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
+export const TIMELINE_SECTIONS = ['assets', 'components', 'clips', 'transitions', 'markers'] as const;
+export type TimelineSection = (typeof TIMELINE_SECTIONS)[number];
+
 export const ToolInputSchemas = {
-  /** The project without generated sources and compiled code, plus duration and the built-in catalog. */
-  timeline_read: z.strictObject({ projectId: IdSchema }),
+  /** Compact map of the timeline (ids, order, positions) that fits agent tool-output limits. Call it first. */
+  timeline_summary: z.strictObject({
+    projectId: IdSchema,
+    offset: z.number().int().nonnegative().optional(),
+  }),
+  /**
+   * The project without generated sources and compiled code, plus duration and the built-in catalog. All filters are
+   * optional and combine with AND. `from`/`to` keep clips overlapping the frame range [from, to) and markers in it.
+   */
+  timeline_read: z.strictObject({
+    projectId: IdSchema,
+    trackIds: z.array(IdSchema).max(64).optional(),
+    clipIds: z.array(IdSchema).max(500).optional(),
+    from: z.number().int().min(0).optional(),
+    to: z.number().int().min(0).optional(),
+    include: z.array(z.enum(TIMELINE_SECTIONS)).max(TIMELINE_SECTIONS.length).optional(),
+  }),
   /** Built-in templates and generated components with their fields (what props each accepts). */
   components_list: z.strictObject({ projectId: IdSchema }),
   /** Source and fields of one generated component. */
@@ -41,21 +60,62 @@ export const ToolInputSchemas = {
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
 
-export type PublicSnapshot = Omit<Project, 'components'> & {
-  components: Record<string, { id: string; name: string; fields: Project['components'][string]['fields'] }>;
+type CatalogEntry = {
+  id: string;
+  name: string;
+  description: string;
+  fields: unknown;
+  defaultDurationInFrames: number;
+};
+
+/**
+ * What `timeline_read` returns. `revision` and `tracks` come first. Sections left out by `include` or reduced by
+ * a filter are absent or smaller; `durationInFrames` always describes the whole project.
+ */
+export type PublicSnapshot = Omit<Project, 'components' | 'assets' | 'clips' | 'transitions' | 'markers'> & {
+  components?: Record<string, { id: string; name: string; fields: Project['components'][string]['fields'] }>;
+  assets?: Project['assets'];
+  clips?: Project['clips'];
+  transitions?: Project['transitions'];
+  markers?: Project['markers'];
   durationInFrames: number;
-  builtins: {
+  builtins?: CatalogEntry[];
+  /** The extensible template library; use component {type:"template",id}. */
+  templates?: (CatalogEntry & { category: string })[];
+};
+
+export type TimelineSummaryClip = {
+  id: string;
+  kind: string;
+  start: number;
+  length: number;
+  /** Motion: `builtin:<id>`, `template:<id>` or `generated:<cmp id>`. Media: asset name. Caption: text excerpt. */
+  ref: string;
+};
+export type TimelineSummary = {
+  /** Array position is the track index. Always complete, before paged details. */
+  trackIds: string[];
+  nextOffset: number | null;
+  revision: number;
+  projectId: string;
+  fps: number;
+  preset: string;
+  durationInFrames: number;
+  tracks: {
+    index: number;
     id: string;
     name: string;
-    description: string;
-    fields: unknown;
-    defaultDurationInFrames: number;
+    kind: string;
+    locked: boolean;
+    hidden: boolean;
+    clips: TimelineSummaryClip[];
+    transitions: { id: string; left: string; right: string; frames: number; kind: string }[];
   }[];
-  /** The extensible template library; use component {type:"template",id}. */
-  templates: (PublicSnapshot['builtins'][number] & { category: string })[];
+  markers: { id: string; at: number; label: string }[];
 };
 
 export type ToolOutputs = {
+  timeline_summary: TimelineSummary;
   timeline_read: PublicSnapshot;
   components_list: {
     builtins: PublicSnapshot['builtins'];
@@ -72,8 +132,10 @@ export type ToolOutputs = {
 
 /** Short descriptions shown to agents. Keep them actionable. */
 export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
+  timeline_summary:
+    'Call first for revision and all trackIds in index order. Clips, transitions and markers are paged. Pass nextOffset as offset until null, restarting if revision changes. Use revision as expectedRevision.',
   timeline_read:
-    'Read the project: tracks, clips (frames at 30 fps), assets, markers, transitions, revision. Call this first; pass its revision as expectedRevision.',
+    'Read full details (clip props and keyframes, assets, generated components, transitions, markers, built-in catalog). Large: call timeline_summary first, then narrow this with trackIds, clipIds, from/to frames (30 fps) or include (assets, components, clips, transitions, markers).',
   components_list:
     'List built-in motion templates, the template library (component {type:"template",id}) and generated components with the props (fields) each accepts.',
   motion_read: 'Read the TSX source and fields of a generated motion component.',
