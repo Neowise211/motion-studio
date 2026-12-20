@@ -22,7 +22,7 @@ const currentApp = () => {
 };
 
 type Call = { path: string; auth?: string; body: Record<string, unknown> };
-async function setup(extra: { delay?: number } = {}) {
+async function setup(extra: { delay?: number; jpeg?: Buffer } = {}) {
   const calls: Call[] = [];
   fake = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -71,6 +71,8 @@ async function setup(extra: { delay?: number } = {}) {
             png.copy(big);
             return json(200, { data: [{ b64_json: big.toString('base64') }] });
           }
+          if (prompt === 'jpeg' && extra.jpeg)
+            return json(200, { data: [{ b64_json: extra.jpeg.toString('base64') }] });
           if (prompt === 'text')
             return json(200, { data: [{ b64_json: Buffer.from('not an image').toString('base64') }] });
           return json(200, { data: [{ b64_json: png.toString('base64') }] });
@@ -391,4 +393,40 @@ it('rejects an asset.register whose mime or dimensions differ from the stored fi
   const { width: _w, ...noWidth } = out.asset;
   expect((await propose({ op: 'asset.register', asset: noWidth })).structuredContent.ok).toBe(false);
   expect((await propose(out.command)).structuredContent.ok).toBe(true);
+});
+
+// A JPEG header (SOI, COM segments totalling about `pad` bytes, SOF0 for 1x1, EOI). The server only reads markers.
+function jpegWithMetadata(pad: number) {
+  const parts: Buffer[] = [Buffer.from([0xff, 0xd8])];
+  for (let left = pad; left > 0; left -= 65_537) {
+    const segment = Buffer.alloc(2 + 65_535, 0x20);
+    segment.writeUInt16BE(0xfffe, 0);
+    segment.writeUInt16BE(65_535, 2);
+    parts.push(segment);
+  }
+  parts.push(
+    Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]),
+  );
+  return Buffer.concat(parts);
+}
+
+it('round-trips an unchanged image_generate command for a JPEG whose SOF is past 1 MiB', async () => {
+  const bytes = jpegWithMetadata(1_100_000);
+  expect(bytes.length).toBeGreaterThan(1024 * 1024);
+  expect(bytes.indexOf(Buffer.from([0xff, 0xc0]))).toBeGreaterThan(1024 * 1024);
+  const { project } = await setup({ jpeg: bytes });
+  const out = (await tool('image_generate', { projectId: project.id, prompt: 'jpeg' })).structuredContent;
+  expect(out.asset).toMatchObject({ mime: 'image/jpeg', width: 1, height: 1 });
+  const propose = (asset: object) =>
+    tool('edit_propose', {
+      projectId: project.id,
+      requestId: newId('req'),
+      expectedRevision: project.revision,
+      rationale: 'Add',
+      commands: [{ op: 'asset.register', asset }],
+    });
+  expect((await propose(out.command.asset)).structuredContent.ok).toBe(true);
+  expect((await propose({ ...out.asset, width: 2 })).structuredContent.ok).toBe(false);
+  const { width: _w, height: _h, ...none } = out.asset;
+  expect((await propose(none)).structuredContent.ok).toBe(false);
 });

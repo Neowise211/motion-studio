@@ -4,6 +4,7 @@ import type { Asset } from '@motion-studio/core';
 
 export type ImageInfo = { mime: string; ext: string; width?: number; height?: number };
 
+const MAX_VERIFY_BYTES = 25 * 1024 * 1024;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function jpegSize(b: Buffer): { width: number; height: number } | undefined {
@@ -68,10 +69,13 @@ export async function verifyStoredImage(
   );
   if (!handle) return 'asset.register needs an image stored by image_generate.';
   try {
-    if (!(await handle.stat()).isFile()) return 'asset.register needs an image stored by image_generate.';
-    const head = Buffer.alloc(1024 * 1024);
-    const { bytesRead } = await handle.read(head, 0, head.length, 0);
-    const info = sniffImage(head.subarray(0, bytesRead));
+    const stats = await handle.stat();
+    if (!stats.isFile()) return 'asset.register needs an image stored by image_generate.';
+    // Generation parses the whole buffer (at most 25 MiB), so verification must too: a JPEG can carry more than
+    // 1 MiB of metadata segments before its SOF marker.
+    if (stats.size > MAX_VERIFY_BYTES) return 'The stored image is larger than 25 MiB.';
+    const bytes = await handle.readFile();
+    const info = sniffImage(bytes);
     if (!info) return 'The stored file is not a PNG, JPEG or WebP image.';
     if (info.mime !== asset.mime) return `asset.register mime must be ${info.mime} for this file.`;
     if (info.width !== asset.width || info.height !== asset.height)
