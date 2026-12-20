@@ -7,6 +7,7 @@ export * from './fields';
 export * from './history';
 export * from './model';
 export * from './occupancy';
+export * from './projectIo';
 export * from './proposals';
 export * from './reducer/messages';
 export * from './scene';

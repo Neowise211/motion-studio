@@ -7,6 +7,7 @@ import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
 import { Export } from './Export';
+import { ProjectBundleControls } from './ProjectBundleControls';
 
 function historyShortcut(event: KeyboardEvent) {
   if (
@@ -157,6 +158,7 @@ export function App() {
           </button>
         </div>
         <NewProject />
+        <ProjectBundleControls />
         <Export />
       </header>
       <aside className="app-library">
