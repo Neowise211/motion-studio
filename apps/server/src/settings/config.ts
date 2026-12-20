@@ -5,10 +5,47 @@
 // never overwritten: the update fails with a `ConfigError`.
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { HttpError } from '../http/errors';
 
 export type Config = Record<string, unknown>;
+
+export type AgentFinishSettings = {
+  autoApplyProposals: boolean;
+  allowAgentExport: boolean;
+  allowAssetImport: boolean;
+  importRoots: string[];
+};
+
+export const DEFAULT_AGENT_FINISH_SETTINGS: AgentFinishSettings = {
+  autoApplyProposals: false,
+  allowAgentExport: false,
+  allowAssetImport: false,
+  importRoots: [],
+};
+
+function parseEnvBool(value: string | undefined): boolean | undefined {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === '1' || normalized === 'true') return true;
+  if (normalized === '0' || normalized === 'false') return false;
+  return undefined;
+}
+
+function parseImportRoots(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is string =>
+      typeof entry === 'string' && entry.length > 0 && !entry.includes('\0') && isAbsolute(entry),
+  );
+}
+
+function parseEnvImportRoots(value: string | undefined): string[] | undefined {
+  if (value === undefined) return undefined;
+  return value
+    .split(delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && !entry.includes('\0') && isAbsolute(entry));
+}
 
 /** Maps to HTTP 409 with a message the settings UI can show. */
 export class ConfigError extends HttpError {
@@ -101,4 +138,32 @@ export const setConfigValue = (dataDir: string, name: string, value: string | un
   updateConfig(dataDir, (config) => {
     if (value) config[name] = value;
     else delete config[name];
+  });
+
+/**
+ * Resolve opt-in agent finish settings. Defaults are all `false` / `[]`.
+ * Precedence: env (`MOTION_AUTO_APPLY`, `MOTION_ALLOW_AGENT_EXPORT`, `MOTION_ALLOW_ASSET_IMPORT`,
+ * `MOTION_IMPORT_ROOTS`) overrides `config.json`, which overrides defaults.
+ */
+export async function readAgentFinishSettings(dataDir?: string): Promise<AgentFinishSettings> {
+  const stored = typeof dataDir === 'string' ? await readConfig(dataDir) : {};
+  const autoApply = parseEnvBool(process.env.MOTION_AUTO_APPLY);
+  const allowExport = parseEnvBool(process.env.MOTION_ALLOW_AGENT_EXPORT);
+  const allowImport = parseEnvBool(process.env.MOTION_ALLOW_ASSET_IMPORT);
+  const envRoots = parseEnvImportRoots(process.env.MOTION_IMPORT_ROOTS);
+  return {
+    autoApplyProposals: autoApply ?? stored.autoApplyProposals === true,
+    allowAgentExport: allowExport ?? stored.allowAgentExport === true,
+    allowAssetImport: allowImport ?? stored.allowAssetImport === true,
+    importRoots: envRoots ?? parseImportRoots(stored.importRoots),
+  };
+}
+
+/** Persist opt-in agent finish settings to config.json through the serialized atomic writer. */
+export const writeAgentFinishSettings = (dataDir: string, patch: Partial<AgentFinishSettings>) =>
+  updateConfig(dataDir, (config) => {
+    if (patch.autoApplyProposals !== undefined) config.autoApplyProposals = patch.autoApplyProposals;
+    if (patch.allowAgentExport !== undefined) config.allowAgentExport = patch.allowAgentExport;
+    if (patch.allowAssetImport !== undefined) config.allowAssetImport = patch.allowAssetImport;
+    if (patch.importRoots !== undefined) config.importRoots = patch.importRoots;
   });

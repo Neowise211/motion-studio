@@ -1,8 +1,16 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { ConfigError, readConfig, setConfigValue, updateConfig } from './config';
+import {
+  ConfigError,
+  DEFAULT_AGENT_FINISH_SETTINGS,
+  readAgentFinishSettings,
+  readConfig,
+  setConfigValue,
+  updateConfig,
+  writeAgentFinishSettings,
+} from './config';
 
 let dir = '';
 beforeEach(async () => {
@@ -56,4 +64,48 @@ it('a failed update does not block the next one', async () => {
 it('readConfig ignores a file readable by others', async () => {
   await writeFile(join(dir, 'config.json'), '{"a":"x"}', { mode: 0o644 });
   if (process.platform !== 'win32') expect(await readConfig(dir)).toEqual({});
+});
+
+it('reads and writes opt-in agent finish settings with safe defaults and env overrides', async () => {
+  const keys = [
+    'MOTION_AUTO_APPLY',
+    'MOTION_ALLOW_AGENT_EXPORT',
+    'MOTION_ALLOW_ASSET_IMPORT',
+    'MOTION_IMPORT_ROOTS',
+  ] as const;
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  for (const k of keys) delete process.env[k];
+  try {
+    expect(await readAgentFinishSettings(dir)).toEqual(DEFAULT_AGENT_FINISH_SETTINGS);
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ keepMe: true }), { mode: 0o600 });
+    await writeAgentFinishSettings(dir, {
+      autoApplyProposals: true,
+      allowAssetImport: true,
+      importRoots: [dir, 'relative/ignored'],
+    });
+    expect(JSON.parse(await text())).toMatchObject({ keepMe: true, autoApplyProposals: true });
+    expect(await readAgentFinishSettings(dir)).toEqual({
+      autoApplyProposals: true,
+      allowAgentExport: false,
+      allowAssetImport: true,
+      importRoots: [dir],
+    });
+    if (process.platform !== 'win32') expect((await stat(join(dir, 'config.json'))).mode & 0o777).toBe(0o600);
+
+    process.env.MOTION_AUTO_APPLY = '0';
+    process.env.MOTION_ALLOW_AGENT_EXPORT = '1';
+    process.env.MOTION_ALLOW_ASSET_IMPORT = 'true';
+    process.env.MOTION_IMPORT_ROOTS = `${dir}${delimiter}./bad${delimiter}${join(dir, 'sub')}`;
+    expect(await readAgentFinishSettings(dir)).toEqual({
+      autoApplyProposals: false,
+      allowAgentExport: true,
+      allowAssetImport: true,
+      importRoots: [dir, join(dir, 'sub')],
+    });
+  } finally {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
 });

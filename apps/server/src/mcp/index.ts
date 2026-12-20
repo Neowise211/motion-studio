@@ -5,10 +5,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
-  TOOL_DESCRIPTIONS,
+  ALL_TOOL_DESCRIPTIONS,
+  AllToolInputSchemas,
+  disabledOptInToolMessage,
+  type FinishToolPort,
+  isOptInToolName,
+  type OptInToolInputs,
+  type OptInToolName,
   TOOL_NAMES,
   ToolError,
-  ToolInputSchemas,
   type ToolInputs,
   type ToolPort,
   toolJsonSchema,
@@ -17,6 +22,31 @@ import type { RouteModule, ServerContext } from '../context';
 import { ImageGenError } from '../image-gen/generate';
 import { toolPort } from '../proposals';
 import { PreviewError } from '../proposals/preview';
+import { type AgentFinishSettings, readAgentFinishSettings } from '../settings/config';
+
+function enabledOptInTools(settings: AgentFinishSettings): OptInToolName[] {
+  const names: OptInToolName[] = [];
+  if (settings.autoApplyProposals) names.push('proposal_apply');
+  if (settings.allowAssetImport) names.push('asset_import');
+  if (settings.allowAgentExport) names.push('project_export', 'export_status');
+  return names;
+}
+
+function disabledToolReply(body: unknown, enabled: ReadonlySet<string>) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined;
+  const msg = body as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: { name?: unknown } };
+  if (msg.method !== 'tools/call' || typeof msg.params?.name !== 'string') return undefined;
+  const name = msg.params.name;
+  if (!isOptInToolName(name) || enabled.has(name)) return undefined;
+  return {
+    jsonrpc: '2.0',
+    id: msg.id ?? null,
+    result: {
+      isError: true,
+      content: [{ type: 'text' as const, text: disabledOptInToolMessage(name) }],
+    },
+  };
+}
 
 function secret() {
   return randomBytes(32).toString('base64url');
@@ -73,11 +103,30 @@ export const registerMcp: RouteModule = async (app, ctx) => {
         return reply
           .code(401)
           .send({ error: { code: 'INVALID_INPUT', message: 'MCP bearer token required.' } });
+      const finishSettings = await readAgentFinishSettings(ctx.dataDir);
+      const optInNames = enabledOptInTools(finishSettings);
+      const enabledSet = new Set<string>(optInNames);
+      const blocked = disabledToolReply(req.body, enabledSet);
+      if (blocked) return reply.type('application/json').send(blocked);
+      const exposedNames = [...TOOL_NAMES, ...optInNames];
+
       const server = new McpServer({ name: 'motion_studio', version: '1.0.0' });
+      const formatError = (error: unknown) => ({
+        isError: true,
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              error instanceof PreviewError || error instanceof ImageGenError || error instanceof ToolError
+                ? error.message
+                : 'Project or resource unavailable for this token.',
+          },
+        ],
+      });
       for (const name of TOOL_NAMES) {
         server.registerTool(
           name,
-          { description: TOOL_DESCRIPTIONS[name], inputSchema: ToolInputSchemas[name] },
+          { description: ALL_TOOL_DESCRIPTIONS[name], inputSchema: AllToolInputSchemas[name] },
           async (input: unknown, extra: { signal: AbortSignal }) => {
             try {
               const result = await tools.call(name, input as ToolInputs[typeof name], extra.signal);
@@ -108,20 +157,31 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                 structuredContent: result,
               };
             } catch (error) {
+              return formatError(error);
+            }
+          },
+        );
+      }
+      for (const name of optInNames) {
+        server.registerTool(
+          name,
+          { description: ALL_TOOL_DESCRIPTIONS[name], inputSchema: AllToolInputSchemas[name] },
+          async (input: unknown, extra: { signal: AbortSignal }) => {
+            try {
+              const optInPort = tools as Partial<FinishToolPort>;
+              if (typeof optInPort.callOptIn !== 'function')
+                throw new ToolError(disabledOptInToolMessage(name));
+              const result = await optInPort.callOptIn(
+                name,
+                input as OptInToolInputs[typeof name],
+                extra.signal,
+              );
               return {
-                isError: true,
-                content: [
-                  {
-                    type: 'text' as const,
-                    text:
-                      error instanceof PreviewError ||
-                      error instanceof ImageGenError ||
-                      error instanceof ToolError
-                        ? error.message
-                        : 'Project or resource unavailable for this token.',
-                  },
-                ],
+                content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+                structuredContent: result,
               };
+            } catch (error) {
+              return formatError(error);
             }
           },
         );
@@ -130,9 +190,9 @@ export const registerMcp: RouteModule = async (app, ctx) => {
       // when it encounters the array-valued "items" of a bezier tuple. Publish
       // the same schemas using prefixItems, retaining the SDK's Zod validators.
       server.server.setRequestHandler(ListToolsRequestSchema, () => ({
-        tools: TOOL_NAMES.map((name) => ({
+        tools: exposedNames.map((name) => ({
           name,
-          description: TOOL_DESCRIPTIONS[name],
+          description: ALL_TOOL_DESCRIPTIONS[name],
           inputSchema: toolJsonSchema(name),
         })),
       }));

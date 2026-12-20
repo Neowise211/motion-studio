@@ -1,5 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import {
   type AgentAdapter,
   AgentFailure,
@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { grant } from '../mcp';
 import { failure, proposalStatuses, toolPort } from '../proposals';
+import { readAgentFinishSettings, writeAgentFinishSettings } from '../settings/config';
 import { ATTACHMENT_MIME, attachmentsFor, MAX_ATTACHMENT_BYTES } from './attachments';
 import { ChatHistory, historyFor } from './history';
 import { retainFinished } from './retention';
@@ -84,6 +85,28 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     await writeTurnMinutes(ctx.dataDir, parsed.data.agentTurnMinutes);
     return turnMinutes(ctx);
   });
+  app.get('/api/settings/agent-finish', async () => readAgentFinishSettings(ctx.dataDir));
+  app.put('/api/settings/agent-finish', async (req, reply) => {
+    const parsed = z
+      .strictObject({
+        autoApplyProposals: z.boolean().optional(),
+        allowAgentExport: z.boolean().optional(),
+        allowAssetImport: z.boolean().optional(),
+        importRoots: z
+          .array(
+            z
+              .string()
+              .max(4096)
+              .refine((p) => p.length > 0 && !p.includes('\0') && isAbsolute(p), 'Paths must be absolute.'),
+          )
+          .max(64)
+          .optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return failure(reply, 422, 'INVALID_INPUT', 'Invalid agent finish settings.');
+    await writeAgentFinishSettings(ctx.dataDir, parsed.data);
+    return readAgentFinishSettings(ctx.dataDir);
+  });
   // Reference images for the chat: raw image bytes, stored in the project data dir (not as assets).
   await app.register(async (uploads) => {
     uploads.removeAllContentTypeParsers();
@@ -144,6 +167,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     await attachments.sweep(projectId);
     const runId = newId('run');
     const deadlineMs = (await turnMinutes(ctx)).minutes * 60_000;
+    const finishSettings = await readAgentFinishSettings(ctx.dataDir);
     const earlier = historyFor(await conversations.load(projectId), proposalStatuses(ctx, projectId));
     const run: Run = {
       runId,
@@ -188,6 +212,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       runId,
       signal,
       attachments: attached.map((a) => a.name),
+      finishSettings,
       created(proposalId) {
         run.proposalIds.push(proposalId);
         publish({ type: 'chat.proposal', runId, proposalId });

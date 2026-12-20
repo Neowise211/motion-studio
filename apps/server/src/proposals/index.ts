@@ -1,12 +1,20 @@
 import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
-import { type ProviderId, projectTools, ToolError, type ToolOutputs } from '@motion-studio/agents';
+import {
+  disabledOptInToolMessage,
+  type ExportToolResult,
+  type ProviderId,
+  projectTools,
+  ToolError,
+  type ToolOutputs,
+} from '@motion-studio/agents';
 import {
   type AnyCommand,
   ApplyProposalBodySchema,
   type EditError,
   newId,
   type Project,
+  type ProjectState,
   type Proposal,
   ProposeInputSchema,
   type Receipt,
@@ -16,9 +24,14 @@ import {
 } from '@motion-studio/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { attachmentsFor } from '../agents/attachments';
+import { importLocalAsset } from '../assets/routes';
 import type { RouteModule, ServerContext } from '../context';
+import { HttpError } from '../http/errors';
 import { generateImage } from '../image-gen/generate';
 import { verifyStoredImage } from '../image-gen/verify';
+import type { DiskStore } from '../projects/store';
+import { type ExportStatus, getExportStatus, startExport } from '../render';
+import { type AgentFinishSettings, readAgentFinishSettings } from '../settings/config';
 import { layoutHints } from './hints';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
@@ -36,6 +49,8 @@ type Scope = {
   created: (id: string) => void;
   /** Images the user sent with this message. A run can read only these; absent means none. */
   attachments?: readonly string[];
+  /** Optional snapshot of opt-in finish settings passed by the agent runner. */
+  finishSettings?: AgentFinishSettings;
 };
 class Proposals {
   readonly items = new Map<string, Proposal>();
@@ -299,6 +314,122 @@ class Proposals {
       return { ok: true, proposal, ...(hints.length > 0 ? { hints } : {}) };
     });
   }
+  async applyProposal(
+    projectId: string,
+    proposalId: string,
+    body: { expectedRevision: number; requestId: string },
+    allowChain: boolean,
+    runId?: string,
+  ): Promise<
+    | {
+        ok: true;
+        proposal: Proposal;
+        appliedProposalIds: string[];
+        receipt: Receipt;
+        state: ProjectState;
+      }
+    | { ok: false; status: number; error: EditError }
+  > {
+    return this.run(projectId, async () => {
+      const state = await this.ctx.store.get(projectId);
+      const p = this.read(projectId, proposalId);
+      if (!state || !p || (runId !== undefined && p.runId !== runId))
+        return {
+          ok: false,
+          status: 404,
+          error: { code: 'NOT_FOUND', message: 'Unknown project or proposal.' },
+        };
+      const { revision } = state.project;
+      if (p.status === 'stale' || (p.status === 'pending' && revision !== p.baseRevision)) {
+        const error = staleRevision(p.baseRevision, revision);
+        await this.reconcile(projectId, revision);
+        return { ok: false, status: 409, error };
+      }
+      if (p.status !== 'pending')
+        return {
+          ok: false,
+          status: 409,
+          error: { code: 'PROPOSAL_NOT_PENDING', message: 'This proposal is no longer pending.' },
+        };
+      if (body.expectedRevision !== revision)
+        return { ok: false, status: 409, error: staleRevision(body.expectedRevision, revision) };
+
+      let targets: Proposal[] = [p];
+      if (p.baseProposalId) {
+        const found = this.bases(projectId, p.id, revision, runId);
+        if (!found.ok) {
+          const { error } = found;
+          await this.save({ ...p, status: 'stale', error });
+          return { ok: false, status: error.code === 'STALE_REVISION' ? 409 : 422, error };
+        }
+        if (!allowChain) {
+          return {
+            ok: false,
+            status: 409,
+            error: {
+              code: 'PROPOSAL_NOT_PENDING',
+              message: `Apply proposal ${(found.value[0] as Proposal).id} first: this one builds on it. Proposals in a chain are applied in order.`,
+            },
+          };
+        }
+        targets = found.value;
+      }
+
+      // Pre-validate and compile the entire chain before committing the first proposal.
+      const preparedList: Awaited<ReturnType<ServerContext['prepare']>>[] = [];
+      for (const item of targets) {
+        const prepared = await this.ctx.prepare(item.commands);
+        if (!prepared.ok) return { ok: false, status: 422, error: prepared.error };
+        preparedList.push(prepared);
+      }
+      if (targets.length > 1) {
+        const sim = await this.stack(state.project, targets);
+        if (!sim.ok) return { ok: false, status: 422, error: sim.error };
+      }
+
+      const appliedProposalIds: string[] = [];
+      let currentRevision = revision;
+      let lastReceipt!: Receipt;
+      let lastState!: ProjectState;
+      for (let i = 0; i < targets.length; i++) {
+        const item = targets[i] as Proposal;
+        const prepared = preparedList[i];
+        if (!prepared?.ok)
+          return { ok: false, status: 422, error: { code: 'INTERNAL', message: 'Preparation failed.' } };
+        const result = await this.ctx.store.commit(
+          projectId,
+          {
+            projectId,
+            requestId: i === 0 ? body.requestId : newId('req'),
+            expectedRevision: currentRevision,
+            commands: item.commands,
+            label: item.rationale.slice(0, 100),
+          },
+          { kind: 'agent', provider: item.provider, proposalId: item.id },
+          prepared.value,
+        );
+        if (!result.ok)
+          return {
+            ok: false,
+            status: result.error.code === 'STALE_REVISION' ? 409 : 422,
+            error: result.error,
+          };
+        lastReceipt = result.value.receipt;
+        lastState = result.value.state;
+        currentRevision = lastReceipt.revision;
+        appliedProposalIds.push(item.id);
+        await this.reconcile(projectId, currentRevision, lastReceipt.origin);
+      }
+
+      return {
+        ok: true,
+        proposal: this.read(projectId, p.id) ?? { ...p, status: 'applied' },
+        appliedProposalIds,
+        receipt: lastReceipt,
+        state: lastState,
+      };
+    });
+  }
 }
 const registries = new WeakMap<ServerContext, Proposals>();
 function registry(ctx: ServerContext) {
@@ -319,12 +450,40 @@ export function proposalStatuses(ctx: ServerContext, projectId: string) {
   );
 }
 
+function formatExportStatus(status: ExportStatus): ExportToolResult {
+  return {
+    jobId: status.jobId,
+    status: status.phase,
+    progress: status.progress,
+    ...(status.outputPath ? { outputPath: status.outputPath } : {}),
+    ...(status.error ? { error: status.error } : {}),
+  };
+}
+
+const EXPORT_TERMINAL = new Set<ExportStatus['phase']>(['done', 'error', 'cancelled']);
+
+async function sleepAbortable(ms: number, signal: AbortSignal) {
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error('Aborted'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope) {
   const service = registry(ctx);
   function visibleProposal(projectId: string, id: string) {
     const proposal = service.read(projectId, id);
     return !scope || proposal?.runId === scope.runId ? proposal : undefined;
   }
+  const finishSettings = () =>
+    scope?.finishSettings ? Promise.resolve(scope.finishSettings) : readAgentFinishSettings(ctx.dataDir);
   return projectTools(
     {
       async get(id) {
@@ -362,6 +521,76 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
           scope ? AbortSignal.any([scope.signal, signal]) : signal,
           scope,
         ),
+      async applyProposal(input, signal) {
+        const settings = await finishSettings();
+        if (!settings.autoApplyProposals) throw new ToolError(disabledOptInToolMessage('proposal_apply'));
+        signal.throwIfAborted();
+        const state = await ctx.store.get(input.projectId);
+        if (!state) throw new ToolError('Unknown project.');
+        const result = await service.applyProposal(
+          input.projectId,
+          input.proposalId,
+          { expectedRevision: state.project.revision, requestId: newId('req') },
+          input.applyChain,
+          scope?.runId,
+        );
+        if (!result.ok) return { ok: false, error: result.error };
+        return {
+          ok: true,
+          revision: result.receipt.revision,
+          appliedProposalIds: result.appliedProposalIds,
+          proposal: result.proposal,
+        };
+      },
+      async importAsset(input, signal) {
+        const settings = await finishSettings();
+        if (!settings.allowAssetImport) throw new ToolError(disabledOptInToolMessage('asset_import'));
+        signal.throwIfAborted();
+        const store = ctx.store as Partial<DiskStore>;
+        if (typeof store.registerAsset !== 'function' || typeof store.directory !== 'function')
+          throw new ToolError('Asset import unavailable.');
+        return importLocalAsset(store as DiskStore, input.projectId, input.path, settings.importRoots, {
+          name: input.name,
+        });
+      },
+      async exportProject(input, signal) {
+        const settings = await finishSettings();
+        if (!settings.allowAgentExport) throw new ToolError(disabledOptInToolMessage('project_export'));
+        signal.throwIfAborted();
+        const state = await ctx.store.get(input.projectId);
+        if (!state) throw new ToolError('Unknown project.');
+        let jobId: string;
+        try {
+          ({ jobId } = await startExport(ctx, input.projectId, {
+            expectedRevision: state.project.revision,
+            requestId: newId('req'),
+          }));
+        } catch (error) {
+          if (error instanceof HttpError) throw new ToolError(error.message);
+          throw error;
+        }
+        let status = getExportStatus(ctx, input.projectId, jobId);
+        if (!status) throw new ToolError('Export job failed to start.');
+        if (input.wait) {
+          const deadline = Date.now() + input.timeoutSeconds * 1000;
+          const combined = scope ? AbortSignal.any([scope.signal, signal]) : signal;
+          while (!EXPORT_TERMINAL.has(status.phase) && Date.now() < deadline) {
+            await sleepAbortable(Math.min(100, Math.max(10, deadline - Date.now())), combined);
+            const next = getExportStatus(ctx, input.projectId, jobId);
+            if (!next) throw new ToolError('Export job disappeared.');
+            status = next;
+          }
+        }
+        return formatExportStatus(status);
+      },
+      async exportStatus(input, signal) {
+        const settings = await finishSettings();
+        if (!settings.allowAgentExport) throw new ToolError(disabledOptInToolMessage('export_status'));
+        signal.throwIfAborted();
+        const status = getExportStatus(ctx, input.projectId, input.jobId);
+        if (!status) throw new ToolError('Unknown export job.');
+        return formatExportStatus(status);
+      },
     },
     scope?.projectId,
   );
@@ -484,7 +713,26 @@ export const registerProposals: RouteModule = async (app, ctx) => {
         .send(createReadStream(join(ctx.dataDir, 'projects', projectId, 'media', command.asset.sha256)));
     },
   );
-  for (const action of ['candidate', 'apply', 'reject']) {
+  for (const action of ['apply', 'apply-chain'] as const) {
+    app.post<{ Params: Params }>(`${path}/:proposalId/${action}`, async (req, reply) => {
+      const { projectId, proposalId } = req.params;
+      const body = ApplyProposalBodySchema.safeParse(req.body);
+      if (!body.success)
+        return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
+      const result = await service.applyProposal(projectId, proposalId, body.data, action === 'apply-chain');
+      if (!result.ok) return reply.code(result.status).send({ error: result.error });
+      return {
+        proposal: result.proposal,
+        appliedProposalIds: result.appliedProposalIds,
+        revision: result.receipt.revision,
+        receipt: result.receipt,
+        project: result.state.project,
+        canUndo: !!result.state.past.length,
+        canRedo: !!result.state.future.length,
+      };
+    });
+  }
+  for (const action of ['candidate', 'reject']) {
     app.route<{ Params: Params }>({
       method: action === 'candidate' ? 'GET' : 'POST',
       url: `${path}/:proposalId/${action}`,
@@ -515,53 +763,15 @@ export const registerProposals: RouteModule = async (app, ctx) => {
           if (p.baseProposalId) {
             const found = service.bases(projectId, p.baseProposalId, revision);
             if (!found.ok) {
-              // The base is gone or no longer pending: this proposal cannot be applied as written.
               const { error } = found;
               await service.save({ ...p, status: 'stale', error });
               return reply.code(error.code === 'STALE_REVISION' ? 409 : 422).send({ error });
             }
             bases = found.value;
-            if (action === 'apply')
-              return failure(
-                reply,
-                409,
-                'PROPOSAL_NOT_PENDING',
-                `Apply proposal ${(bases[0] as Proposal).id} first: this one builds on it. Proposals in a chain are applied in order.`,
-              );
           }
-          if (action === 'candidate') {
-            const sim = await service.stack(state.project, [...bases, p]);
-            if (!sim.ok) return reply.code(422).send({ error: sim.error });
-            return { project: sim.value.project, baseRevision: p.baseRevision };
-          }
-          const prepared = await ctx.prepare(p.commands);
-          if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
-          const body = ApplyProposalBodySchema.safeParse(req.body);
-          if (!body.success)
-            return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
-          if (body.data.expectedRevision !== revision)
-            return reply.code(409).send({ error: staleRevision(body.data.expectedRevision, revision) });
-
-          const result = await ctx.store.commit(
-            projectId,
-            { projectId, ...body.data, commands: p.commands, label: p.rationale.slice(0, 100) },
-            { kind: 'agent', provider: p.provider, proposalId: p.id },
-            prepared.value,
-          );
-          if (!result.ok) {
-            return reply
-              .code(result.error.code === 'STALE_REVISION' ? 409 : 422)
-              .send({ error: result.error });
-          }
-          const { receipt, state: after } = result.value;
-          await service.reconcile(projectId, receipt.revision, receipt.origin);
-          return {
-            proposal: service.read(projectId, p.id),
-            receipt,
-            project: after.project,
-            canUndo: !!after.past.length,
-            canRedo: !!after.future.length,
-          };
+          const sim = await service.stack(state.project, [...bases, p]);
+          if (!sim.ok) return reply.code(422).send({ error: sim.error });
+          return { project: sim.value.project, baseRevision: p.baseRevision };
         });
       },
     });
