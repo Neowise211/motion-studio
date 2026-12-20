@@ -9,8 +9,11 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { CropMarks } from './CropMarks';
 import { Pointer } from './Pointer';
+import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
+import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
 import { TypeText } from './TypeText';
 import { Waveform } from './Waveform';
@@ -42,4 +45,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   avatar: define('avatar', Avatar),
   avatarStack: define('avatarStack', AvatarStack),
   speakingIndicator: define('speakingIndicator', SpeakingIndicator),
+  posterArt: define('posterArt', PosterArt),
+  cropMarks: define('cropMarks', CropMarks),
+  shape: define('shape', Shape),
 });
