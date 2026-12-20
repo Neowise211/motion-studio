@@ -6,6 +6,7 @@ import { Library } from '../library/Library';
 import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
+import { BrandKitDrawer } from './BrandKitDrawer';
 import { Export } from './Export';
 
 function historyShortcut(event: KeyboardEvent) {
@@ -96,6 +97,7 @@ export function App() {
   const canRedo = useEditor((s) => s.canRedo);
   const error = useEditor((s) => s.error);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [brandKitOpen, setBrandKitOpen] = useState(false);
   useEffect(() => {
     void editor.start(setProjects);
     window.addEventListener('keydown', historyShortcut);
@@ -156,6 +158,15 @@ export function App() {
             ↷
           </button>
         </div>
+        <button
+          type="button"
+          className="ms-brand-trigger"
+          aria-expanded={brandKitOpen}
+          aria-controls="ms-brand-kit-drawer"
+          onClick={() => setBrandKitOpen((open) => !open)}
+        >
+          Brand Kit
+        </button>
         <NewProject />
         <Export />
       </header>
@@ -174,6 +185,7 @@ export function App() {
       <section className="app-timeline">
         <Timeline />
       </section>
+      <BrandKitDrawer open={brandKitOpen} onClose={() => setBrandKitOpen(false)} />
       {error && (
         <div className="ms-toast" role="alert">
           {error}
