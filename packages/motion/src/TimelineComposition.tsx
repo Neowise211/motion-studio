@@ -73,7 +73,7 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
         );
         return affecting.reduce(
           (child, camera) => (
-            <CameraGroup key={`${clip.id}-${camera.clip.id}`} camera={camera} cameras={cameras}>
+            <CameraGroup key={`${clip.id}-camera-${camera.trackIndex}`} camera={camera} cameras={cameras}>
               {child}
             </CameraGroup>
           ),
@@ -112,7 +112,11 @@ function CameraGroup({
   const props = camera.clip.kind === 'motion' ? camera.clip.props : {};
   const originX = Number(props.originX ?? 0);
   const originY = Number(props.originY ?? 0);
-  const transform = `translate(${value('x') + originX * (1 - scale)}px, ${value('y') + originY * (1 - scale)}px) scale(${scale}) rotate(${value('rotate')}deg)`;
+  const transform = cameraTransformAt(
+    { x: value('x'), y: value('y'), scale, rotate: value('rotate') },
+    originX,
+    originY,
+  );
   const previous = sourceFrameAt(camera.clip, Math.max(camera.clip.start, frame - 1));
   const speed = Math.hypot(
     value('x') - channelValueAt(camera.clip, 'x', previous),
@@ -139,6 +143,26 @@ type LayerProps = TimelineInputProps & {
   transition?: Transition;
 };
 
+export function waveClipPath(progress: number) {
+  const points = ['0% 100%', '100% 100%'];
+  const edge = 100 * (1 - progress);
+  for (let i = 47; i >= 0; i -= 1) {
+    const x = (i / 47) * 100;
+    const y = edge + 6 * Math.sin((x / 100) * Math.PI * 3 + progress * Math.PI * 2);
+    points.push(`${x}% ${Math.max(0, Math.min(100, y))}%`);
+  }
+  points.push('0% 0%');
+  return `polygon(${points.join(',')})`;
+}
+
+export function cameraTransformAt(
+  values: { x: number; y: number; scale: number; rotate: number },
+  originX = 0,
+  originY = 0,
+) {
+  return `translate(${values.x + originX * (1 - values.scale)}px, ${values.y + originY * (1 - values.scale)}px) scale(${values.scale}) rotate(${values.rotate}deg)`;
+}
+
 function reveal(edge: Transition | undefined, local: number): CSSProperties {
   if (!edge || local >= edge.frames) return {};
   const progress = local / (edge.frames - 1);
@@ -152,15 +176,7 @@ function reveal(edge: Transition | undefined, local: number): CSSProperties {
     case 'iris':
       return { clipPath: `circle(${Math.min(100, progress * 142)}% at 50% 50%)` };
     case 'wave': {
-      const points = ['0% 100%', '100% 100%'];
-      const edge = 100 * (1 - progress);
-      for (let i = 47; i >= 0; i -= 1) {
-        const x = (i / 47) * 100;
-        const y = edge + 6 * Math.sin((x / 100) * Math.PI * 3 + progress * Math.PI * 2);
-        points.push(`${x}% ${Math.max(0, Math.min(100, y))}%`);
-      }
-      points.push('0% 0%');
-      return { clipPath: `polygon(${points.join(',')})` };
+      return { clipPath: waveClipPath(progress) };
     }
   }
 }
