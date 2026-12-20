@@ -134,3 +134,13 @@ it('icon: every icon renders, pop enters from small, last frame is full size, un
   expect(iconHtml(0, { enter: 'none', name: 'zzz' })).toContain('data-icon="zzz"');
   expect(iconHtml(0, { enter: 'none', background: 'rounded' })).toContain('background:#2563eb');
 });
+
+it('scale zooms the whole panel around its centre and is clamped to 0.25-4', () => {
+  expect(panelHtml(110, { enter: 'none' })).toContain('scale(1)');
+  expect(panelHtml(110, { enter: 'none', scale: 2 })).toContain('scale(2)');
+  expect(panelHtml(0, { enter: 'pop', scale: 2 })).toContain('scale(1.6)');
+  expect(TEMPLATE_CATALOG.uiPanel?.fields.scale).toMatchObject({ min: 0.25, max: 4, default: 1 });
+  expect(TEMPLATE_CATALOG.uiPanel?.fields.width).toMatchObject({ default: 1100 });
+  expect(TEMPLATE_CATALOG.uiPanel?.fields.fontSize).toMatchObject({ default: 30 });
+  expect(TEMPLATE_CATALOG.icon?.fields.size).toMatchObject({ default: 64 });
+});

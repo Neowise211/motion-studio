@@ -28,7 +28,7 @@ export const uiPanel: TemplateManifest = {
   id: 'uiPanel',
   name: 'UI Panel',
   description:
-    'A rounded app-UI panel or card (chat window, menu, dialog, call bar, side panel, document) built from one `content` markup, one row per line. ' +
+    'A rounded app-UI panel or card (chat window, menu, dialog, call bar, side panel, document) built from one `content` markup, one row per line. Sizes are in frame pixels at 1920x1080; use `scale` to enlarge. ' +
     'Rows: `# Title`, `## Sub`, text, `~muted~`, `**bold**`, `@Mention`, `:icon:` (any icon name); `@avatar:2 **Name** ~time~ | Message` (or `@img:<assetId>`); ' +
     '`[ ] Task`, `[x] Done`, `- item`; `> Menu item`, `>> Highlighted item`; `(Cancel) (*Primary*) (!Danger!)` buttons, `{mic video | hand}` icon toolbar, `[[Pill: Off v]]` pill (a row may mix these); ' +
     '`--- New` divider; `[card :canvas: **Title** ~subtitle~]` attachment card. Unknown syntax shows as plain text. Full guide: docs/ui-markup.md.',
@@ -51,7 +51,7 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Channel header with a message',
       props: {
-        width: 760,
+        width: 1100,
         content:
           ':hash: **launch-plans** ~48 members~\n---\n@avatar:2 **Maya** ~11:42 AM~ | Draft is ready, @Sam can you review?\n@avatar:5 **Sam** ~11:44 AM~ | On it :check:',
         revealStagger: 8,
@@ -60,7 +60,8 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Dropdown menu with a hovered item',
       props: {
-        width: 380,
+        width: 520,
+        fontSize: 32,
         content:
           '> :pencil: Rename channel\n> :users: Invite people\n> :star: Add to favourites\n> :bell: Mute notifications\n---\n> :close: Leave channel',
         highlightRow: 3,
@@ -71,7 +72,7 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Confirm dialog',
       props: {
-        width: 560,
+        width: 760,
         chrome: 'header',
         title: 'Leave channel?',
         content:
@@ -81,8 +82,9 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Call footer bar with a Leave button',
       props: {
-        width: 980,
-        radius: 48,
+        width: 1300,
+        radius: 60,
+        fontSize: 32,
         background: '#1f2430',
         textColor: '#f4f4f6',
         mutedColor: '#9aa0ae',
@@ -93,7 +95,7 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Thread panel with an attachment card',
       props: {
-        width: 620,
+        width: 820,
         chrome: 'header',
         title: 'Thread',
         content:
@@ -104,7 +106,7 @@ export const uiPanel: TemplateManifest = {
     {
       title: 'Notes document with icons and a checkbox',
       props: {
-        width: 720,
+        width: 1000,
         chrome: 'window',
         title: 'Notes',
         content:
@@ -146,7 +148,13 @@ export const uiPanel: TemplateManifest = {
       label: 'Close button',
       description: 'Show a close x at the right of the header row (chrome header only).',
     },
-    width: num('Width', 'Panel width in pixels.', 120, 3000, 760),
+    width: num(
+      'Width',
+      'Panel width in frame pixels (1920x1080 frame); 900-1400 is typical.',
+      120,
+      3000,
+      1100,
+    ),
     height: num('Height', 'Panel height in pixels; 0 fits the height to the rows.', 0, 3000, 0),
     x: num(
       'X offset',
@@ -162,8 +170,8 @@ export const uiPanel: TemplateManifest = {
       3000,
       0,
     ),
-    radius: num('Corner radius', 'Corner radius of the panel in pixels.', 0, 200, 20),
-    padding: num('Padding', 'Space between the panel edge and the rows in pixels.', 0, 200, 24),
+    radius: num('Corner radius', 'Corner radius of the panel in pixels.', 0, 200, 24),
+    padding: num('Padding', 'Space between the panel edge and the rows in pixels.', 0, 200, 32),
     shadow: num('Shadow', 'Drop shadow strength from 0 (none) to 1 (strong).', 0, 1, 0.5, 0.05),
     background: color('Background', 'Panel fill colour.', '#ffffff'),
     textColor: color('Text colour', 'Colour of normal text and icons.', '#1d1c1d'),
@@ -188,7 +196,15 @@ export const uiPanel: TemplateManifest = {
       'Base text size in pixels; icons, avatars and spacing scale with it.',
       12,
       120,
-      26,
+      30,
+    ),
+    scale: num(
+      'Scale',
+      'Zooms the whole panel (chrome, text, icons, avatars, radius, shadow) around its centre; 1 is normal, 2 is double size.',
+      0.25,
+      4,
+      1,
+      0.05,
     ),
     enter: {
       type: 'enum',

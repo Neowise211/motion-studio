@@ -17,7 +17,7 @@ const scenes: Scene[] = [
   {
     file: 'channel',
     panel: {
-      width: 760,
+      width: 1100,
       content:
         ':hash: **launch-plans** ~48 members~\n---\n@avatar:2 **Maya** ~11:42 AM~ | Draft is ready, @Sam can you review?\n@avatar:5 **Sam** ~11:44 AM~ | On it :check:',
       revealStagger: 8,
@@ -26,7 +26,8 @@ const scenes: Scene[] = [
   {
     file: 'menu',
     panel: {
-      width: 380,
+      width: 520,
+      fontSize: 32,
       content:
         '> :pencil: Rename channel\n> :users: Invite people\n> :star: Add to favourites\n> :bell: Mute notifications\n---\n> :close: Leave channel',
       highlightRow: 3,
@@ -36,7 +37,7 @@ const scenes: Scene[] = [
   {
     file: 'dialog',
     panel: {
-      width: 560,
+      width: 760,
       chrome: 'header',
       title: 'Leave channel?',
       content:
@@ -46,8 +47,9 @@ const scenes: Scene[] = [
   {
     file: 'callbar',
     panel: {
-      width: 980,
-      radius: 48,
+      width: 1300,
+      radius: 60,
+      fontSize: 32,
       background: '#1f2430',
       textColor: '#f4f4f6',
       mutedColor: '#9aa0ae',
@@ -58,7 +60,7 @@ const scenes: Scene[] = [
   {
     file: 'thread',
     panel: {
-      width: 620,
+      width: 820,
       chrome: 'header',
       title: 'Thread',
       content:
@@ -68,7 +70,7 @@ const scenes: Scene[] = [
   {
     file: 'notes',
     panel: {
-      width: 720,
+      width: 1000,
       chrome: 'window',
       title: 'Notes',
       content:
@@ -79,20 +81,20 @@ const scenes: Scene[] = [
     file: 'icons',
     // A small panel with the whole icon set on one toolbar-like grid, plus three icon clips on top.
     panel: {
-      width: 900,
+      width: 1100,
       content:
         '{hash chevronDown chevronRight close minus plus pencil expand headphones mic micOff}\n{video screen hand smile more list search star heart check checkSquare}\n{square doc canvas thread bell send user users record}',
       enter: 'none',
     },
     icons: [
-      { name: 'mic', background: 'circle', size: 150, x: -160, y: 250, enter: 'none' },
-      { name: 'heart', filled: true, color: '#ef4444', size: 150, x: 0, y: 250, enter: 'none' },
+      { name: 'mic', background: 'circle', size: 72, x: -100, y: 200, enter: 'none' },
+      { name: 'heart', filled: true, color: '#ef4444', size: 72, x: 0, y: 200, enter: 'none' },
       {
         name: 'record',
         color: '#ef4444',
         background: 'rounded',
         backgroundColor: '#1f2430',
-        size: 150,
+        size: 72,
         x: 160,
         y: 250,
         enter: 'none',
@@ -181,3 +183,27 @@ for (const sample of [
     });
   }
 }
+
+// Full 1920x1080 frame at scale 1 (the stage is pinned to the frame size so the still is the composition itself).
+test.describe('full frame', () => {
+  test.use({ deviceScaleFactor: 1 });
+  for (const scene of scenes) {
+    test(`ui kit ${scene.file} 1920x1080`, async ({ page }) => {
+      const id = await makeProject('16:9', scene);
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.goto(`/?project=${id}`);
+      await expect(page.getByTestId('project-summary')).toContainText(scene.icons ? '5 clips' : '2 clips');
+      const ruler = page.getByLabel('Seek timeline');
+      const left = await ruler.evaluate((el) => el.getBoundingClientRect().left);
+      await ruler.dispatchEvent('pointerdown', { button: 0, clientX: left + 400 });
+      await page.locator('.ms-preview-stage').evaluate((el) => {
+        const style = (el as HTMLElement).style;
+        style.cssText =
+          'position:fixed;left:0;top:0;width:1920px;height:1080px;padding:0;z-index:99999;background:#000';
+      });
+      await expect(page.getByTestId('ui-panel')).toBeVisible();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${root}evidence/ui-kit-${scene.file}-1920x1080.png` });
+    });
+  }
+});

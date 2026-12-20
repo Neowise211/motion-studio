@@ -33,6 +33,12 @@ A row made only of buttons, toolbars and pills may mix them: `{mic video screen}
   checkSquare, square, doc, canvas, thread, bell, send, user, users, record. Unknown names stay as typed.
 - `@Mention` becomes a chip in the accent colour (not inside words, so `ann@example.com` stays plain).
 
+## Size
+
+Sizes are in frame pixels at 1920x1080: the defaults (`width` 1100, `fontSize` 30, `padding` 32, `radius` 24) look right on a
+full HD frame with no edits. Use `scale` (0.25-4, default 1) to zoom the whole panel around its centre (chrome, text, icons,
+avatars, radius, shadow) instead of retuning every size. The `icon` template defaults to `size` 64.
+
 ## Animation fields
 
 - `enter`: `none | rise | pop | fade`; `rise` comes up from below with overshoot. `enterStart`, `enterFrames`.
@@ -51,7 +57,7 @@ Channel header with messages (a `---` line separates the header):
 @avatar:5 **Sam** ~11:44 AM~ | On it :check:
 ```
 
-Dropdown menu with a hovered item (`width` 380, `highlightRow` 3, `highlightAt` 40):
+Dropdown menu with a hovered item (`width` 520, `fontSize` 32, `highlightRow` 3, `highlightAt` 40):
 
 ```
 > :pencil: Rename channel
@@ -70,7 +76,7 @@ You will stop getting messages from this channel. You can rejoin at any time.
 (Cancel) (!Leave!)
 ```
 
-Call footer bar (`width` 980, `radius` 48, dark `background` `#1f2430`, light `textColor`):
+Call footer bar (`width` 1300, `radius` 60, `fontSize` 32, dark `background` `#1f2430`, light `textColor`):
 
 ```
 {mic video screen smile | hand} [[Call: On v]] (!Leave!)

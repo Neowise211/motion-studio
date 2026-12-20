@@ -531,7 +531,7 @@ export function UiPanel({ frame, width, height, props, assetUrls }: MotionCompon
           border: `1.5px solid ${ctx.border}`,
           boxShadow: `0 ${24 * shadow}px ${70 * shadow}px rgba(0,0,0,${0.4 * shadow}), 0 2px 6px rgba(0,0,0,${0.15 * shadow})`,
           opacity: enter.opacity,
-          transform: `translate(${Number(props.x)}px, ${Number(props.y) + enter.translateY}px) scale(${enter.scale})`,
+          transform: `translate(${Number(props.x)}px, ${Number(props.y) + enter.translateY}px) scale(${enter.scale * Math.min(4, Math.max(0.25, Number(props.scale) || 1))})`,
         }}
       >
         {titleBar}

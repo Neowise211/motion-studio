@@ -14,10 +14,10 @@ export const icon: TemplateManifest = {
   defaultDurationInFrames: 60,
   tags: ['icon', 'symbol', 'ui', 'button', 'interface', 'glyph'],
   examples: [
-    { title: 'Microphone on a blue circle', props: { name: 'mic', background: 'circle', size: 200 } },
+    { title: 'Microphone on a blue circle', props: { name: 'mic', background: 'circle', size: 96 } },
     {
       title: 'Red record dot, no background',
-      props: { name: 'record', color: '#ef4444', size: 140, enter: 'fade' },
+      props: { name: 'record', color: '#ef4444', size: 72, enter: 'fade' },
     },
   ],
   fields: {
@@ -41,9 +41,10 @@ export const icon: TemplateManifest = {
       min: 16,
       max: 1200,
       step: 1,
-      default: 180,
+      default: 64,
       label: 'Size',
-      description: 'Width and height of the icon box in pixels, including the background if there is one.',
+      description:
+        'Width and height of the icon box in frame pixels (1920x1080 frame; 48-96 is typical), including the background if there is one.',
     },
     x: {
       type: 'number',
