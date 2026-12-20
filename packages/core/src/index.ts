@@ -9,5 +9,6 @@ export * from './model';
 export * from './occupancy';
 export * from './proposals';
 export * from './scene';
+export * from './templates';
 export * from './time';
 export * from './writer';

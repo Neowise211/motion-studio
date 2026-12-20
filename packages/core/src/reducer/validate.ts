@@ -105,6 +105,12 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
       }
       if (!schemaFor(fields).safeParse(clip.props).success)
         report('INVALID_PROPS', 'Use only values allowed by the component fields.', ids, 'props');
+      for (const [name, field] of Object.entries(fields)) {
+        const value = clip.props[name];
+        if (field.type !== 'image' || typeof value !== 'string' || value === '') continue;
+        if (p.assets[value]?.kind !== 'image')
+          report('NOT_FOUND', 'Choose an image asset of this project.', ids, 'props');
+      }
     } else if (clip.kind !== 'caption') {
       const asset = p.assets[clip.assetId];
       if (!asset) report('NOT_FOUND', 'Register the asset first.', ids, 'assetId');

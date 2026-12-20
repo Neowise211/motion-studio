@@ -3,12 +3,15 @@ import {
   type BuiltinManifest,
   type Clip,
   type Command,
+  type ComponentRef,
   checkOccupancy,
   clipEnd,
   MAX_FRAMES,
   type MediaClip,
   type MotionClip,
   newId,
+  TEMPLATE_CATALOG,
+  type TemplateManifest,
 } from '@motion-studio/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
@@ -16,7 +19,29 @@ import { importAsset } from './importAsset';
 import './library.css';
 
 const dragType = 'application/x-motion-template';
-const icons = { title: 'Aa', lowerThird: '▰', counter: '42', quote: '“', endCard: '✳' };
+const icons: Record<string, string> = {
+  title: 'Aa',
+  lowerThird: '▰',
+  counter: '42',
+  quote: '“',
+  endCard: '✳',
+};
+
+/** A library entry: one of the five built-ins or a template of the extensible library. */
+type Entry = { ref: ComponentRef; manifest: BuiltinManifest | TemplateManifest };
+const builtinEntries: Entry[] = Object.values(BUILTIN_CATALOG).map((manifest) => ({
+  ref: { type: 'builtin', id: manifest.id },
+  manifest,
+}));
+const templateSections = (() => {
+  const sections = new Map<string, Entry[]>();
+  for (const manifest of Object.values(TEMPLATE_CATALOG)) {
+    const entries = sections.get(manifest.category) ?? [];
+    entries.push({ ref: { type: 'template', id: manifest.id }, manifest });
+    sections.set(manifest.category, entries);
+  }
+  return [...sections].sort(([a], [b]) => a.localeCompare(b));
+})();
 
 async function add(clip: Omit<MotionClip, 'trackId'> | Omit<MediaClip, 'trackId'>, projectId: string) {
   const editor = useEditor.getState();
@@ -61,10 +86,10 @@ async function add(clip: Omit<MotionClip, 'trackId'> | Omit<MediaClip, 'trackId'
   if (result.ok && useEditor.getState().project?.id === projectId) editor.select([clip.id]);
 }
 
-async function insert(template: BuiltinManifest) {
+async function insert({ ref, manifest }: Entry) {
   const project = useEditor.getState().project;
   if (!project) return;
-  const length = template.defaultDurationInFrames;
+  const length = manifest.defaultDurationInFrames;
   await add(
     {
       id: newId('clip'),
@@ -74,7 +99,7 @@ async function insert(template: BuiltinManifest) {
       length,
       values: {},
       keys: {},
-      component: { type: 'builtin', id: template.id },
+      component: ref,
       designDurationInFrames: length,
       props: {},
     },
@@ -87,11 +112,37 @@ export function Library() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dragging = useRef<BuiltinManifest | null>(null);
-  const addTemplate = useCallback((template: BuiltinManifest) => {
+  const dragging = useRef<Entry | null>(null);
+  const addTemplate = useCallback((entry: Entry) => {
     setError('');
-    void insert(template).catch((err) => setError(err.message));
+    void insert(entry).catch((err) => setError(err.message));
   }, []);
+
+  function button(entry: Entry) {
+    const { manifest } = entry;
+    return (
+      <button
+        type="button"
+        key={`${entry.ref.type}:${manifest.id}`}
+        disabled={!project}
+        draggable={!!project}
+        title={manifest.description}
+        onClick={() => addTemplate(entry)}
+        onDragStart={(e) => {
+          dragging.current = entry;
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData(dragType, manifest.id);
+        }}
+        onDragEnd={() => {
+          dragging.current = null;
+        }}
+      >
+        <b aria-hidden="true">{icons[manifest.id] ?? manifest.name.slice(0, 2)}</b>
+        {manifest.name}
+        <small>{manifest.defaultDurationInFrames / 30}s</small>
+      </button>
+    );
+  }
 
   useEffect(() => {
     function handle(event: DragEvent) {
@@ -161,27 +212,12 @@ export function Library() {
       </button>
       {error && <p role="alert">{error}</p>}
       <h3>Motion templates</h3>
-      {Object.values(BUILTIN_CATALOG).map((template) => (
-        <button
-          type="button"
-          key={template.id}
-          disabled={!project}
-          draggable={!!project}
-          title={template.description}
-          onClick={() => addTemplate(template)}
-          onDragStart={(e) => {
-            dragging.current = template;
-            e.dataTransfer.effectAllowed = 'copy';
-            e.dataTransfer.setData(dragType, template.id);
-          }}
-          onDragEnd={() => {
-            dragging.current = null;
-          }}
-        >
-          <b aria-hidden="true">{icons[template.id]}</b>
-          {template.name}
-          <small>{template.defaultDurationInFrames / 30}s</small>
-        </button>
+      {builtinEntries.map(button)}
+      {templateSections.map(([category, entries]) => (
+        <section key={category} aria-label={`${category} templates`}>
+          <h4>{category}</h4>
+          {entries.map(button)}
+        </section>
       ))}
       <p>Click or drag to add at the first free slot from the playhead.</p>
     </div>

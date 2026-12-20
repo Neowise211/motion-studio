@@ -4,6 +4,7 @@ import {
   type Proposal,
   type ProposeInput,
   projectDuration,
+  TEMPLATE_CATALOG,
 } from '@motion-studio/core';
 import type { ToolPort } from './contract';
 import { ToolInputSchemas, type ToolInputs, type ToolName, type ToolOutputs } from './tools';
@@ -16,6 +17,7 @@ export interface ToolStore {
 }
 export function projectTools(store: ToolStore, scope?: string): ToolPort {
   const builtins = Object.values(BUILTIN_CATALOG);
+  const templates = Object.values(TEMPLATE_CATALOG);
   async function invoke(name: ToolName, raw: unknown, signal: AbortSignal): Promise<ToolOutputs[ToolName]> {
     signal.throwIfAborted();
     const input = ToolInputSchemas[name].parse(raw);
@@ -39,12 +41,13 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
       return { id, name, fields, source };
     }
     const generated = Object.values(project.components).map(({ id, name, fields }) => ({ id, name, fields }));
-    if (name === 'components_list') return { builtins, generated };
+    if (name === 'components_list') return { builtins, templates, generated };
     return {
       ...project,
       components: Object.fromEntries(generated.map((c) => [c.id, c])),
       durationInFrames: projectDuration(project),
       builtins,
+      templates,
     };
   }
   return {

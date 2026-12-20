@@ -77,8 +77,19 @@ const ClipBaseShape = {
 export const BuiltinIdSchema = z.enum(['title', 'lowerThird', 'counter', 'quote', 'endCard']);
 export type BuiltinId = z.infer<typeof BuiltinIdSchema>;
 
+/**
+ * Id of a trusted template in the extensible template library (`TEMPLATE_CATALOG`). Unlike the five locked built-ins,
+ * the set grows over time, so the schema only checks the shape; `fieldsFor` resolves it and validation reports an
+ * unknown id as NOT_FOUND.
+ */
+export const TemplateIdSchema = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9]{1,31}$/, 'template ids look like typeText');
+export type TemplateId = z.infer<typeof TemplateIdSchema>;
+
 export const ComponentRefSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('builtin'), id: BuiltinIdSchema }),
+  z.strictObject({ type: z.literal('template'), id: TemplateIdSchema }),
   z.strictObject({ type: z.literal('generated'), id: IdSchema }),
 ]);
 export type ComponentRef = z.infer<typeof ComponentRefSchema>;

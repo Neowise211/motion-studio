@@ -96,6 +96,13 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 - **Context:** with ADR-010 alone, moving or trimming either clip of a transition changes the overlap, so the batch is rejected unless it also edits the transition. The timeline couldn't drag such clips.
 - **Decision (lane B's proposal in #21, accepted by the lead):** after all commands in a batch are applied, the writer reconciles every transition whose clip was moved, trimmed or split in that batch, using final positions. If the new overlap is at least 2 frames and shorter than both clips, `frames` becomes the new overlap. Otherwise (a hard cut, a gap, a track change or a swapped order) the transition is removed. A transition that the same batch declares explicitly with `transition.set` is left alone and must match exactly. The reconcile is part of the same history entry, so one undo restores both clips and the transition.
 
+## ADR-013: An extensible template library beside the five locked built-ins
+- **Context:** the five built-ins are pinned by the locked M3 test (`BUILTIN_CATALOG` has exactly their ids), but real videos need more trusted templates: typing text, hand-drawn strokes, pointers, UI chrome, image effects.
+- **Decision (lead):** a second component kind, `{type: "template", id}`, resolved through `TEMPLATE_CATALOG` (`packages/core/src/templates/`, one manifest file per template, each with a `category`) and `TEMPLATES` (`packages/motion/src/templates/`, the React components). `TemplateIdSchema` checks only the shape; an unknown id is NOT_FOUND at validation, like a missing generated component. Lookups use own keys only. The Library lists templates by category, the Inspector and timeline name them with `componentName`, and agents see them in `components_list` and `timeline_read` as `templates`.
+- Templates are trusted React like the built-ins: frame-driven only (R2), same `MotionComponentProps`, plus `assetUrls` for image fields.
+- **New field type `image`:** the value is '' or an asset id. The writer reports NOT_FOUND when it does not name an image asset of the project. The Inspector offers the project's images. Generated components may declare it too and use `asset:<id>` as an `img` source.
+- A conformance test (`apps/web/src/player/Templates.test.tsx`) checks that every manifest has a component with the same id and fields and renders deterministically at its first, middle and last frame. New templates get it for free.
+
 ## Follow-up issues (not v1)
 - F-1 Worker plus frame barrier for QuickJS, if measurements show jank (ADR-005).
 - F-2 UI session capability separate from Origin checks (ADR-007).

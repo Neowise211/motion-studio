@@ -1,7 +1,8 @@
 // Inspector form generated from field descriptors. Owner: lane F (M3). Contract (locked by
 // tests/acceptance/m3/inspector.test.tsx): one control per field, labelled with `field.label ?? name`;
 // text -> input (textarea when multiline), color -> input[type=color], number -> input[type=number],
-// boolean -> checkbox, enum -> select. Every change calls `onChange({ [name]: value })` with a typed value.
+// boolean -> checkbox, enum -> select, image -> select of the project's image assets ('' for none).
+// Every change calls `onChange({ [name]: value })` with a typed value.
 
 import type { Fields, Props } from '@motion-studio/core';
 import { useId, useState } from 'react';
@@ -10,6 +11,8 @@ export type FieldsFormProps = {
   fields: Fields;
   values: Props;
   onChange: (patch: Props) => void;
+  /** Image assets offered by `image` fields. */
+  images?: { id: string; name: string }[];
 };
 
 // Preserve partial input such as "-" until a finite, in-range value is available.
@@ -73,7 +76,7 @@ export function NumericInput({
   );
 }
 
-export function FieldsForm({ fields, values, onChange }: FieldsFormProps) {
+export function FieldsForm({ fields, values, onChange, images = [] }: FieldsFormProps) {
   const prefix = useId();
   return (
     <div className="motion-fields">
@@ -128,6 +131,20 @@ export function FieldsForm({ fields, values, onChange }: FieldsFormProps) {
                   {field.values.map((option) => (
                     <option key={option}>{option}</option>
                   ))}
+                </select>
+              );
+            case 'image':
+              return (
+                <select id={id} value={String(value)} onChange={(e) => change(e.currentTarget.value)}>
+                  <option value="">None</option>
+                  {images.map((image) => (
+                    <option key={image.id} value={image.id}>
+                      {image.name}
+                    </option>
+                  ))}
+                  {value !== '' && !images.some((image) => image.id === value) && (
+                    <option value={String(value)}>Missing image</option>
+                  )}
                 </select>
               );
           }

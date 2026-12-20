@@ -2,7 +2,8 @@
 // inspector renders them, and agents read them through `components_list`. The React components live in
 // packages/motion/src/builtins/ and must use exactly these ids and fields. Owner: lane F (templates).
 import type { Fields } from './fields';
-import type { BuiltinId, Project } from './model';
+import type { BuiltinId, ComponentRef, Project } from './model';
+import { TEMPLATE_CATALOG } from './templates';
 
 export type BuiltinManifest = {
   id: BuiltinId;
@@ -91,9 +92,17 @@ export const BUILTIN_CATALOG: Record<BuiltinId, BuiltinManifest> = {
 };
 
 /** Fields of the component a motion clip refers to, or undefined if it does not exist. */
-export function fieldsFor(
-  project: Pick<Project, 'components'>,
-  ref: { type: 'builtin'; id: BuiltinId } | { type: 'generated'; id: string },
-): Fields | undefined {
-  return ref.type === 'builtin' ? BUILTIN_CATALOG[ref.id]?.fields : project.components[ref.id]?.fields;
+export function fieldsFor(project: Pick<Project, 'components'>, ref: ComponentRef): Fields | undefined {
+  if (ref.type === 'builtin') return BUILTIN_CATALOG[ref.id]?.fields;
+  if (ref.type === 'template')
+    return Object.hasOwn(TEMPLATE_CATALOG, ref.id) ? TEMPLATE_CATALOG[ref.id]?.fields : undefined;
+  return project.components[ref.id]?.fields;
+}
+
+/** Display name of the component a motion clip refers to, or undefined if it does not exist. */
+export function componentName(project: Pick<Project, 'components'>, ref: ComponentRef): string | undefined {
+  if (ref.type === 'builtin') return BUILTIN_CATALOG[ref.id]?.name;
+  if (ref.type === 'template')
+    return Object.hasOwn(TEMPLATE_CATALOG, ref.id) ? TEMPLATE_CATALOG[ref.id]?.name : undefined;
+  return project.components[ref.id]?.name;
 }
