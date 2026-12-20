@@ -6,6 +6,7 @@ import { avatar } from './avatar';
 import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
+import { captionCard } from './captionCard';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
@@ -33,6 +34,7 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   typeText,
   waveform,
   camera,
+  captionCard,
   appWindow,
   imageCard,
   halftone,

@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
+import { CaptionCard } from './CaptionCard';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
@@ -40,6 +41,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   typeText: define('typeText', TypeText),
   waveform: define('waveform', Waveform),
   camera: define('camera', Camera),
+  captionCard: define('captionCard', CaptionCard),
   appWindow: define('appWindow', AppWindow),
   imageCard: define('imageCard', ImageCard),
   halftone: define('halftone', Halftone),

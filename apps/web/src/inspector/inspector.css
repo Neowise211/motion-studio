@@ -133,3 +133,36 @@
   align-items: end;
   gap: 4px;
 }
+.motion-caption-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.motion-caption-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.motion-caption-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.motion-caption-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.motion-fields label.motion-caption-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.motion-caption-check input[type="checkbox"] {
+  width: auto;
+}
