@@ -1,0 +1,332 @@
+.ms-snapshots-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ms-snapshots-trigger svg {
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.ms-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #08090da8;
+  z-index: 940;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ms-drawer {
+  width: min(410px, 100vw);
+  height: 100%;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 36px #0008;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  overflow: hidden;
+}
+
+.ms-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ms-drawer-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.ms-drawer-close {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #272930;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ms-drawer-close:hover {
+  border-color: var(--accent);
+}
+
+.ms-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ms-drawer-card {
+  background: #14151a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-drawer-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-drawer-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+
+.ms-rev-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #272a36;
+  border: 1px solid #3c4154;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ms-drawer-meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-drawer-quick-history {
+  display: flex;
+  gap: 8px;
+}
+
+.ms-drawer-quick-history button {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #272930;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.ms-snapshot-form {
+  display: flex;
+  gap: 8px;
+}
+
+.ms-snapshot-form input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #101114;
+  color: var(--text);
+  font: inherit;
+  padding: 7px 10px;
+  min-height: 34px;
+}
+
+.ms-snapshot-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ms-snapshot-form button {
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: #101428;
+  font: inherit;
+  font-weight: 650;
+  font-size: 12px;
+  padding: 7px 12px;
+  min-height: 34px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ms-drawer-error {
+  border: 1px solid #a65767;
+  background: #41252c;
+  color: #ffd6de;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.ms-snapshot-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-snapshot-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-snapshot-empty {
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 18px 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ms-snapshot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ms-snapshot-item {
+  background: #14151a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ms-snapshot-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-snapshot-name {
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.ms-snapshot-diffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ms-diff-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border);
+  background: #1f2128;
+  color: var(--muted);
+}
+
+.ms-diff-chip[data-sign="pos"] {
+  border-color: #2f6b53;
+  background: #163026;
+  color: #8ee5bc;
+}
+
+.ms-diff-chip[data-sign="neg"] {
+  border-color: #7d3e4b;
+  background: #331c21;
+  color: #ffb0be;
+}
+
+.ms-snapshot-detail {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-snapshot-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.ms-snapshot-actions button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #272930;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.ms-drawer-quick-history button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ms-snapshot-form button:disabled,
+.ms-snapshot-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ms-drawer-quick-history button:hover:enabled,
+.ms-snapshot-actions button:hover:enabled {
+  border-color: var(--accent);
+}
+
+.ms-snapshot-actions button.ms-snapshot-delete:hover:enabled {
+  border-color: #a65767;
+  color: #ffb0be;
+}
+
+@media (max-width: 1050px) {
+  .app-header .ms-snapshots-trigger {
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 510px) {
+  .ms-snapshots-trigger span {
+    display: none;
+  }
+}
