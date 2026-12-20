@@ -43,30 +43,44 @@ export async function prepareBatch(
     const result = compileDefinition(command.source);
     if (!result.ok) return { ok: false, error: { ...result.error, commandIndex, path: ['source'] } };
     const started = now();
+    const fail = (message: string) => ({
+      ok: false as const,
+      error: { code: 'COMPILE_ERROR' as const, message, commandIndex, path: ['source'] },
+    });
     for (const frame of [0, 30, 59]) {
       let measured = 0;
+      let attempts = 0;
+      let failed = false;
       let message = '';
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (attempt > 0 && now() - started >= PREPARE_DEFINITION_MS) break;
+        const remaining = PREPARE_DEFINITION_MS - (now() - started);
+        if (remaining <= 0) {
+          if (attempts === 0) return fail(overBudget(frame, now() - started));
+          break;
+        }
         runner.beginFrame();
         const t0 = now();
+        attempts++;
         const sample = runner.render(result.value.compiled, sampleInput(frame), {
-          deadlineMs: PREPARE_SAMPLE_MS,
+          deadlineMs: Math.min(PREPARE_SAMPLE_MS, remaining),
           preparation: true,
         });
         measured = now() - t0;
         if (sample.ok) {
+          failed = false;
           message = '';
           break;
         }
-        message = sample.error.message;
+        failed = true;
+        message = sample.error.message || 'Scene failed to render.';
         if (message !== TIMEOUT_MESSAGE) break;
       }
-      if (message) {
+      if (failed) {
         if (message === TIMEOUT_MESSAGE)
-          message = `${message} Frame ${frame} took ${Math.round(measured)} ms (limit ${PREPARE_SAMPLE_MS} ms per sample, retried once).`;
-        return { ok: false, error: { code: 'COMPILE_ERROR', message, commandIndex, path: ['source'] } };
+          message = `${message} Frame ${frame} took ${Math.round(measured)} ms (limit ${PREPARE_SAMPLE_MS} ms per sample, ${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}).`;
+        return fail(message);
       }
+      if (now() - started > PREPARE_DEFINITION_MS) return fail(overBudget(frame, now() - started));
     }
     prepared[command.id] = result.value;
   }
@@ -75,4 +89,8 @@ export async function prepareBatch(
 
 function sampleInput(frame: number) {
   return { frame, duration: 60, fps: 30, width: 1080, height: 1920, props: {} };
+}
+
+function overBudget(frame: number, elapsed: number) {
+  return `Scene timed out. Preparation exceeded ${PREPARE_DEFINITION_MS} ms per definition at frame ${frame} (${Math.round(elapsed)} ms).`;
 }

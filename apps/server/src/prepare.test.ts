@@ -91,4 +91,57 @@ describe('prepareBatch time budget', () => {
     });
     expect(elapsed).toBeLessThan(PREPARE_DEFINITION_MS + 1000);
   }, 10_000);
+
+  it('rejects a thrown error with an empty message (real runner)', async () => {
+    const result = await prepareBatch([command('export default function Test(){throw {message:""}}')]);
+    expect(result).toMatchObject({ ok: false, error: { code: 'COMPILE_ERROR' } });
+    if (!result.ok) expect(result.error.message.length).toBeGreaterThan(0);
+  });
+
+  it('rejects a failed sample with an empty diagnostic (fake runner)', async () => {
+    const runner = fakeRunner(() => ({ ok: false, error: { message: '' } }));
+    const result = await prepareBatch([command(source)], { runner });
+    expect(result.ok).toBe(false);
+  });
+
+  it('skips the retry when the definition budget is nearly spent and reports one attempt', async () => {
+    let clock = 0;
+    const deadlines: number[] = [];
+    const runner = fakeRunner((_c, _i, budget) => {
+      deadlines.push(budget?.deadlineMs ?? -1);
+      clock += 1900;
+      return timeout;
+    });
+    const result = await prepareBatch([command(source)], { runner, now: () => clock });
+    expect(result.ok).toBe(false);
+    expect(deadlines.slice(1)).toEqual([PREPARE_SAMPLE_MS, 100]); // first entry is the warm-up
+    if (!result.ok) expect(result.error.message).toContain('2 attempts');
+  });
+
+  it('does not retry at all once the budget is gone and reports a single attempt', async () => {
+    let clock = 0;
+    let calls = 0;
+    const runner = fakeRunner(() => {
+      calls++;
+      clock += 2100;
+      return timeout;
+    });
+    const result = await prepareBatch([command(source)], { runner, now: () => clock });
+    expect(result.ok).toBe(false);
+    expect(calls).toBe(2); // warm-up + one attempt, no retry
+    if (!result.ok) expect(result.error.message).toContain('1 attempt)');
+  });
+
+  it('rejects an over-budget success and does not run further samples', async () => {
+    let clock = 0;
+    let calls = 0;
+    const runner = fakeRunner(() => {
+      calls++;
+      clock += 2100;
+      return okTree;
+    });
+    const result = await prepareBatch([command(source)], { runner, now: () => clock });
+    expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('exceeded') } });
+    expect(calls).toBe(1 + 1); // warm-up + first sample
+  });
 });
