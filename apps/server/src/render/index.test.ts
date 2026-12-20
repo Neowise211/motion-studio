@@ -104,6 +104,24 @@ it('returns the sandbox scene diagnostic for a failed frame render', async () =>
   });
 });
 
+it('keeps a failed export failed when the renderer reports progress after rejecting', async () => {
+  let late!: (value: number, encoding: boolean) => void;
+  vi.spyOn(RenderEngine.prototype, 'video').mockImplementation(async (_project, _assets, _file, progress) => {
+    late = progress;
+    progress(0.5, false);
+    throw new Error('Generated clip clip_A-1 at frame 33 failed. boom at 33');
+  });
+  const { jobId } = (
+    await post('/exports', { expectedRevision: revision, requestId: 'req_late', format: 'mp4' })
+  ).json();
+  const status = async () => (await app.inject({ headers, url: `${url}/exports/${jobId}` })).json();
+  await vi.waitFor(async () => expect((await status()).phase).toBe('error'));
+  // Remotion's parallel workers can still call onProgress after renderMedia rejected.
+  late(0.56, false);
+  late(0.9, true);
+  expect(await status()).toMatchObject({ phase: 'error', progress: 0.5, error: 'boom at 33' });
+});
+
 it('preserves the full multiline scene diagnostic in frame and export errors', async () => {
   const message = 'Asset lookup failed. Missing data\nChoose an asset';
   const failure = new Error(`Generated clip clip_A-1 at frame 0 failed. ${message}`);

@@ -18,6 +18,7 @@ import { etaSeconds } from './tuning';
 
 type Status = Extract<ServerEvent, { type: 'export' }>;
 type Job = { projectId: string; requestId: string; revision: number; status: Status };
+const terminal = new Set<Status['phase']>(['done', 'error', 'cancelled']);
 type Route = { Params: { projectId: string } };
 const start = UndoBodySchema.extend({ format: z.literal('mp4') });
 const preview = z.strictObject({
@@ -156,6 +157,9 @@ export const registerRender: RouteModule = (app, ctx) => {
     if (jobs.size >= 128) jobs.delete(jobs.keys().next().value as string);
     jobs.set(jobId, job);
     function update(phase: Status['phase'], progress: number, extra: Partial<Status> = {}) {
+      // done, error and cancelled are final. Remotion workers can still report progress after renderMedia
+      // rejected; such a late report must not turn a failed job back into "rendering".
+      if (terminal.has(job.status.phase)) return;
       job.status = { type: 'export', jobId, phase, progress, ...extra };
       ctx.publish(project.id, job.status);
     }
