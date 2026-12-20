@@ -74,6 +74,25 @@ it('animates halftone mix and reveal from the frame', () => {
   expect((lastReveal as HTMLElement).style.clipPath).toContain('polygon');
 });
 
+it('uses the CSS luminance halftone screen with image-driven cells', () => {
+  const view = render(
+    <Halftone
+      {...base}
+      frame={20}
+      props={{ image: 'ast_cover', cell: 16, angle: 32 }}
+      assetUrls={{ ast_cover: 'blob:cover' }}
+    />,
+  );
+  const wrapper = view.getByTestId('halftone-luminance');
+  const source = view.getByTestId('halftone-source');
+  const screen = view.getByTestId('halftone-screen');
+  expect(wrapper.style.filter).toBe('contrast(22)');
+  expect(source.style.filter).toContain('grayscale(1)');
+  expect(screen.style.backgroundSize).toBe('16px 16px');
+  expect(screen.style.transform).toBe('rotate(32deg)');
+  expect(screen.style.mixBlendMode).toBe('multiply');
+});
+
 it('switches pill label and dot at switchAt', () => {
   const before = render(
     <Pill {...base} frame={10} props={{ label: 'Off', labelAfter: 'On', switchAt: 20 }} />,

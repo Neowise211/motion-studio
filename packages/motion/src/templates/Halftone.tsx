@@ -73,17 +73,51 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
       <div style={{ position: 'absolute', inset: 0, clipPath: revealClip }}>
         {imageUrl && s(props.mode, 'luminance') === 'luminance' && (
           <div
-            aria-hidden="true"
+            data-testid="halftone-luminance"
             style={{
-              ...imageStyle,
-              backgroundImage: `url(${imageUrl})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              filter: 'grayscale(1) contrast(7) blur(1px)',
+              position: 'absolute',
+              inset: 0,
+              overflow: 'hidden',
+              isolation: 'isolate',
+              filter: 'contrast(22)',
+              background: s(props.paperColor, '#f4efe6'),
               opacity: 1 - mix,
-              mixBlendMode: 'multiply',
             }}
-          />
+          >
+            <div
+              data-testid="halftone-source"
+              style={{
+                ...imageStyle,
+                backgroundImage: `url(${imageUrl})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                filter: `grayscale(1) blur(${cell / 6}px)`,
+              }}
+            />
+            <div
+              data-testid="halftone-screen"
+              style={{
+                position: 'absolute',
+                width: '150%',
+                height: '150%',
+                left: '-25%',
+                top: '-25%',
+                transform: `rotate(${n(props.angle, 45)}deg)`,
+                backgroundImage: 'radial-gradient(closest-side, #777, #fff)',
+                backgroundSize: `${cell}px ${cell}px`,
+                mixBlendMode: 'multiply',
+              }}
+            />
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: s(props.inkColor, '#111'),
+                mixBlendMode: 'screen',
+              }}
+            />
+          </div>
         )}
         {s(props.mode, 'luminance') === 'uniform' && (
           <svg
