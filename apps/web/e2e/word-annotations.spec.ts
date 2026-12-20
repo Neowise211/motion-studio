@@ -21,15 +21,15 @@ async function post(path: string, body: unknown) {
 }
 
 const typeText = {
-  text: 'Send the blue cover to print, then check the proof with the team.',
+  text: 'Send the new layout to print, then check the proof with the team.',
   mode: 'none',
   cursor: false,
-  highlight: 'blue cover',
+  highlight: 'new layout',
   highlightColor: '#ffd166',
   highlight2: 'proof',
   highlightColor2: '#4cc9f0',
   annotate: 'circle',
-  annotateWords: 'blue cover',
+  annotateWords: 'new layout',
   annotateStart: 10,
   annotateFrames: 40,
   fontSize: 72,
