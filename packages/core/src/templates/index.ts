@@ -5,9 +5,12 @@ import { appWindow } from './appWindow';
 import { avatar } from './avatar';
 import { avatarStack } from './avatarStack';
 import { background } from './background';
+import { browserFrame } from './browserFrame';
 import { camera } from './camera';
+import { chatThread } from './chatThread';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
+import { docCanvas } from './docCanvas';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
@@ -20,6 +23,7 @@ import { speakingIndicator } from './speakingIndicator';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
+import { videoCall } from './videoCall';
 import { waveform } from './waveform';
 
 export { fillTemplateProps } from './compat';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  browserFrame,
+  chatThread,
+  videoCall,
+  docCanvas,
 });

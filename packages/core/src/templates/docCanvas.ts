@@ -1,0 +1,180 @@
+import type { TemplateManifest } from './types';
+
+const num = (
+  label: string,
+  description: string,
+  min: number,
+  max: number,
+  def: number,
+  step = 1,
+): TemplateManifest['fields'][string] => ({
+  type: 'number',
+  min,
+  max,
+  step,
+  default: def,
+  label,
+  description,
+});
+
+const color = (label: string, description: string, def: string): TemplateManifest['fields'][string] => ({
+  type: 'color',
+  default: def,
+  label,
+  description,
+});
+
+export const docCanvas: TemplateManifest = {
+  id: 'docCanvas',
+  name: 'Doc Canvas',
+  description:
+    'Crisp collaborative notes document card with header metadata, tag pills, attendee chips, summary callout, highlighted phrase, animated draw-on checkboxes, bullets, and keyframeable scroll.',
+  category: 'Interface',
+  defaultDurationInFrames: 150,
+  tags: ['doc', 'notes', 'canvas', 'document', 'checklist', 'summary', 'scroll', 'mockup', 'interface'],
+  examples: [
+    {
+      title: 'Light project notes with animated check-off',
+      durationInFrames: 150,
+      props: {
+        title: 'Project Notes',
+        subtitle: '#design  ·  Updated today',
+        attendees: 'Maya, Ravi, Leo',
+        summaryLabel: 'Summary',
+        summary: 'The team selected the blue cover option for launch and aligned on final delivery timing.',
+        actionLabel: 'Next steps',
+        items:
+          '[ ] Send final files by noon\n[x] Share draft with team\n[ ] Update launch channel header\n- Confirm print specs with studio',
+        checkAt: 45,
+        highlightPhrase: 'blue cover option',
+        theme: 'light',
+      },
+    },
+    {
+      title: 'Dark launch brief scrolled to action items',
+      durationInFrames: 150,
+      props: {
+        title: 'Launch Brief',
+        subtitle: '#launch  ·  Ready for review',
+        attendees: 'Priya, Kofi, Maya, Leo',
+        summaryLabel: 'Key decision',
+        summary: 'Ship the hero preview loop first, then roll out the updated documentation cards.',
+        actionLabel: 'Checklist',
+        items:
+          '[x] Finalize motion timing\n[ ] Export desktop and vertical cuts\n[ ] Post review summary in #launch\n- Archive earlier drafts',
+        checkAt: 55,
+        highlightPhrase: 'hero preview loop',
+        theme: 'dark',
+        accentColor: '#60a5fa',
+        scrollY: 70,
+      },
+    },
+  ],
+  fields: {
+    title: {
+      type: 'text',
+      default: 'Project Notes',
+      maxLength: 80,
+      multiline: false,
+      label: 'Title',
+      description: 'Document heading displayed at the top of the card.',
+    },
+    subtitle: {
+      type: 'text',
+      default: '#design  ·  Updated today',
+      maxLength: 120,
+      multiline: false,
+      label: 'Subtitle',
+      description: 'Header metadata line; #tags render as tinted tag pills.',
+    },
+    attendees: {
+      type: 'text',
+      default: 'Maya, Ravi, Leo',
+      maxLength: 200,
+      multiline: false,
+      label: 'Attendees',
+      description: 'Comma-separated names rendered as compact avatar chips.',
+    },
+    summaryLabel: {
+      type: 'text',
+      default: 'Summary',
+      maxLength: 40,
+      multiline: false,
+      label: 'Summary label',
+      description: 'Uppercase label heading above the summary callout.',
+    },
+    summary: {
+      type: 'text',
+      default:
+        'The team selected the blue cover option for launch and agreed to finalize print assets before noon.',
+      maxLength: 400,
+      multiline: true,
+      label: 'Summary',
+      description: 'Short paragraph inside the highlighted summary callout box.',
+    },
+    actionLabel: {
+      type: 'text',
+      default: 'Next steps',
+      maxLength: 48,
+      multiline: false,
+      label: 'Action label',
+      description: 'Section heading above the checklist and bullet items.',
+    },
+    items: {
+      type: 'text',
+      default:
+        '[ ] Send final files by noon\n[x] Share draft with team\n[ ] Update launch channel header\n- Confirm print specs with studio',
+      maxLength: 512,
+      multiline: true,
+      label: 'Items',
+      description: 'One item per line: [ ] unchecked task, [x] completed task, or - bullet point.',
+    },
+    checkAt: num(
+      'Check at',
+      'Frame where unchecked items begin drawing their checkmark; -1 keeps them unchecked.',
+      -1,
+      3000,
+      45,
+    ),
+    highlightPhrase: {
+      type: 'text',
+      default: 'blue cover option',
+      maxLength: 100,
+      multiline: false,
+      label: 'Highlight phrase',
+      description: 'Optional substring highlighted in accent colour inside summary and items.',
+    },
+    theme: {
+      type: 'enum',
+      values: ['light', 'dark'],
+      default: 'light',
+      label: 'Theme',
+      description: 'Document card palette: light or dark.',
+    },
+    accentColor: color(
+      'Accent colour',
+      'Accent hue for callout edge, checkboxes, tags, and highlighted phrase.',
+      '#2563eb',
+    ),
+    width: num('Width', 'Document card width in frame pixels.', 480, 1920, 1240),
+    height: num('Height', 'Document card height in frame pixels.', 320, 1080, 820),
+    fontSize: num('Font size', 'Base body font size in pixels.', 18, 48, 30),
+    scale: num('Scale', 'Zoom multiplier around the card centre (0.25-4).', 0.25, 4, 1, 0.05),
+    enter: {
+      type: 'enum',
+      values: ['none', 'rise', 'pop', 'fade'],
+      default: 'rise',
+      label: 'Enter animation',
+      description: 'Entrance motion: rise with spring overshoot, pop scale, fade, or none.',
+    },
+    enterStart: num('Enter start', 'Clip-local frame where the entrance begins.', 0, 3000, 0),
+    enterFrames: num('Enter length', 'Entrance duration in frames.', 1, 120, 18),
+    scrollY: num(
+      'Scroll Y',
+      'Vertical scroll offset in pixels; positive values scroll down the document.',
+      -2000,
+      2000,
+      0,
+    ),
+  },
+};
