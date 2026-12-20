@@ -48,11 +48,19 @@ const encoder = new TextEncoder();
 const invoke = `((parse, stringify, checkDepth) => {
  delete globalThis.checkOutputDepth;
  return input => {
- const scene = exports.default(parse(input));
- checkDepth(scene);
- const output = stringify(scene);
- return typeof output === "string" && output.length <= ${limits.maxOutputBytesPerClip} ? output : "";
- }
+  try {
+   const scene = exports.default(parse(input));
+   checkDepth(scene);
+   const output = stringify(scene);
+   return typeof output === "string" && output.length <= ${limits.maxOutputBytesPerClip} ? output : "";
+  } catch (error) {
+   let message = "Scene failed in the sandbox.";
+   let stack = "";
+   try { if (error && typeof error.message === "string") message = error.message.slice(0, 180); } catch {}
+   try { if (error && typeof error.stack === "string") stack = error.stack.split("\\n").find((line) => line.includes("scene.js"))?.slice(0, 100) ?? ""; } catch {}
+   return stringify({__guestError: [message, stack]});
+  }
+ };
 })(JSON.parse, JSON.stringify, globalThis.checkOutputDepth)`;
 class GuestException extends Error {}
 class MissingHelper extends Error {}
@@ -185,7 +193,18 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
           const size = encoder.encode(raw).length;
           if (!raw || size > limits.maxOutputBytesPerClip)
             return reject('Invalid or oversized scene output.');
-          const tree = inspectTree(JSON.parse(raw));
+          const decoded = JSON.parse(raw) as { __guestError?: unknown };
+          if (Array.isArray(decoded?.__guestError)) {
+            const [message, stack] = decoded.__guestError;
+            const detail = [
+              typeof message === 'string' ? message : 'Scene failed in the sandbox.',
+              typeof stack === 'string' ? stack : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return reject(detail.slice(0, 300));
+          }
+          const tree = inspectTree(decoded);
           if (!tree.ok) return tree;
           sample = { compiled, json, value: tree.value, bytes: size, nodes: tree.nodes };
           if (cache) {

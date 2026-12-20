@@ -21,6 +21,8 @@ const unit = (v: unknown, suffix: RegExp) => {
 };
 const scalar: Rule = (v) => unit(v, /$/);
 const length: Rule = (v) => unit(v, /px$|%$/);
+const lengths = (v: unknown, max = 4) =>
+  typeof v === 'string' && v.trim().split(/\s+/).length <= max && v.trim().split(/\s+/).every(length);
 const opacity: Rule = (v) => scalar(v) && Number(v) >= 0 && Number(v) <= 1;
 const oneOf =
   (options: string): Rule =>
@@ -81,9 +83,10 @@ function style(names: string, rule: Rule) {
   for (const name of names.split(' ')) styleRules.set(name, rule);
 }
 style(
-  'width height minWidth maxWidth minHeight maxHeight top left bottom right margin padding marginTop marginLeft marginBottom marginRight paddingLeft paddingTop paddingRight paddingBottom gap borderRadius borderWidth fontSize lineHeight letterSpacing',
+  'width height minWidth maxWidth minHeight maxHeight top left bottom right marginTop marginLeft marginBottom marginRight paddingLeft paddingTop paddingRight paddingBottom gap borderRadius borderWidth fontSize lineHeight letterSpacing rowGap columnGap wordSpacing',
   length,
 );
+style('margin padding inset', (v) => lengths(v));
 style('opacity', opacity);
 style('color backgroundColor borderColor', color);
 style('fill stroke', paint);
@@ -113,6 +116,84 @@ style('textAlign', oneOf('left center right justify'));
 style('whiteSpace', oneOf('pre pre-wrap normal nowrap'));
 style('objectFit', oneOf('contain cover fill none'));
 style('borderStyle', oneOf('solid dashed dotted none'));
+style('boxSizing', oneOf('border-box content-box'));
+style('flexWrap', oneOf('nowrap wrap wrap-reverse'));
+style('flexGrow flexShrink aspectRatio pathLength strokeDashoffset', scalar);
+style('pointerEvents', oneOf('none'));
+style('visibility', oneOf('visible hidden collapse'));
+style('textDecoration', oneOf('none underline line-through'));
+style('textTransform', oneOf('none capitalize uppercase lowercase'));
+style(
+  'fontVariantNumeric',
+  oneOf(
+    'normal ordinal slashed-zero lining-nums oldstyle-nums proportional-nums tabular-nums diagonal-fractions stacked-fractions',
+  ),
+);
+style('mixBlendMode', oneOf('normal multiply screen overlay darken lighten'));
+const borderSide: Rule = (v) => {
+  if (v === 'none') return true;
+  if (typeof v !== 'string') return false;
+  const parts = v.trim().split(/\s+/);
+  if (parts.length > 3) return false;
+  let hasLength = false,
+    hasStyle = false,
+    hasColor = false;
+  for (const part of parts) {
+    if (length(part) && !hasLength) hasLength = true;
+    else if (oneOf('solid dashed dotted none')(part) && !hasStyle) hasStyle = true;
+    else if (color(part) && !hasColor) hasColor = true;
+    else return false;
+  }
+  return true;
+};
+style('border borderTop borderRight borderBottom borderLeft', borderSide);
+const shadows = (v: unknown, insetAllowed: boolean) => {
+  if (typeof v !== 'string' || v.includes('url(')) return false;
+  return (
+    v.split(/\s*,\s*/).length <= 3 &&
+    v.split(/\s*,\s*/).every((shadow) => {
+      const parts = shadow.trim().split(/\s+/);
+      let n = 0;
+      if (parts.includes('inset')) {
+        if (!insetAllowed || parts.filter((x) => x === 'inset').length > 1) return false;
+        parts.splice(parts.indexOf('inset'), 1);
+      }
+      if (parts.length < 3 || parts.length > 5) return false;
+      let colors = 0;
+      for (const part of parts) {
+        if (color(part)) colors++;
+        else if (length(part)) n++;
+        else return false;
+      }
+      return colors === 1 && n >= 2 && n <= 4;
+    })
+  );
+};
+style('boxShadow', (v) => shadows(v, true));
+style('textShadow', (v) => shadows(v, false));
+style(
+  'filter',
+  (v) =>
+    typeof v === 'string' &&
+    v.length <= 512 &&
+    v
+      .trim()
+      .split(/\s+(?=[a-z-]+\()/i)
+      .every(
+        (f) =>
+          /^(?:blur\((?:0|[1-3]?\d|40)px\)|(?:brightness|contrast|saturate)\((?:0|[0-2](?:\.\d+)?|3(?:\.0+)?)\)|(?:grayscale|invert|sepia)\((?:0|0?\.\d+|1(?:\.0+)?)\)|hue-rotate\([+-]?(?:\d+\.?\d*|\.\d+)deg\)|drop-shadow\([^()]+\))$/.test(
+            f,
+          ) && !f.includes('url('),
+      ),
+);
+style('clipPath', (v) => {
+  if (typeof v !== 'string' || v.includes('url(')) return false;
+  const match = /^(inset|circle|ellipse|polygon)\(([^()]+)\)$/.exec(v.trim());
+  if (!match) return false;
+  const values = (match[2] ?? '').trim().split(/[\s,]+/);
+  return values.length > 0 && values.length <= 16 && values.every((x) => length(x));
+});
+style('strokeDasharray', (v) => lengths(v, 32) || scalar(v));
 
 const attributes: Record<SceneTag, string> = {
   AbsoluteFill: '',
@@ -181,9 +262,9 @@ const rules = new Map<string, Rule>([
   ['strokeLinecap', oneOf('round square butt')],
   ['strokeLinejoin', oneOf('round miter bevel')],
 ]);
-function propsValid(type: SceneTag, props: Record<string, unknown>) {
+function propsValid(type: SceneTag, props: Record<string, unknown>): string | undefined {
   const allowed = attributes[type].split(' ').filter(Boolean);
-  if (type === 'img' && !Object.hasOwn(props, 'src')) return false;
+  if (type === 'img' && !Object.hasOwn(props, 'src')) return 'missing required property src';
   if (!['AbsoluteFill', 'div', 'span', 'img'].includes(type))
     allowed.push(
       'transform',
@@ -198,50 +279,68 @@ function propsValid(type: SceneTag, props: Record<string, unknown>) {
     );
   for (const [key, v] of Object.entries(props)) {
     if (key === 'style') {
+      const styleValue = record(v) ? v : undefined;
       if (
-        !record(v) ||
-        !Object.entries(v).every(
+        !styleValue ||
+        !Object.entries(styleValue).every(
           ([k, x]) => (typeof x !== 'string' || x.length <= 1024) && styleRules.get(k)?.(x),
         )
-      )
-        return false;
+      ) {
+        const bad = Object.entries(styleValue ?? {}).find(
+          ([k, x]) => (typeof x === 'string' && x.length > 1024) || !styleRules.get(k)?.(x),
+        );
+        return `style.${bad?.[0] ?? 'unknown'} ${JSON.stringify(bad?.[1])} is not allowed`;
+      }
       continue;
     }
-    if (!allowed.includes(key) || (typeof v === 'string' && v.length > 4096)) return false;
+    if (!allowed.includes(key)) return `property ${key} is not allowed`;
+    if (typeof v === 'string' && v.length > 4096) return `property ${key} is too long`;
     if (['href', 'xlinkHref', 'xlink:href'].includes(key)) {
-      if (typeof v !== 'string' || !v.startsWith('#') || !id.test(v.slice(1))) return false;
-    } else if (!(rules.get(key) ?? length)(v)) return false;
+      if (typeof v !== 'string' || !v.startsWith('#') || !id.test(v.slice(1)))
+        return `property ${key} is not allowed`;
+    } else if (!(rules.get(key) ?? length)(v)) return `property ${key} ${JSON.stringify(v)} is not allowed`;
   }
-  return true;
+  return undefined;
 }
 
 export function inspectTree(tree: unknown) {
-  const stack = [{ item: tree, depth: 1 }];
+  const stack = [{ item: tree, depth: 1, path: '' }];
   let nodes = 0,
     text = 0;
   while (stack.length) {
     const entry = stack.pop();
     if (!entry) break;
-    const { item, depth } = entry;
+    const { item, depth, path } = entry;
     if (++nodes > limits.maxNodesPerClip || depth > limits.maxDepth)
       return reject('Scene exceeds node or depth limit.');
+    const type = record(item) && typeof item.type === 'string' ? item.type : 'scene';
+    const where = path || type;
     if (
       !record(item) ||
       Object.keys(item).length !== 3 ||
-      !SCENE_TAGS.some((tag) => tag === item.type) ||
       !record(item.props) ||
-      !Array.isArray(item.children) ||
-      !propsValid(item.type as SceneTag, item.props) ||
-      (item.type === 'img' && item.children.length)
+      !Array.isArray(item.children)
     )
-      return reject('Invalid scene element or property.');
+      return reject(`${where}: invalid element`.slice(0, 300));
+    if (!SCENE_TAGS.some((tag) => tag === item.type))
+      return reject(
+        `${where}: element type "${String(item.type).slice(0, 40)}" is not allowed`.slice(0, 300),
+      );
+    const problem =
+      propsValid(item.type as SceneTag, item.props) ??
+      (item.type === 'img' && item.children.length ? 'img cannot have children' : undefined);
+    if (problem) return reject(`${where}: ${problem}`.slice(0, 300));
     for (const child of item.children) {
       if (typeof child === 'string' || (typeof child === 'number' && Number.isFinite(child))) {
         text += String(child).length;
         if (text > limits.maxTextLength) return reject('Scene text is too long.');
       } else {
         if (nodes + stack.length >= limits.maxNodesPerClip) return reject('Too many scene nodes.');
-        stack.push({ item: child, depth: depth + 1 });
+        stack.push({
+          item: child,
+          depth: depth + 1,
+          path: `${path || type} > ${record(child) && typeof child.type === 'string' ? child.type : 'scene'}[${item.children.indexOf(child)}]`,
+        });
       }
     }
   }

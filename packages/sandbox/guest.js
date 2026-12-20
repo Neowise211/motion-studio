@@ -36,6 +36,26 @@ if (WITH_COLORS) helpers.interpolateColors = require('helpers/interpolate-colors
 // privately so even a loop constructing elements cannot overflow QuickJS
 // during serialization or teardown. Host validation still enforces depth 24.
 const maxDepth = 64;
+const elementTypes = new Set([
+  'AbsoluteFill',
+  'div',
+  'span',
+  'img',
+  'svg',
+  'g',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'path',
+  'polygon',
+  'polyline',
+  'text',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'defs',
+]);
 const depths = new WeakMap();
 const depthOf = depths.get.bind(depths);
 const remember = depths.set.bind(depths);
@@ -91,6 +111,7 @@ function Fragment({ children }) {
   return { type: 'div', props: { style: { display: 'contents' } }, children };
 }
 function h(type, attrs, ...nested) {
+  if (typeof type === 'string' && !elementTypes.has(type)) throw new Error(`Unknown scene element: ${type}`);
   const { key: _key, children: supplied, ...props } = attrs ?? {};
   const children = flatten(nested.length ? nested : [supplied]);
   if (typeof type === 'function' && type !== Fragment) {

@@ -255,9 +255,10 @@ it.each([
     expect(runner.render(compile(body), input)).toEqual({
       ok: false,
       error: {
+        // Guest exceptions keep their message and first scene.js frame (precise errors, lane G2).
         message:
           name === 'deep JSON.parse'
-            ? 'Scene failed in the sandbox.'
+            ? expect.stringMatching(/^stack overflow\s+at Scene \(scene\.js:\d+:\d+\)$/)
             : 'Scene element nesting exceeds 64 levels.',
       },
     });
