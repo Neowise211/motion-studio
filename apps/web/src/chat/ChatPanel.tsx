@@ -2,6 +2,7 @@ import { type AgentInfo, newId, type Proposal, type ServerEvent } from '@motion-
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
 import './chat.css';
+import { PromptPresetsBar } from './PromptPresetsBar';
 
 type Turn = {
   runId: string;
@@ -447,6 +448,7 @@ function Chat({ projectId }: { projectId: string }) {
         }}
       >
         <small>Pending proposals are kept across server restarts.</small>
+        <PromptPresetsBar draft={draft} onSelect={setDraft} disabled={!!active || sending} />
         <textarea
           aria-label="Message"
           rows={2}
