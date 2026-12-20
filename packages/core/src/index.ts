@@ -12,4 +12,5 @@ export * from './reducer/messages';
 export * from './scene';
 export * from './templates';
 export * from './time';
+export * from './trackTools';
 export * from './writer';

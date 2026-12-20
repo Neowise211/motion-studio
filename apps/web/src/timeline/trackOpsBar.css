@@ -1,0 +1,54 @@
+.tl-track-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  border: 0;
+  border-inline: 1px solid #383e4b;
+  margin: 0 2px;
+  padding: 0 5px;
+}
+.tl-track-ops-name {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #9ba7be;
+  margin-inline-end: 2px;
+}
+.tl-track-ops button {
+  padding: 5px 7px;
+  font-size: 11px;
+  background: #2b303a;
+  color: #d6deed;
+  border: 0;
+  border-radius: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-track-ops button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tl-track-ops button[aria-pressed="true"] {
+  background: #513f2a;
+  color: #ffcc83;
+}
+.tl-track-ops button:enabled:hover {
+  background: #3f4656;
+}
+@container (max-width: 600px) {
+  .tl-track-ops {
+    gap: 2px;
+    padding-inline: 3px;
+    margin-inline: 0;
+  }
+  .tl-track-ops-name {
+    display: none;
+  }
+  .tl-track-ops button {
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+}
