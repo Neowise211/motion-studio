@@ -38,5 +38,7 @@ export type TimelineInputProps = {
 export const TIMELINE_COMPOSITION_ID = 'Timeline';
 
 export { BUILTINS } from './builtins';
+export * from './designTokens';
+export * from './spring';
 export { TimelineComposition, timelineMetadata } from './TimelineComposition';
 export { TEMPLATES } from './templates';
