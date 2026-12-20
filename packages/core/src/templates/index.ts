@@ -9,6 +9,7 @@ import { camera } from './camera';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
+import { icon } from './icon';
 import { imageCard } from './imageCard';
 import { pill } from './pill';
 import { pointer } from './pointer';
@@ -18,6 +19,7 @@ import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
+import { uiPanel } from './uiPanel';
 import { waveform } from './waveform';
 
 export type { TemplateExample, TemplateManifest } from './types';
@@ -40,4 +42,6 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   posterArt,
   cropMarks,
   shape,
+  icon,
+  uiPanel,
 });
