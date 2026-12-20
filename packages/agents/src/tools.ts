@@ -78,7 +78,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Propose an ordered batch of commands (clip.add, clip.trim, clip.split, clip.move, clips.concat, clip.props, motion.define, key.set, transition.set, ...) with a short rationale. The user previews and applies it. Errors name the failing command index.',
   proposal_read: 'Read a proposal status: pending, applied, rejected or stale.',
   frame_preview:
-    'Render one frame as a PNG to check your work. Use a proposalId to preview a pending proposal.',
+    'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal. Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',
 };
 
 export { CommandSchema };

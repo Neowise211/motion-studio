@@ -8,9 +8,10 @@ import {
   simulate,
   staleRevision,
 } from '@motion-studio/core';
-import type { FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { retainFinished } from '../agents/retention';
 import type { RouteModule, ServerContext } from '../context';
+import { framePreview } from './preview';
 
 export function failure(reply: FastifyReply, status: number, code: EditError['code'], message: string) {
   return reply.code(status).send({ error: { code, message } });
@@ -95,8 +96,12 @@ function registry(ctx: ServerContext) {
   return service;
 }
 
-export function toolPort(ctx: ServerContext, scope?: Scope) {
+export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope) {
   const service = registry(ctx);
+  function visibleProposal(projectId: string, id: string) {
+    const proposal = service.read(projectId, id);
+    return !scope || proposal?.runId === scope.runId ? proposal : undefined;
+  }
   return projectTools(
     {
       async get(id) {
@@ -104,7 +109,8 @@ export function toolPort(ctx: ServerContext, scope?: Scope) {
         if (!state) throw new Error('Unknown project.');
         return state.project;
       },
-      proposal: (projectId, id) => service.read(projectId, id),
+      proposal: visibleProposal,
+      preview: framePreview(app, ctx, visibleProposal, scope?.signal),
       propose: (input, signal) =>
         service.create(
           input,

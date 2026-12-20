@@ -35,6 +35,7 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         throw new AgentFailure('ENDPOINT_ERROR', 'configuration');
       const { model, baseURL, apiKey } = config;
       const tools: ToolSet = {};
+      let preview: string | undefined;
       function define<N extends (typeof activeTools)[number]>(name: N) {
         return dynamicTool({
           description: TOOL_DESCRIPTIONS[name],
@@ -42,7 +43,14 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
           execute: async (input) => {
             // An endpoint may echo its Authorization header into tool arguments.
             if (apiKey && JSON.stringify(input)?.includes(apiKey)) throw new Error('Invalid tool input.');
-            return ctx.tools.call(name, input as ToolInputs[N], signal);
+            const output = await ctx.tools.call(name, input as ToolInputs[N], signal);
+            // Chat Completions tool messages are text. Send pixels in the next
+            // multimodal request instead of tokenizing the PNG as base64.
+            if ('pngBase64' in output) {
+              preview = output.pngBase64;
+              return { frame: output.frame, revision: output.revision };
+            }
+            return output;
           },
         });
       }
@@ -55,6 +63,17 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
           fetch: (url, init) => fetch(url, { ...init, redirect: 'error' }),
         }).chatModel(model),
         prompt: promptFor(turn),
+        prepareStep: ({ messages }) => {
+          if (!preview) return {};
+          const image = preview;
+          preview = undefined;
+          return {
+            messages: [
+              ...messages,
+              { role: 'user', content: [{ type: 'file', data: image, mediaType: 'image/png' }] },
+            ],
+          };
+        },
         tools,
         stopWhen: stepCountIs(8),
         abortSignal: signal,

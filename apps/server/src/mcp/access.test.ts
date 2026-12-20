@@ -18,7 +18,7 @@ it('requires authentication before parsing and revokes grants on abort', async (
   await registerMcp(app, ctx);
   const controller = new AbortController();
   const projectId = newId('prj');
-  const tools = toolPort(ctx, {
+  const tools = toolPort(app, ctx, {
     projectId,
     provider: 'codex',
     runId: newId('run'),
@@ -79,6 +79,7 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
     expect(tools.map((t) => t.name).sort()).toEqual([
       'components_list',
       'edit_propose',
+      'frame_preview',
       'motion_read',
       'proposal_read',
       'timeline_read',

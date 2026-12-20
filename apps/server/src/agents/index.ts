@@ -93,7 +93,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       publish({ type: 'chat.done', runId });
     };
     runs.set(runId, { projectId, run, cancel: () => finish('cancelled') });
-    const tools = toolPort(ctx, {
+    const tools = toolPort(app, ctx, {
       projectId,
       provider,
       runId,
