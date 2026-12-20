@@ -10,6 +10,7 @@ export * from './occupancy';
 export * from './proposals';
 export * from './reducer/messages';
 export * from './scene';
+export * from './scriptToScenes';
 export * from './templates';
 export * from './time';
 export * from './writer';

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { newId } from '@motion-studio/core';
+import { CommandSchema, newId } from '@motion-studio/core';
 import Fastify from 'fastify';
 import { expect, it } from 'vitest';
 import { createApp } from '../app';
@@ -86,12 +86,44 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'image_generate',
       'motion_read',
       'proposal_read',
+      'script_storyboard_plan',
       'timeline_read',
       'timeline_summary',
     ]);
     expect(JSON.stringify(tools.find((t) => t.name === 'edit_propose')?.inputSchema)).toContain(
       'prefixItems',
     );
+    // Call script_storyboard_plan end-to-end against a real project and confirm it is read-only.
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: 'Storyboard MCP', preset: '16:9' },
+    });
+    const projectId = (created.json() as { project: { id: string; revision: number } }).project.id;
+    const planResult = await client.callTool({
+      name: 'script_storyboard_plan',
+      arguments: {
+        projectId,
+        script: '1. Launch *faster* [2s]\n2. Ship cleanly | Every frame counts',
+        presetPalette: 'midnightNeon',
+        transitionKind: 'slide',
+      },
+    });
+    expect(planResult.isError).toBeFalsy();
+    const plan = planResult.structuredContent as {
+      beats: unknown[];
+      commands: unknown[];
+      totalFrames: number;
+      exceedsBatchLimit: boolean;
+      summary: string;
+    };
+    expect(plan.beats).toHaveLength(2);
+    expect(plan.exceedsBatchLimit).toBe(false);
+    expect(plan.totalFrames).toBeGreaterThan(0);
+    expect(plan.summary).toContain('2 scenes');
+    for (const cmd of plan.commands) expect(CommandSchema.safeParse(cmd).success).toBe(true);
+    const readAfter = await app.inject({ method: 'GET', url: `/api/projects/${projectId}` });
+    expect((readAfter.json() as { project: { revision: number } }).project.revision).toBe(0);
   } finally {
     await client.close();
     await app.close();
