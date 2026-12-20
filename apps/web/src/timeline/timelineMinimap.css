@@ -1,0 +1,122 @@
+.tl-minimap {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: 100cqi;
+  max-width: 100%;
+  height: 44px;
+  background: #12141a;
+  border-bottom: 1px solid #31353f;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  flex-shrink: 0;
+}
+
+.tl-minimap:focus-visible {
+  outline: 2px solid #7aa7ff;
+  outline-offset: -2px;
+}
+
+.tl-minimap-lanes {
+  position: absolute;
+  inset: 5px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tl-minimap-lane {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 2px;
+  background: #1a1d2580;
+}
+
+.tl-minimap-lane[data-dim="true"] {
+  opacity: 0.42;
+}
+
+.tl-minimap-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.tl-minimap-bar[data-selected="true"] {
+  opacity: 1;
+  box-shadow:
+    inset 0 0 0 1px #f4f8ff,
+    0 0 0 1px #9ec2ff;
+  filter: brightness(1.22);
+  z-index: 1;
+}
+
+.tl-minimap-markers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+}
+
+.tl-minimap-marker {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 9px;
+  transform: translateX(-50%);
+  background: #ffd452;
+  border-radius: 0 0 1px 1px;
+  box-shadow: 0 0 3px #000b;
+}
+
+.tl-minimap-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: #ff7387;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: 0 0 4px #ff738780;
+}
+
+.tl-minimap-playhead::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  border-top: 5px solid #ff7387;
+  border-inline: 4px solid transparent;
+}
+
+.tl-minimap-tooltip {
+  position: absolute;
+  bottom: 3px;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #0d1016eb;
+  border: 1px solid #454d60;
+  color: #e6e9f1;
+  font:
+    500 10px ui-monospace,
+    monospace;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.tl-minimap-tooltip[data-align="left"] {
+  transform: translateX(0);
+}
+
+.tl-minimap-tooltip[data-align="right"] {
+  transform: translateX(-100%);
+}
