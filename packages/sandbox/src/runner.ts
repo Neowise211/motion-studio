@@ -4,7 +4,9 @@ import variant from '#variant';
 import { basicPrelude, fullPrelude, motionPrelude } from './prelude.generated';
 import { inspectTree, reject } from './validate';
 
-export type RenderBudget = { deadlineMs?: number };
+// `preparation` lets propose-time checks raise the per-sample deadline above `sampleDeadlineMs` (still capped by the
+// frame budget). Playback never sets it.
+export type RenderBudget = { deadlineMs?: number; preparation?: boolean };
 export interface SceneRunner {
   /** Wait for replacement WASM instances after consecutive aborts. */
   ready(): Promise<void>;
@@ -169,7 +171,10 @@ async function makeRunner(cache?: Map<string, Sample>): Promise<SceneRunner> {
       const remaining = limits.frameBudgetMs - spent;
       const deadline = budget?.deadlineMs ?? limits.sampleDeadlineMs;
       if (!Number.isFinite(deadline) || deadline <= 0) return reject('Invalid scene deadline.');
-      const guestMs = Math.min(deadline, limits.sampleDeadlineMs);
+      const guestMs = Math.min(
+        deadline,
+        budget?.preparation ? limits.frameBudgetMs : limits.sampleDeadlineMs,
+      );
       const end = start + remaining;
       const clock = { end, guestMs, deadline: end };
       try {
