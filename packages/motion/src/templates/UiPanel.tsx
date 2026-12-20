@@ -3,7 +3,14 @@ import { Img } from 'remotion';
 import type { MotionComponentProps } from '../index';
 import { useBundledFont } from './fonts';
 import { IconGlyph } from './Icon';
-import { type BarItem, parseMarkup, type Row, type Span, spansText } from './uiMarkup';
+import {
+  type Avatar as AvatarSpec,
+  type BarItem,
+  parseMarkup,
+  type Row,
+  type Span,
+  spansText,
+} from './uiMarkup';
 
 const FONTS = ['Figtree', 'Lato', 'Inter', 'Plus Jakarta Sans'];
 export const AVATAR_COLORS = [
@@ -90,6 +97,18 @@ function Spans({ spans, ctx, tone }: { spans: Span[]; ctx: Ctx; tone: Tone }) {
             />
           );
         }
+        if (s.t === 'avatar') {
+          const next = spans.slice(i + 1).find((n) => n.t === 'text' && n.text.trim());
+          const initial = next && next.t === 'text' ? next.text.trim().replace(/^\W+/, '') : '';
+          return (
+            <span
+              key={key}
+              style={{ display: 'inline-flex', verticalAlign: 'middle', margin: '0 0.35em 0 0.1em' }}
+            >
+              <Avatar avatar={s.avatar} initial={initial} ctx={ctx} />
+            </span>
+          );
+        }
         if (s.t === 'mention') {
           return (
             <span
@@ -116,23 +135,21 @@ function Spans({ spans, ctx, tone }: { spans: Span[]; ctx: Ctx; tone: Tone }) {
   );
 }
 
-function Avatar({ row, ctx }: { row: Extract<Row, { kind: 'message' }>; ctx: Ctx }) {
+function Avatar({ avatar, initial: label, ctx }: { avatar: AvatarSpec; initial: string; ctx: Ctx }) {
   const size = ctx.fs * 1.9;
   const base: CSSProperties = { width: size, height: size, borderRadius: '50%', flex: 'none' };
-  if (row.avatar.kind === 'img') {
-    const url = Object.hasOwn(ctx.assetUrls, row.avatar.assetId)
-      ? ctx.assetUrls[row.avatar.assetId]
-      : undefined;
+  if (avatar.kind === 'img') {
+    const url = Object.hasOwn(ctx.assetUrls, avatar.assetId) ? ctx.assetUrls[avatar.assetId] : undefined;
     if (url) return <Img src={url} style={{ ...base, objectFit: 'cover' }} />;
-    return <div style={{ ...base, background: ctx.border }} />;
+    return <div data-testid="ui-avatar-placeholder" style={{ ...base, background: ctx.border }} />;
   }
-  const initial = (spansText(row.header).trim()[0] ?? '').toUpperCase();
+  const initial = (label.trim()[0] ?? '').toUpperCase();
   return (
     <div
       data-testid="ui-avatar"
       style={{
         ...base,
-        background: avatarColor(row.avatar.index),
+        background: avatarColor(avatar.index),
         color: '#fff',
         fontWeight: 700,
         fontSize: size * 0.46,
@@ -296,14 +313,27 @@ function RowView({ row, ctx, tone }: { row: Row; ctx: Ctx; tone: Tone }) {
       );
     case 'text':
       return (
-        <div style={{ lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
-          <Spans spans={row.spans} ctx={ctx} tone={tone} />
+        <div
+          style={{
+            lineHeight: 1.4,
+            whiteSpace: 'pre-wrap',
+            ...(row.actions ? { display: 'flex', alignItems: 'center', gap: fs * 0.6 } : {}),
+          }}
+        >
+          {row.actions ? (
+            <span style={{ flex: '1 1 auto', minWidth: 0 }}>
+              <Spans spans={row.spans} ctx={ctx} tone={tone} />
+            </span>
+          ) : (
+            <Spans spans={row.spans} ctx={ctx} tone={tone} />
+          )}
+          {row.actions && <BarView items={row.actions} ctx={ctx} tone={tone} />}
         </div>
       );
     case 'message':
       return (
         <div style={{ display: 'flex', gap: fs * 0.7, alignItems: 'flex-start' }}>
-          <Avatar row={row} ctx={ctx} />
+          <Avatar avatar={row.avatar} initial={spansText(row.header)} ctx={ctx} />
           <div style={{ minWidth: 0, lineHeight: 1.35 }}>
             {row.header.length > 0 && (
               <div style={{ fontSize: fs * 0.95, marginBottom: fs * 0.1 }}>

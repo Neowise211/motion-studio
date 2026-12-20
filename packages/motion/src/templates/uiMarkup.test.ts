@@ -1,5 +1,5 @@
 import { TEMPLATE_CATALOG } from '@motion-studio/core';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ICON_NAMES, ICONS, iconElements, isIconName } from './icons';
 import { MAX_ROWS, parseInline, parseMarkup, spansText } from './uiMarkup';
 
@@ -130,4 +130,53 @@ it('ships about 30 icons, all drawable, matching the manifest list', () => {
   for (const name of ICON_NAMES) expect(description).toContain(`${name}`);
   const listed = description.split('Icon names: ')[1]?.split('.')[0]?.split(', ') ?? [];
   expect([...listed].sort()).toEqual([...ICON_NAMES].sort());
+});
+
+describe('inline avatars, trailing actions and raw ids', () => {
+  it('parses several avatar tokens in one row (call tiles)', () => {
+    const row = parseMarkup('@img:ast_a **Mae**   @img:ast_b **Ravi**')[0];
+    expect(row?.kind).toBe('text');
+    const spans = (row as { spans: Array<{ t: string }> }).spans;
+    expect(spans.filter((s) => s.t === 'avatar')).toHaveLength(2);
+    expect(JSON.stringify(spans)).not.toMatch(/"text":"[^"]*@img/);
+  });
+
+  it('parses an avatar token in the middle of a row and @avatar:n too', () => {
+    const row = parseMarkup('Host @avatar:3 Sam and @img:ast_z Lee')[0] as { spans: Array<{ t: string }> };
+    expect(row.spans.filter((s) => s.t === 'avatar')).toHaveLength(2);
+  });
+
+  it('keeps a single leading avatar as a message row', () => {
+    expect(parseMarkup('@avatar:2 **Maya** | Hi')[0]?.kind).toBe('message');
+  });
+
+  it('turns a bare raw asset id into a placeholder-capable avatar, never text', () => {
+    const row = parseMarkup('Photo ast_9f3-x here')[0] as { spans: Array<{ t: string; text?: string }> };
+    expect(row.spans.some((s) => s.t === 'avatar')).toBe(true);
+    expect(row.spans.some((s) => s.text?.includes('ast_'))).toBe(false);
+  });
+
+  it('allows buttons after text on one row', () => {
+    expect(parseMarkup('Everyone ready? (Cancel) (*Start*)')[0]).toMatchObject({
+      kind: 'text',
+      spans: [{ t: 'text', text: 'Everyone ready?' }],
+      actions: [
+        { kind: 'button', label: 'Cancel', style: 'default' },
+        { kind: 'button', label: 'Start', style: 'primary' },
+      ],
+    });
+  });
+
+  it('allows an icon group after text', () => {
+    expect(parseMarkup('**Title** {minus plus}')[0]).toMatchObject({
+      kind: 'text',
+      actions: [{ kind: 'toolbar', items: ['minus', 'plus'] }],
+    });
+  });
+
+  it('leaves ordinary parentheses and unknown icon groups as text', () => {
+    expect(parseMarkup('Meet (at noon) then go')[0]).toMatchObject({ kind: 'text' });
+    expect((parseMarkup('Meet (at noon) then go')[0] as { actions?: unknown }).actions).toBeUndefined();
+    expect((parseMarkup('Hi {nope}')[0] as { actions?: unknown }).actions).toBeUndefined();
+  });
 });

@@ -20,6 +20,7 @@ All numbers are frame pixels. The centre is x 0, y 0 and positive y is down. Mos
 - UI panels and windows: 900-1400 px wide with 30-40 px body text (use the panel `scale` field when available).
 - Avatars: 110-200 px. Posters and covers: 380-650 px tall. Pointer: 64-90 px.
 - Compare with the reference: measure the reference text height relative to the frame height and apply the same ratio to yours.
+- A successful `edit_propose` may return `hints` (for example text too small for the frame). They never block the proposal: consider each one and re-propose when it applies.
 - Check with `frame_preview` at scale 1 on an area of interest (or a camera zoom), because scale 0.5 hides small text.
 - If a template positions from the top-left instead of the centre (`appWindow`, `pill` until a follow-up lands), check its placement with `frame_preview`.
 
