@@ -647,7 +647,7 @@ export function occurrenceMotion(
   let wordNo = 0;
   const take = (state: typeof NEUTRAL, size: number) => {
     opacity = Math.min(opacity, Math.max(0, state.opacity));
-    scale = Math.min(scale, Math.max(0.01, Math.min(state.scaleX, state.scaleY)) * size);
+    scale = Math.max(0.01, Math.min(state.scaleX, state.scaleY)) * size;
   };
   for (const tok of tokens) {
     if (tok.space) continue;

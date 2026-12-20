@@ -74,6 +74,49 @@ const scenes = {
       vertical: 'bottom',
     },
   ],
+  combined: (image: string) => [
+    {
+      ...common,
+      text: 'Rise then glitch the word',
+      enter: 'rise',
+      enterStagger: 3,
+      fx: 'glitch',
+      fxWords: 'glitch',
+      fxStart: 22,
+      fxFrames: 24,
+      vertical: 'top',
+    },
+    {
+      ...common,
+      transparent: true,
+      text: 'Shimmer then collapse away',
+      enter: 'pop',
+      enterStagger: 2,
+      fx: 'shimmer',
+      fxWords: 'Shimmer',
+      fxStart: 22,
+      fxFrames: 24,
+      exit: 'collapse',
+      exitStart: 70,
+      vertical: 'center',
+    },
+    {
+      ...common,
+      transparent: true,
+      text: 'Picture while words pop in',
+      enter: 'pop',
+      fill: 'image',
+      fillImage: image,
+      fontWeight: '700',
+      emphasisWords: 'Picture',
+      emphasisScale: 1.3,
+      fx: 'bounceDot',
+      fxWords: 'words pop',
+      fxStart: 22,
+      fxFrames: 24,
+      vertical: 'bottom',
+    },
+  ],
   fill: (image: string) => [
     {
       ...common,
@@ -117,6 +160,7 @@ for (const sample of [
   for (const [scene, frames] of [
     ['effects', 20],
     ['fill', 22],
+    ['combined', 30],
   ] as const) {
     test(`word effects ${scene} ${sample.name}`, async ({ page }) => {
       const { project } = await post('', { name: `Word fx ${scene} ${sample.name}`, preset: sample.preset });
@@ -152,7 +196,7 @@ for (const sample of [
       await seek.press('Home');
       await page.screenshot({ path: `${root}evidence/word-fx-${scene}-frame0-${sample.name}.png` });
       for (let i = 0; i < frames; i++) await seek.press('ArrowRight');
-      if (scene === 'effects') await expect(page.getByTestId('word-fx-layer').first()).toBeAttached();
+      if (scene !== 'fill') await expect(page.getByTestId('word-fx-layer').first()).toBeAttached();
       await expect(page.getByRole('alert')).toHaveCount(0);
       await page.screenshot({ path: `${root}evidence/word-fx-${scene}-${sample.name}.png` });
       await page
@@ -160,7 +204,7 @@ for (const sample of [
         .first()
         .screenshot({ path: `${root}evidence/word-fx-${scene}-closeup-${sample.name}.png` });
       for (let i = 0; i < 40; i++) await seek.press('ArrowRight');
-      if (scene === 'effects') await expect(page.getByTestId('word-fx-layer')).toHaveCount(0);
+      if (scene !== 'fill') await expect(page.getByTestId('word-fx-layer')).toHaveCount(0);
       await page.screenshot({ path: `${root}evidence/word-fx-${scene}-end-${sample.name}.png` });
     });
   }

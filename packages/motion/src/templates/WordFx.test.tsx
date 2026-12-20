@@ -7,6 +7,7 @@ vi.mock('remotion', async (original) => ({
 }));
 
 import { TypeText } from './TypeText';
+import { motionConfig } from './textMotion';
 import {
   coverGeometry,
   cutPieces,
@@ -19,6 +20,7 @@ import {
   highlightParts,
   landingIndex,
   mixHex,
+  occurrenceMotion,
   shimmerBand,
   shimmerWave,
   WaveCursor,
@@ -253,4 +255,71 @@ it('fills letters with the picture and keeps the text readable', () => {
   expect(html).toContain('background-clip:text');
   expect(html).toContain('/pic.png');
   expect(html).toContain('Make every');
+});
+
+const moving = (extra: Record<string, unknown>) => ({
+  cfg: motionConfig({ enter: 'pop', enterStagger: 4, enterFrames: 18, ...extra }),
+  fps: 30,
+  fontSize: 64,
+  legacyStagger: null,
+});
+const sentence = 'Make every frame count.';
+const everyRange = { start: 5, end: 10 };
+
+it('follows enter, exit and emphasis moves: the effect fades in with its word and out with it', () => {
+  const enter = moving({});
+  expect(occurrenceMotion(sentence, everyRange, 0, enter).opacity).toBe(0);
+  const mid = occurrenceMotion(sentence, everyRange, 5, enter).opacity;
+  expect(mid).toBeGreaterThan(0);
+  expect(mid).toBeLessThan(1);
+  expect(occurrenceMotion(sentence, everyRange, 119, enter)).toEqual({ opacity: 1, scale: 1 });
+  const exit = moving({ enter: 'inherit', exit: 'collapse', exitStart: 60, exitFrames: 18, exitStagger: 2 });
+  expect(occurrenceMotion(sentence, everyRange, 59, exit).opacity).toBe(1);
+  expect(occurrenceMotion(sentence, everyRange, 119, exit).opacity).toBe(0);
+  const grow = moving({ enter: 'inherit', emphasisWords: 'every', emphasisScale: 2, emphasisAt: 10 });
+  expect(occurrenceMotion(sentence, everyRange, 0, grow).scale).toBe(1);
+  expect(occurrenceMotion(sentence, everyRange, 119, grow).scale).toBeCloseTo(2, 1);
+  expect(occurrenceMotion(sentence, { start: 0, end: 4 }, 119, grow).scale).toBe(1);
+});
+
+it('renders word effects together with enter, exit and emphasis without errors, on every frame of the run', () => {
+  const choreo = {
+    ...props,
+    highlight: 'every',
+    enter: 'rise',
+    exit: 'collapse',
+    exitStart: 70,
+    emphasisWords: 'every',
+    emphasisScale: 1.4,
+    fxStart: 20,
+    fxFrames: 20,
+  };
+  for (const fx of ['glitch', 'shimmer', 'bounceDot']) {
+    for (const frame of [0, 20, 39, 40, 80, 119]) {
+      const html = renderToStaticMarkup(<TypeText {...base} frame={frame} props={{ ...choreo, fx }} />);
+      expect(html).toContain('Make');
+    }
+  }
+});
+
+it('clips the picture to each word while words move and keeps the waveform cursor', () => {
+  const html = renderToStaticMarkup(
+    <TypeText
+      {...base}
+      frame={60}
+      props={{ ...props, enter: 'rise', fill: 'image', fillImage: 'ast_pic', fillImageX: 40 }}
+      assetUrls={{ ast_pic: '/pic.png' }}
+    />,
+  );
+  expect(html).toContain('/pic.png');
+  expect(html).toContain('background-size:cover');
+  expect(html).toContain('background-position:70% 50%');
+  const cursor = renderToStaticMarkup(
+    <TypeText
+      {...base}
+      frame={10}
+      props={{ ...props, mode: 'type', cursor: true, cursorStyle: 'waveform', exit: 'fade', exitStart: 110 }}
+    />,
+  );
+  expect(cursor).toContain('wave-cursor');
 });
