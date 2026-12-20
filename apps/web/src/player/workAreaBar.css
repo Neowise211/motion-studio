@@ -1,0 +1,83 @@
+.ms-work-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  font:
+    11px ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-work-area-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ms-work-area button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ms-work-area button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ms-work-area button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ms-work-area button:hover:enabled {
+  background: var(--border);
+}
+
+.ms-work-area button[data-active="true"],
+.ms-work-area button[aria-pressed="true"] {
+  color: #101428;
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.ms-work-area-badge {
+  margin-left: auto;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ms-work-area-badge[data-custom="false"] {
+  color: var(--muted);
+}
+
+@container (width < 460px) {
+  .ms-work-area {
+    padding-inline: 6px;
+    gap: 4px 6px;
+  }
+
+  .ms-work-area-badge {
+    margin-left: 0;
+  }
+}
