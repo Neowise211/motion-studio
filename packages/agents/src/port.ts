@@ -8,11 +8,14 @@ import {
   TEMPLATE_CATALOG,
 } from '@motion-studio/core';
 import type { z } from 'zod';
+import { catalogSearch } from './catalog';
 import type { ToolPort } from './contract';
+import { guideRead } from './guide';
 import {
   type PublicSnapshot,
   TIMELINE_SECTIONS,
   type TimelineSummary,
+  ToolError,
   ToolInputSchemas,
   type ToolInputs,
   type ToolName,
@@ -175,18 +178,22 @@ export interface ToolStore {
     input: z.output<(typeof ToolInputSchemas)['image_generate']>,
     signal: AbortSignal,
   ): Promise<ToolOutputs['image_generate']>;
+  /** Chat attachments of the project (lane FX10). Absent when the host has no attachment storage. */
+  attachment?(projectId: string, name: string, signal: AbortSignal): Promise<ToolOutputs['attachment_read']>;
 }
 export function projectTools(store: ToolStore, scope?: string): ToolPort {
   const builtins = Object.values(BUILTIN_CATALOG);
-  const templates = Object.values(TEMPLATE_CATALOG);
+  // Examples are large; catalog_search serves them. Everything else stays so existing readers keep working.
+  const templates = Object.values(TEMPLATE_CATALOG).map(({ examples: _examples, ...rest }) => rest);
   async function invoke(name: ToolName, raw: unknown, signal: AbortSignal): Promise<ToolOutputs[ToolName]> {
     signal.throwIfAborted();
     const input = ToolInputSchemas[name].parse(raw);
-    const { projectId } = input;
+    const projectId = input.projectId as string;
     if (name === 'timeline_read') {
       const { from, to } = ToolInputSchemas.timeline_read.parse(input);
       if (from !== undefined && to !== undefined && to <= from) throw new Error('`to` must exceed `from`.');
     }
+    if (name === 'guide_read') return guideRead(ToolInputSchemas.guide_read.parse(input).topic);
     if (scope !== undefined && scope !== projectId) throw new Error('Project outside this run.');
     if (name === 'edit_propose') return store.propose(ToolInputSchemas.edit_propose.parse(input), signal);
     if (name === 'frame_preview') {
@@ -197,6 +204,11 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
       if (!store.generateImage) throw new Error('Image generation unavailable.');
       return store.generateImage(ToolInputSchemas.image_generate.parse(input), signal);
     }
+    if (name === 'attachment_read') {
+      if (!store.attachment) throw new ToolError('Attachments unavailable.');
+      return store.attachment(projectId, ToolInputSchemas.attachment_read.parse(input).name, signal);
+    }
+    if (name === 'catalog_search') return catalogSearch(ToolInputSchemas.catalog_search.parse(input));
     if (name === 'proposal_read') {
       const proposal = store.proposal(projectId, ToolInputSchemas.proposal_read.parse(input).proposalId);
       if (!proposal) throw new Error('Unknown proposal.');

@@ -75,6 +75,8 @@ export const ErrorResponseSchema = z.object({ error: EditErrorSchema });
 export const ChatBodySchema = z.strictObject({
   provider: z.enum(['codex', 'claude', 'openai-compatible', 'mock']),
   prompt: z.string().min(1).max(8000),
+  /** Names of images already uploaded with `POST /api/projects/:id/attachments`. Lane FX10. */
+  attachments: z.array(z.string().min(1).max(120)).max(8).optional(),
 });
 
 export const AgentInfoSchema = z.object({

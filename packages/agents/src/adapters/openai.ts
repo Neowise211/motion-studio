@@ -35,7 +35,8 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         throw new AgentFailure('ENDPOINT_ERROR', 'configuration');
       const { model, baseURL, apiKey } = config;
       const tools: ToolSet = {};
-      let preview: string | undefined;
+      // Images from tools (frame previews, attachments) go out as an image part of the next request.
+      const images: { data: string; mediaType: string }[] = [];
       function define<N extends (typeof activeTools)[number]>(name: N) {
         return dynamicTool({
           description: TOOL_DESCRIPTIONS[name],
@@ -47,8 +48,13 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
             // Chat Completions tool messages are text. Send pixels in the next
             // multimodal request instead of tokenizing the PNG as base64.
             if ('pngBase64' in output) {
-              preview = output.pngBase64;
+              images.push({ data: output.pngBase64, mediaType: 'image/png' });
               return { frame: output.frame, revision: output.revision };
+            }
+            if ('imageBase64' in output) {
+              const { imageBase64, mimeType, ...meta } = output;
+              images.push({ data: imageBase64, mediaType: mimeType });
+              return meta;
             }
             return output;
           },
@@ -64,15 +70,13 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         }).chatModel(model),
         prompt: promptFor(turn),
         prepareStep: ({ messages }) => {
-          if (!preview) return {};
-          const image = preview;
-          preview = undefined;
-          return {
-            messages: [
-              ...messages,
-              { role: 'user', content: [{ type: 'file', data: image, mediaType: 'image/png' }] },
-            ],
-          };
+          if (!images.length) return {};
+          const parts = images.splice(0).map(({ data, mediaType }) => ({
+            type: 'file' as const,
+            data,
+            mediaType,
+          }));
+          return { messages: [...messages, { role: 'user', content: parts }] };
         },
         tools,
         stopWhen: stepCountIs(8),

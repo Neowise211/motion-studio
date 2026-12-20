@@ -14,6 +14,7 @@ import {
   staleRevision,
 } from '@motion-studio/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { attachmentsFor } from '../agents/attachments';
 import type { RouteModule, ServerContext } from '../context';
 import { generateImage } from '../image-gen/generate';
 import { verifyStoredImage } from '../image-gen/verify';
@@ -207,6 +208,9 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
           revision: state?.project.revision ?? 0,
         };
       },
+      ...(typeof ctx.dataDir === 'string'
+        ? { attachment: (projectId, name) => attachmentsFor(ctx.dataDir).read(projectId, name) }
+        : {}),
       propose: (input, signal) =>
         service.create(
           input,

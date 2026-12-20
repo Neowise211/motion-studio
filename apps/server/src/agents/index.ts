@@ -8,12 +8,14 @@ import {
   type EndpointConfig,
   endpoint,
   mock,
+  ToolError,
 } from '@motion-studio/agents';
 import { ChatBodySchema, newId, type ServerEvent } from '@motion-studio/core';
 import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { grant } from '../mcp';
 import { failure, toolPort } from '../proposals';
+import { ATTACHMENT_MIME, attachmentsFor, MAX_ATTACHMENT_BYTES } from './attachments';
 import { retainFinished } from './retention';
 
 async function settings(ctx: ServerContext): Promise<EndpointConfig | undefined> {
@@ -59,6 +61,32 @@ export const registerAgents: RouteModule = async (app, ctx) => {
   app.addHook('onClose', async () => {
     for (const entry of runs.values()) entry.cancel();
   });
+  const attachments = attachmentsFor(ctx.dataDir);
+  // Reference images for the chat: raw image bytes, stored in the project data dir (not as assets).
+  await app.register(async (uploads) => {
+    uploads.removeAllContentTypeParsers();
+    uploads.addContentTypeParser(
+      ATTACHMENT_MIME,
+      { parseAs: 'buffer', bodyLimit: MAX_ATTACHMENT_BYTES },
+      (_r, body, done) => done(null, body),
+    );
+    uploads.post<{ Params: { projectId: string }; Querystring: { name?: string }; Body: Buffer }>(
+      '/api/projects/:projectId/attachments',
+      { bodyLimit: MAX_ATTACHMENT_BYTES },
+      async (req, reply) => {
+        if (!(await ctx.store.get(req.params.projectId)))
+          return failure(reply, 404, 'NOT_FOUND', 'Unknown project.');
+        if (!Buffer.isBuffer(req.body))
+          return failure(reply, 422, 'INVALID_INPUT', 'Send a PNG, JPEG, WebP or GIF image.');
+        try {
+          return await attachments.save(req.params.projectId, String(req.query.name ?? 'image'), req.body);
+        } catch (error) {
+          if (error instanceof ToolError) return failure(reply, 422, 'INVALID_INPUT', error.message);
+          throw error;
+        }
+      },
+    );
+  });
   app.get('/api/agents', async () => ({
     agents: await Promise.all(
       adapters.map(async (a) => ({ id: a.id, label: a.label, ...(await a.probe()) })),
@@ -72,6 +100,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     const state = await ctx.store.get(projectId);
     if (!state) return failure(reply, 404, 'NOT_FOUND', 'Unknown project.');
     const { provider, prompt } = parsed.data;
+    const attached = await attachments.info(projectId, parsed.data.attachments ?? []);
     const adapter = adapters.find((a) => a.id === provider);
     if (!adapter) return failure(reply, 422, 'INVALID_INPUT', 'Unknown agent.');
     const runId = newId('run');
@@ -108,7 +137,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       try {
         signal.throwIfAborted();
         const mcp = grant(ctx, tools, signal);
-        const turn = { runId, projectId, revision, prompt, history: [] };
+        const turn = { runId, projectId, revision, prompt, history: [], attachments: attached };
         const failedTools = new Set<string>();
         for await (const event of agent.run(turn, { tools, mcp }, signal)) {
           signal.throwIfAborted();
