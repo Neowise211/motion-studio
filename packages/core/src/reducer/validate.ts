@@ -1,11 +1,13 @@
 import { isDraft, original } from 'immer';
-import { fieldsFor } from '../catalog';
+import { BUILTIN_CATALOG, fieldsFor } from '../catalog';
 import type { AnyCommand } from '../commands';
 import type { EditError, EditErrorCode } from '../errors';
 import { schemaFor } from '../fields';
 import { MAX_FRAMES, type Project, ProjectSchema, propChannelField, TRACK_ACCEPTS } from '../model';
 import { checkOccupancy } from '../occupancy';
+import { TEMPLATE_CATALOG } from '../templates';
 import { clipEnd } from '../time';
+import { describePropsError, describeUnknownComponent } from './messages';
 
 function location(commands: readonly AnyCommand[], ids: string[], field: string) {
   for (let i = commands.length - 1; i >= 0; i--) {
@@ -134,11 +136,18 @@ export function validate(p: Project, commands: readonly AnyCommand[]): EditError
         report('OUT_OF_RANGE', 'Extend the design or trim the clip.', ids, 'length');
       const fields = fieldsFor(p, clip.component);
       if (!fields) {
-        report('NOT_FOUND', 'Choose an existing component.', ids, 'component');
+        const { type } = clip.component;
+        const known =
+          type === 'builtin'
+            ? Object.keys(BUILTIN_CATALOG)
+            : type === 'template'
+              ? Object.keys(TEMPLATE_CATALOG)
+              : Object.keys(p.components);
+        report('NOT_FOUND', describeUnknownComponent(clip.id, clip.component, known), ids, 'component');
         continue;
       }
       if (!schemaFor(fields).safeParse(clip.props).success)
-        report('INVALID_PROPS', 'Use only values allowed by the component fields.', ids, 'props');
+        report('INVALID_PROPS', describePropsError(clip.id, fields, clip.props), ids, 'props');
       for (const [name, field] of Object.entries(fields)) {
         const value = clip.props[name];
         if (field.type !== 'image' || typeof value !== 'string' || value === '') continue;

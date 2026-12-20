@@ -77,9 +77,12 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
     );
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'attachment_read',
+      'catalog_search',
       'components_list',
       'edit_propose',
       'frame_preview',
+      'guide_read',
       'image_generate',
       'motion_read',
       'proposal_read',

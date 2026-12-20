@@ -8,6 +8,7 @@ import {
   CommandSchema,
   TOOL_DESCRIPTIONS,
   TOOL_NAMES,
+  ToolError,
   ToolInputSchemas,
   type ToolInputs,
   type ToolPort,
@@ -92,6 +93,15 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                   ],
                 };
               }
+              if ('imageBase64' in result) {
+                const { imageBase64, mimeType, ...meta } = result;
+                return {
+                  content: [
+                    { type: 'text' as const, text: JSON.stringify(meta) },
+                    { type: 'image' as const, mimeType, data: imageBase64 },
+                  ],
+                };
+              }
               return {
                 content: [{ type: 'text' as const, text: JSON.stringify(result) }],
                 structuredContent: result,
@@ -103,7 +113,9 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                   {
                     type: 'text' as const,
                     text:
-                      error instanceof PreviewError || error instanceof ImageGenError
+                      error instanceof PreviewError ||
+                      error instanceof ImageGenError ||
+                      error instanceof ToolError
                         ? error.message
                         : 'Project or resource unavailable for this token.',
                   },

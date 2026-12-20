@@ -10,6 +10,7 @@ import {
   ProposeInputSchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
+import type { CatalogSearchResult } from './catalog';
 
 export const TOOL_NAMES = [
   'timeline_summary',
@@ -20,6 +21,10 @@ export const TOOL_NAMES = [
   'proposal_read',
   'frame_preview',
   'image_generate',
+  // Lane FX10: discovery, guide and chat attachments.
+  'catalog_search',
+  'guide_read',
+  'attachment_read',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -66,6 +71,16 @@ export const ToolInputSchemas = {
     model: z.string().trim().min(1).max(200).optional(),
     name: z.string().trim().min(1).max(160).optional(),
   }),
+  /** Search templates (and list transitions, channels, easings, rules). Lane FX10. */
+  catalog_search: z.strictObject({
+    projectId: IdSchema,
+    query: z.string().max(200).optional(),
+    category: z.string().max(64).optional(),
+    ids: z.array(z.string().max(64)).max(20).optional(),
+    offset: z.number().int().nonnegative().optional(),
+  }),
+  guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
+  attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -145,6 +160,10 @@ export type ToolOutputs = {
     /** The project revision when the image was stored (use the latest timeline_summary revision for edit_propose). */
     revision: number;
   };
+  catalog_search: CatalogSearchResult;
+  guide_read: { topic: string | null; topics: string[]; markdown: string };
+  /** The attached image, scaled to at most 1280 px on its long side. */
+  attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -163,6 +182,15 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal. Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',
   image_generate:
     'Generate an image (cover, avatar, halftone source) from a prompt; takes up to 2 minutes. It stores the file but does NOT change the project. It returns {asset, command, revision}: put `command` (an asset.register) unchanged in your edit_propose batch BEFORE the clips or template props that use asset.id (image fields take the asset id), then check it with frame_preview on that proposalId. Sizes: 1024x1024, 1024x1536, 1536x1024, auto. At most 2 generations run at once; do not repeat a call that succeeded.',
+  catalog_search:
+    'Find templates by what you want to see (query words match name, tags, description, field labels), or by category or exact ids. Returns ids, descriptions, and with ids (or few results) every field with type, range, enum values and ready clip.add examples. Also lists transition kinds, keyframe channels, easings and the rules that trip agents. Page with nextOffset as offset.',
+  guide_read:
+    'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
+  attachment_read:
+    'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
 };
 
 export { CommandSchema };
+
+/** An error whose message is safe and useful to show the agent (unlike unexpected failures, which stay generic). */
+export class ToolError extends Error {}

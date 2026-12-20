@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "gen:guide": "node scripts/gen-guide.mjs"
+  },
   "exports": {
     ".": "./src/index.ts"
   },

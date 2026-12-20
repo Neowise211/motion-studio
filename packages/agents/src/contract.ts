@@ -12,6 +12,8 @@ export type AgentTurn = {
   /** Project revision when the turn started. Proposals are made against the revision the agent reads. */
   revision: number;
   prompt: string;
+  /** Reference images the user attached to this message (read them with the `attachment_read` tool). */
+  attachments?: { name: string; size: number }[];
   /** Earlier messages of this chat, oldest first. */
   history: { role: 'user' | 'assistant'; text: string }[];
 };
