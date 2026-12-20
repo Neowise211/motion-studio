@@ -1,6 +1,6 @@
 import type { SceneInput, SceneNode } from '@motion-studio/core';
 import { createCachedSceneRunner, type SceneRunner } from '@motion-studio/sandbox/runner';
-import { createElement, type ReactNode, useId, useLayoutEffect, useState } from 'react';
+import { createElement, type ReactNode, useCallback, useId, useLayoutEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender, Img, Internals, useRemotionEnvironment } from 'remotion';
 
 type Assets = Record<string, string>;
@@ -114,7 +114,10 @@ export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: Generat
   // down through the Sequence, or Remotion exposes an absolute frame hook.
   const frame = Internals.useTimelinePosition();
   const runner = useRunner(isRendering);
-  const [recovery, setRecovery] = useState({ failed: false });
+  const [recovery, setRecovery] = useState({ failed: false, attempt: 0 });
+  const retry = useCallback((success: boolean) => {
+    setRecovery(({ attempt }) => ({ failed: !success, attempt: attempt + 1 }));
+  }, []);
   // A paused inspector edit or React retry can commit another pass at the
   // same frame number. Siblings have all rendered before layout effects run.
   useLayoutEffect(() => {
@@ -136,7 +139,7 @@ export function GeneratedClip({ compiled, assetUrls, clipId, ...input }: Generat
         message = 'Could not resolve a scene asset.';
       }
     } else if (isRendering && result.error.recovering) {
-      return <Recovering runner={runner} retry={(success) => setRecovery({ failed: !success })} />;
+      return <Recovering key={recovery.attempt} runner={runner} retry={retry} />;
     } else message = result.error.message;
   }
   if (isRendering) throw new GeneratedClipError(clipId ?? prefix, frame, message);
