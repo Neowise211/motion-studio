@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const api = `http://127.0.0.1:${process.env.MOTION_EVIDENCE_API_PORT ?? '14317'}/api/projects`;
@@ -208,4 +208,94 @@ for (const sample of [
       await page.screenshot({ path: `${root}evidence/word-fx-${scene}-end-${sample.name}.png` });
     });
   }
+}
+
+// Regressions from the review of PR #66: each case is a single clip checked in the real browser at frame 31.
+const base = { ...common, transparent: true, text: 'blue', fontSize: 40, fx: 'shimmer', fxWords: 'blue' };
+const regressions: Record<string, { props: Record<string, unknown>; check: (page: Page) => Promise<void> }> =
+  {
+    'letters keep the emphasis size and opacity': {
+      props: {
+        ...base,
+        enter: 'rise',
+        enterUnit: 'letter',
+        enterStagger: 0,
+        emphasisWords: 'blue',
+        emphasisScale: 2,
+        emphasisAt: 0,
+        emphasisFrames: 5,
+        fxStart: 20,
+        fxFrames: 24,
+      },
+      check: async (page) => {
+        const sizes = await page
+          .locator('[data-testid="word-fx-shimmer"] span')
+          .evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize));
+        expect(sizes.length).toBeGreaterThan(0);
+        for (const size of sizes) expect(size).toBe('80px');
+      },
+    },
+    'the effect waits for a delayed word reveal': {
+      props: { ...base, mode: 'words', startFrame: 60, fxStart: 20, fxFrames: 24 },
+      check: async (page) => {
+        const opacities = await page
+          .locator('[data-testid="word-fx-shimmer"] span')
+          .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+        for (const o of opacities) expect(o).toBe('0');
+      },
+    },
+    'an emoji is never split': {
+      props: { ...base, text: '\u{1F680}', fxWords: '\u{1F680}', fxStart: 20, fxFrames: 24 },
+      check: async (page) => {
+        const texts = await page
+          .locator('[data-testid="word-fx-shimmer"] span')
+          .evaluateAll((els) => els.map((el) => el.textContent));
+        expect(texts.length).toBeGreaterThan(0);
+        for (const t of texts) expect(t).toBe('\u{1F680}');
+      },
+    },
+    'zero intensity draws nothing': {
+      props: { ...base, fxIntensity: 0, fxStart: 20, fxFrames: 24 },
+      check: async (page) => {
+        await expect(page.getByTestId('word-fx-layer')).toHaveCount(0);
+        await expect(page.getByText('blue').first()).toBeVisible();
+      },
+    },
+  };
+
+for (const [name, { props, check }] of Object.entries(regressions)) {
+  test(`review regression: ${name}`, async ({ page }) => {
+    const { project } = await post('', { name: `Word fx regression`, preset: '16:9' });
+    await post(`/${project.id}/edits`, {
+      projectId: project.id,
+      expectedRevision: project.revision,
+      requestId: `req_${crypto.randomUUID()}`,
+      label: 'Word fx regression',
+      commands: [
+        { op: 'track.add', id: 'trk_fx', kind: 'overlay', name: 'Text' },
+        {
+          op: 'clip.add',
+          clip: {
+            id: 'clip_fx',
+            kind: 'motion',
+            trackId: 'trk_fx',
+            start: 0,
+            length: 90,
+            component: { type: 'template', id: 'typeText' },
+            props,
+            designDurationInFrames: 90,
+          },
+        },
+      ],
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${web}/?project=${project.id}`);
+    const seek = page.getByLabel('Seek timeline');
+    await seek.press('Home');
+    for (let i = 0; i < 31; i++) await seek.press('ArrowRight');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    if (name !== 'zero intensity draws nothing')
+      await expect(page.getByTestId('word-fx-layer')).toBeAttached();
+    await check(page);
+  });
 }

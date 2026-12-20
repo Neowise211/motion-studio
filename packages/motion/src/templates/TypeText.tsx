@@ -154,16 +154,17 @@ export function TypeText({ frame, fps, width, height, props, assetUrls }: Motion
     groups,
     activeHighlight,
     assetUrls,
-    // Moving words are followed by the overlay; the legacy word reveal still needs the effect to wait.
-    minStart: !moving && mode === 'words' ? Math.ceil(words.length * stagger + fps * 0.35) : 0,
-    motion: moving
-      ? {
-          cfg: motion,
-          fps,
-          fontSize: Number(props.fontSize ?? 64),
-          legacyStagger: mode === 'words' ? stagger : null,
-        }
-      : undefined,
+    // The overlay follows each glyph's reveal, enter, exit and emphasis state.
+    moving,
+    motion:
+      moving || mode === 'words'
+        ? {
+            cfg: motion,
+            fps,
+            fontSize: Number(props.fontSize ?? 64),
+            legacyStagger: mode === 'words' ? stagger : null,
+          }
+        : undefined,
   });
   const measuring = annotation !== null || wordFx.stable;
   const wordStart = words.map((_, i) => words.slice(0, i).join('').length);

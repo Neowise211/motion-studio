@@ -40,10 +40,13 @@ export function wordFxConfig(props: Record<string, unknown>, minStart = 0): Word
     const n = Number(props[key]);
     return Number.isFinite(n) ? n : fallback;
   };
+  const intensity = Math.min(1, Math.max(0, num('fxIntensity', 0.8)));
+  // Zero intensity means invisible: no overlay and the base text stays untouched.
+  if (intensity <= 0) return null;
   return {
     kind,
     color: String(props.fxColor ?? '#7dd3fc'),
-    intensity: Math.min(1, Math.max(0, num('fxIntensity', 0.8))),
+    intensity,
     start: Math.max(num('fxStart', 20), minStart),
     frames: Math.max(1, Math.round(num('fxFrames', 24))),
     repeat: Math.max(0, Math.round(num('fxRepeat', 0))),
@@ -386,14 +389,22 @@ function blockFill(fill: FillConfig, geo: ImageGeometry | null): CSSProperties |
   return null;
 }
 
-type Glyph = { ch: string; box: Box; color: string | null };
+type Glyph = {
+  /** One grapheme cluster (an emoji or a letter with its marks stays whole). */
+  ch: string;
+  box: Box;
+  color: string | null;
+  /** Opacity and scale (x, y) this glyph has from enter, exit, emphasis and the word reveal. */
+  opacity: number;
+  sx: number;
+  sy: number;
+};
 type Occurrence = {
   range: PhraseRange;
   glyphs: Glyph[];
   bbox: Box;
-  /** Opacity and size factor of the words while they enter, exit or are emphasised (1 when static). */
+  /** Mean glyph opacity, for the parts that are not glyphs (strike line, dot). */
   opacity: number;
-  scale: number;
 };
 
 /** The paint of one overlay glyph, matching what the block fill paints at the same spot. */
@@ -477,7 +488,9 @@ function GlyphSpans({
               height: r2(g.box.height),
               lineHeight: `${r2(g.box.height)}px`,
               whiteSpace: 'pre',
-              fontSize: occ.scale === 1 ? undefined : `${r2(occ.scale)}em`,
+              fontSize: g.sy === 1 ? undefined : `${r2(g.sy)}em`,
+              opacity: g.opacity === 1 ? undefined : g.opacity,
+              transform: Math.abs(g.sx / g.sy - 1) > 0.01 ? `scale(${r2(g.sx / g.sy)}, 1)` : undefined,
               ...(paint ? paint(g) : glyphPaint(g, fill, size, geo, override, origin)),
             }}
           >
@@ -530,7 +543,7 @@ function GlitchOverlay({ occ, run, cfg, ...rest }: LayerBase & { run: FxRun; cfg
             height: r2(th),
             background: cfg.color,
             boxShadow: `0 0 ${r2(th * 3)}px ${rgba(cfg.color, 0.9)}`,
-            opacity: r2(clamp01(0.5 + st.strength)),
+            opacity: r2(clamp01(0.5 + st.strength) * occ.opacity),
           }}
         />
       )}
@@ -587,7 +600,7 @@ function DotOverlay({ occ, run, cfg }: { occ: Occurrence; run: FxRun; cfg: WordF
         boxShadow: `0 0 ${r2(radius * 1.2)}px ${rgba(cfg.color, 0.6)}`,
         transformOrigin: '50% 100%',
         transform: `scale(${dot.scaleX}, ${dot.scaleY})`,
-        opacity: dot.opacity,
+        opacity: r2(dot.opacity * occ.opacity),
       }}
     />
   );
@@ -604,18 +617,17 @@ export type MotionInfo = {
   legacyStagger: number | null;
 };
 
+export type CharMotion = { opacity: number; sx: number; sy: number };
+
 /**
- * Opacity and size factor of the words of `range` at `frame`: the product over the words (and letters, for letter
- * units) the range touches. Mirrors `MotionText`, so a word effect fades, shrinks and grows with its words.
- * Rotation and blur are not followed; the overlay sits at the words' measured (moved) boxes.
+ * Opacity and scale of every UTF-16 unit of `text` at `frame`: the word's own enter, exit and word-reveal state
+ * composed with its letter state and the emphasis size, exactly as `MotionText` nests its layers. Opacities and
+ * scales multiply, so a letter inside an emphasised word keeps both. Rotation and blur are not followed; the
+ * overlay sits at the words' measured (moved) boxes. Letters are indexed by code point, like `MotionText`.
  */
-export function occurrenceMotion(
-  text: string,
-  range: PhraseRange,
-  frame: number,
-  m: MotionInfo,
-): { opacity: number; scale: number } {
+export function charMotion(text: string, frame: number, m: MotionInfo): CharMotion[] {
   const { cfg } = m;
+  const out: CharMotion[] = Array.from({ length: text.length }, () => ({ opacity: 1, sx: 1, sy: 1 }));
   const tokens = tokenize(text);
   const plan = enterPlan(text, cfg);
   const words = tokens.filter((t) => !t.space).length;
@@ -642,36 +654,54 @@ export function occurrenceMotion(
       em: m.fontSize,
     });
   };
-  let opacity = 1;
-  let scale = 1;
+  const letterLayer = cfg.enterUnit === 'letter' || cfg.exitUnit === 'letter';
   let wordNo = 0;
-  const take = (state: typeof NEUTRAL, size: number) => {
-    opacity = Math.min(opacity, Math.max(0, state.opacity));
-    scale = Math.max(0.01, Math.min(state.scaleX, state.scaleY)) * size;
-  };
   for (const tok of tokens) {
     if (tok.space) continue;
     const p = plan[wordNo];
     wordNo += 1;
-    if (!p || tok.offset >= range.end || tok.offset + tok.text.length <= range.start) continue;
+    if (!p) continue;
     let word = combine(enterAt('word', p.late, p.wordRank), exitAt('word', tok.index, words));
     if (m.legacyStagger !== null && cfg.enter === ('inherit' as EnterMove)) {
       const t = unitProgress(frame, cfg.startFrame, tok.index, m.legacyStagger, m.fps * 0.35);
       word = combine(word, { ...NEUTRAL, opacity: t, y: 24 * (1 - t) });
     }
-    take(word, p.emphasised ? factor : 1);
-    if (cfg.enterUnit === 'letter' || cfg.exitUnit === 'letter') {
-      let pos = tok.offset;
-      Array.from(tok.text).forEach((ch, i) => {
-        if (pos >= range.start && pos < range.end) {
-          const at = tok.letterBase + i;
-          take(combine(enterAt('letter', p.late, p.letterRank + i), exitAt('letter', at, letters)), 1);
-        }
-        pos += ch.length;
-      });
-    }
+    const emphasis = p.emphasised ? factor : 1;
+    let pos = tok.offset;
+    Array.from(tok.text).forEach((ch, i) => {
+      const letter = letterLayer
+        ? combine(enterAt('letter', p.late, p.letterRank + i), exitAt('letter', tok.letterBase + i, letters))
+        : NEUTRAL;
+      const state = {
+        opacity: r2(clamp01(word.opacity * letter.opacity)),
+        sx: Math.max(0.01, word.scaleX * letter.scaleX * emphasis),
+        sy: Math.max(0.01, word.scaleY * letter.scaleY * emphasis),
+      };
+      for (let u = 0; u < ch.length; u++) out[pos + u] = { ...state, sx: r2(state.sx), sy: r2(state.sy) };
+      pos += ch.length;
+    });
   }
-  return { opacity: r2(opacity), scale: r2(scale) };
+  return out;
+}
+
+const segmenter =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null;
+
+/** Grapheme clusters of `s` with UTF-16 offsets shifted by `offset` (falls back to code points). */
+export function graphemes(s: string, offset = 0): { start: number; end: number; ch: string }[] {
+  const parts = segmenter
+    ? Array.from(segmenter.segment(s), (g) => ({ at: g.index, ch: g.segment }))
+    : (() => {
+        let at = 0;
+        return Array.from(s, (ch) => {
+          const part = { at, ch };
+          at += ch.length;
+          return part;
+        });
+      })();
+  return parts.map((g) => ({ start: offset + g.at, end: offset + g.at + g.ch.length, ch: g.ch }));
 }
 
 // ---------------------------------------------------------------------------------------------- hook
@@ -702,10 +732,10 @@ export type WordFxArgs = {
   groups: HighlightGroup[];
   activeHighlight: boolean;
   assetUrls?: Record<string, string>;
-  /** Earliest frame an effect may start (words that are still moving in). */
-  minStart: number;
-  /** Set when the choreography renderer draws the words: effects follow its moves, fills apply per word. */
+  /** How the words enter, exit, grow and reveal, so the overlay follows each glyph. Omit for static text. */
   motion?: MotionInfo;
+  /** True when `MotionText` draws the words: pictures are then clipped per word instead of per block. */
+  moving: boolean;
 };
 
 export type WordFxResult = {
@@ -725,25 +755,23 @@ export type WordFxResult = {
 const MAX_GLYPHS = 400;
 
 export function useWordFx(a: WordFxArgs): WordFxResult {
-  const cfg = wordFxConfig(a.props, a.minStart);
+  const cfg = wordFxConfig(a.props);
   const fill = fillConfig(a.props, a.assetUrls);
   const [nat, setNat] = useState<Size | null>(null);
   const termList = a.groups.flatMap((g) => g.terms);
   const phrases = cfg ? fxPhrases(a.props, termList) : [];
-  const ranges: PhraseRange[] = [];
+  const ranges: { range: PhraseRange; parts: { start: number; end: number; ch: string }[] }[] = [];
   let budget = MAX_GLYPHS;
   for (const r of findPhraseRanges(a.text, phrases)
     .flat()
     .sort((x, y) => x.start - y.start)) {
-    const n = a.text.slice(r.start, r.end).replace(/\s/g, '').length;
-    if (n > budget) break;
-    budget -= n;
-    ranges.push(r);
+    const parts = graphemes(a.text.slice(r.start, r.end), r.start).filter((g) => !/^\s+$/.test(g.ch));
+    if (parts.length > budget) break;
+    budget -= parts.length;
+    ranges.push({ range: r, parts });
   }
   const glyphRanges: PhraseRange[] = ranges.flatMap((r) =>
-    Array.from({ length: r.end - r.start }, (_, i) => ({ start: r.start + i, end: r.start + i + 1 })).filter(
-      (g) => !/\s/.test(a.text[g.start] ?? ' '),
-    ),
+    r.parts.map((g) => ({ start: g.start, end: g.end })),
   );
   const wantsGlyphs = cfg !== null && glyphRanges.length > 0;
   const boxes = usePhraseBoxes(a.measureRef, glyphRanges, `${a.layoutKey}|fx`, wantsGlyphs);
@@ -768,10 +796,10 @@ export function useWordFx(a: WordFxArgs): WordFxResult {
       }}
     />
   ) : null;
-  const fillStyle = a.motion ? null : blockFill(fill, geo);
+  const fillStyle = a.moving ? null : blockFill(fill, geo);
   // Transformed words drop out of the block's background-clip, so the picture is clipped per word instead.
   const wordFill: CSSProperties | null =
-    a.motion && fill.kind === 'image'
+    a.moving && fill.kind === 'image'
       ? {
           color: 'transparent',
           backgroundImage: cssUrl(fill.url),
@@ -793,23 +821,23 @@ export function useWordFx(a: WordFxArgs): WordFxResult {
   let layer: ReactNode = null;
   if (cfg && run && measured && size) {
     let k = 0;
+    const motionOf = a.motion ? charMotion(a.text, a.frame, a.motion) : null;
     const occs: Occurrence[] = [];
-    for (const range of ranges) {
+    for (const { range, parts } of ranges) {
       const glyphs: Glyph[] = [];
-      for (let i = range.start; i < range.end; i++) {
-        const ch = a.text[i] ?? ' ';
-        if (/\s/.test(ch)) continue;
+      for (const part of parts) {
         const box = boxes[k]?.[0];
         k++;
-        if (box) glyphs.push({ ch, box, color: colorAt(i) });
+        const m = motionOf?.[part.start] ?? { opacity: 1, sx: 1, sy: 1 };
+        if (box) glyphs.push({ ch: part.ch, box, color: colorAt(part.start), ...m });
       }
       if (range.end > a.visible || glyphs.length === 0) continue;
       const x0 = Math.min(...glyphs.map((g) => g.box.x));
       const y0 = Math.min(...glyphs.map((g) => g.box.y));
       const x1 = Math.max(...glyphs.map((g) => g.box.x + g.box.width));
       const y1 = Math.max(...glyphs.map((g) => g.box.y + g.box.height));
-      const move = a.motion ? occurrenceMotion(a.text, range, a.frame, a.motion) : { opacity: 1, scale: 1 };
-      occs.push({ range, glyphs, bbox: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, ...move });
+      const opacity = r2(glyphs.reduce((n, g) => n + g.opacity, 0) / glyphs.length);
+      occs.push({ range, glyphs, bbox: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, opacity });
     }
     if (cfg.kind !== 'bounceDot') hidden = occs.map((o) => o.range);
     layer = (
@@ -829,7 +857,7 @@ export function useWordFx(a: WordFxArgs): WordFxResult {
         {occs.map((occ, i) => {
           // While words move, the picture is cut to each word (cover), like the words themselves.
           const occGeo =
-            a.motion && imageFill && nat
+            a.moving && imageFill && nat
               ? coverGeometry(occ.bbox.width, occ.bbox.height, nat.w, nat.h, 1, fill.x, fill.y)
               : geo;
           const base = {
@@ -839,14 +867,10 @@ export function useWordFx(a: WordFxArgs): WordFxResult {
             geo: occGeo,
             run,
             cfg,
-            origin: a.motion ? { x: occ.bbox.x, y: occ.bbox.y } : undefined,
+            origin: a.moving ? { x: occ.bbox.x, y: occ.bbox.y } : undefined,
           };
           return (
-            <div
-              key={i}
-              data-testid="word-fx-occurrence"
-              style={{ opacity: occ.opacity === 1 ? undefined : occ.opacity }}
-            >
+            <div key={i} data-testid="word-fx-occurrence">
               {cfg.kind === 'glitch' ? (
                 <GlitchOverlay {...base} />
               ) : cfg.kind === 'shimmer' ? (

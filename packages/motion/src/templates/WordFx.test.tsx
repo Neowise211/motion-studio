@@ -6,9 +6,11 @@ vi.mock('remotion', async (original) => ({
   Img: (p: { src: string }) => <img alt="" src={p.src} />,
 }));
 
+import { materializeProps, schemaFor, TEMPLATE_CATALOG } from '@motion-studio/core';
 import { TypeText } from './TypeText';
 import { motionConfig } from './textMotion';
 import {
+  charMotion,
   coverGeometry,
   cutPieces,
   dotState,
@@ -16,11 +18,11 @@ import {
   fxPhrases,
   fxRun,
   glitchState,
+  graphemes,
   hash01,
   highlightParts,
   landingIndex,
   mixHex,
-  occurrenceMotion,
   shimmerBand,
   shimmerWave,
   WaveCursor,
@@ -266,20 +268,117 @@ const moving = (extra: Record<string, unknown>) => ({
 const sentence = 'Make every frame count.';
 const everyRange = { start: 5, end: 10 };
 
+const at = (
+  text: string,
+  range: { start: number; end: number },
+  frame: number,
+  m: ReturnType<typeof moving>,
+) => charMotion(text, frame, m).slice(range.start, range.end);
+
 it('follows enter, exit and emphasis moves: the effect fades in with its word and out with it', () => {
   const enter = moving({});
-  expect(occurrenceMotion(sentence, everyRange, 0, enter).opacity).toBe(0);
-  const mid = occurrenceMotion(sentence, everyRange, 5, enter).opacity;
+  expect(at(sentence, everyRange, 0, enter).every((c) => c.opacity === 0)).toBe(true);
+  const mid = at(sentence, everyRange, 5, enter)[0]?.opacity ?? -1;
   expect(mid).toBeGreaterThan(0);
   expect(mid).toBeLessThan(1);
-  expect(occurrenceMotion(sentence, everyRange, 119, enter)).toEqual({ opacity: 1, scale: 1 });
+  expect(at(sentence, everyRange, 119, enter).every((c) => c.opacity === 1 && c.sx === 1 && c.sy === 1)).toBe(
+    true,
+  );
   const exit = moving({ enter: 'inherit', exit: 'collapse', exitStart: 60, exitFrames: 18, exitStagger: 2 });
-  expect(occurrenceMotion(sentence, everyRange, 59, exit).opacity).toBe(1);
-  expect(occurrenceMotion(sentence, everyRange, 119, exit).opacity).toBe(0);
+  expect(at(sentence, everyRange, 59, exit)[0]?.opacity).toBe(1);
+  expect(at(sentence, everyRange, 119, exit)[0]?.opacity).toBe(0);
   const grow = moving({ enter: 'inherit', emphasisWords: 'every', emphasisScale: 2, emphasisAt: 10 });
-  expect(occurrenceMotion(sentence, everyRange, 0, grow).scale).toBe(1);
-  expect(occurrenceMotion(sentence, everyRange, 119, grow).scale).toBeCloseTo(2, 1);
-  expect(occurrenceMotion(sentence, { start: 0, end: 4 }, 119, grow).scale).toBe(1);
+  expect(at(sentence, everyRange, 0, grow)[0]?.sy).toBe(1);
+  expect(at(sentence, everyRange, 119, grow)[0]?.sy).toBeCloseTo(2, 1);
+  expect(at(sentence, { start: 0, end: 4 }, 119, grow)[0]?.sy).toBe(1);
+});
+
+it('keeps the emphasis size on letters that also enter by letter (review: letters overwrote the parent scale)', () => {
+  const m = moving({
+    enter: 'rise',
+    enterUnit: 'letter',
+    enterStagger: 0,
+    emphasisWords: 'blue',
+    emphasisScale: 2,
+    emphasisAt: 0,
+    emphasisFrames: 5,
+  });
+  for (const c of charMotion('blue', 31, m)) expect(c).toMatchObject({ opacity: 1, sx: 2, sy: 2 });
+  // Sibling letters keep their own opacity: with a stagger the later letters are still hidden.
+  const staggered = moving({
+    ...{ enter: 'rise', enterUnit: 'letter' },
+    enterStagger: 6,
+    emphasisWords: 'blue',
+  });
+  const early = charMotion('blue', 4, staggered).map((c) => c.opacity);
+  expect(early[0]).toBeGreaterThan(early[3] ?? 1);
+});
+
+it('composes word and letter transforms of one glyph', () => {
+  const m = moving({
+    enter: 'pop',
+    enterUnit: 'word',
+    exit: 'collapse',
+    exitUnit: 'letter',
+    exitStart: 0,
+    exitFrames: 40,
+  });
+  const a = charMotion('blue', 20, m)[0];
+  const word = charMotion('blue', 20, moving({ enter: 'pop', enterUnit: 'word' }))[0];
+  expect(a?.opacity).toBeLessThanOrEqual(word?.opacity ?? 0);
+});
+
+it('hides the effect while the word is still hidden by a delayed word reveal (review: startFrame offset)', () => {
+  const reveal = {
+    cfg: motionConfig({ startFrame: 60 }),
+    fps: 30,
+    fontSize: 64,
+    legacyStagger: 5,
+  };
+  expect(charMotion('blue', 31, reveal).every((c) => c.opacity === 0)).toBe(true);
+  expect(charMotion('blue', 59, reveal).every((c) => c.opacity === 0)).toBe(true);
+  expect((charMotion('blue', 66, reveal)[0]?.opacity ?? 0) > 0).toBe(true);
+  expect(charMotion('blue', 119, reveal).every((c) => c.opacity === 1)).toBe(true);
+});
+
+it('segments by grapheme, never splitting a surrogate pair or a combined mark', () => {
+  expect(graphemes('\u{1F680}', 3)).toEqual([{ start: 3, end: 5, ch: '\u{1F680}' }]);
+  expect(graphemes('e\u0301a').map((g) => g.ch)).toEqual(['e\u0301', 'a']);
+  expect(graphemes('\u{1F469}\u200D\u{1F4BB}x').map((g) => g.ch)).toEqual(['\u{1F469}\u200D\u{1F4BB}', 'x']);
+  for (const g of graphemes('a\u{1F680}b\u{1F1E9}\u{1F1EA}')) {
+    const code = g.ch.charCodeAt(g.ch.length - 1);
+    expect(code >= 0xd800 && code <= 0xdbff).toBe(false);
+  }
+});
+
+it('treats zero intensity as no effect at all', () => {
+  for (const fx of ['glitch', 'shimmer', 'bounceDot'])
+    expect(wordFxConfig({ fx, fxIntensity: 0 })).toBeNull();
+  expect(wordFxConfig({ fx: 'shimmer', fxIntensity: 0.01 })).not.toBeNull();
+  const html = renderToStaticMarkup(
+    <TypeText
+      {...base}
+      frame={31}
+      props={{ ...props, fx: 'shimmer', fxWords: 'every', fxIntensity: 0, fxStart: 20 }}
+    />,
+  );
+  expect(html).not.toContain('visibility:hidden');
+  expect(html).toBe(renderToStaticMarkup(<TypeText {...base} frame={31} props={props} />));
+});
+
+it('renders a clip saved before the word effect fields existed exactly like the defaults', () => {
+  const old = { ...props, fontWeight: '600', transparent: true } as Record<string, string | number | boolean>;
+  const fields = TEMPLATE_CATALOG.typeText?.fields ?? {};
+  const filled = materializeProps(fields, old);
+  for (const key of ['fx', 'fill', 'cursorStyle', 'fxWords', 'fillImageScale', 'cursorBars'])
+    expect(old).not.toHaveProperty(key);
+  // Backfilled with defaults, the old props pass the strict schema the writer uses.
+  expect(schemaFor(fields).safeParse(filled).success).toBe(true);
+  for (const frame of [0, 45, 119]) {
+    expect(renderToStaticMarkup(<TypeText {...base} frame={frame} props={old} />)).toBe(
+      renderToStaticMarkup(<TypeText {...base} frame={frame} props={filled} />),
+    );
+  }
 });
 
 it('renders word effects together with enter, exit and emphasis without errors, on every frame of the run', () => {
