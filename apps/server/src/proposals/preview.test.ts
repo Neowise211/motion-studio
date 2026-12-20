@@ -5,6 +5,7 @@ import { newId, type Project } from '@motion-studio/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { RenderEngine } from '../render/engine';
+import { decodePng, encodePng } from './pngGuides';
 
 let app: Awaited<ReturnType<typeof createApp>>;
 let dataDir: string;
@@ -184,7 +185,12 @@ it('sends only the current run’s preview as an image to a compatible endpoint'
                 commands: [{ op: 'project.rename', name: 'Run candidate' }],
               })
             : n === 4
-              ? tool('frame_preview', { projectId, proposalId: raw.match(/prop_[\w-]+/g)?.at(-1), frame: 0 })
+              ? tool('frame_preview', {
+                  projectId,
+                  proposalId: raw.match(/prop_[\w-]+/g)?.at(-1),
+                  frame: 0,
+                  guides: true,
+                })
               : { role: 'assistant', content: 'Checked.' };
     const chunk = (delta: object, finish_reason: string | null) =>
       `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: 'test', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -206,6 +212,7 @@ it('sends only the current run’s preview as an image to a compatible endpoint'
   expect(requests[0]).toContain('call frame_preview once');
   expect(requests[0]).toContain('"name":"frame_preview"');
   expect(requests[4]).toContain(`data:image/png;base64,${png.toString('base64')}`);
+  expect(requests[4]).toContain('No visible text clips at frame 0 (1920x1080).');
   expect(requests[4]).not.toContain('pngBase64');
 });
 
@@ -259,4 +266,79 @@ it('returns the real message of a render failure the agent can fix, and logs it'
   const scene = await preview();
   expect(scene.isError).toBe(true);
   expect(scene.content[0].text).toBe('Scene threw: boom');
+});
+
+function solidPng(width: number, height: number): Buffer {
+  const data = new Uint8Array(width * height * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 16;
+    data[i + 1] = 18;
+    data[i + 2] = 24;
+    data[i + 3] = 255;
+  }
+  return encodePng({ width, height, data });
+}
+
+it('overlays measuring guides and returns a summary only when guides: true', async () => {
+  const raw = solidPng(480, 270);
+  const still = vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(raw);
+  const proposed = await call('edit_propose', {
+    projectId: project.id,
+    requestId: newId('req'),
+    expectedRevision: project.revision,
+    rationale: 'Small headline',
+    commands: [
+      {
+        op: 'clip.add',
+        clip: {
+          id: 'clip_small',
+          trackId: project.tracks.find((t) => t.kind === 'overlay')?.id,
+          start: 0,
+          length: 60,
+          kind: 'motion',
+          component: { type: 'template', id: 'typeText' },
+          props: { text: 'Too small', fontSize: 64 },
+          designDurationInFrames: 60,
+        },
+      },
+    ],
+  });
+  const proposalId = proposed.structuredContent.proposal.id as string;
+
+  const plain = await preview({ proposalId, frame: 10 });
+  expect(plain.structuredContent.pngBase64).toBe(raw.toString('base64'));
+  expect(plain.structuredContent.summary).toBeUndefined();
+  expect(JSON.parse(plain.content[0].text).summary).toBeUndefined();
+
+  const guided = await preview({ proposalId, frame: 10, guides: true });
+  expect(guided.isError).toBeUndefined();
+  expect(guided.structuredContent.summary).toBe(
+    'typeText clip_small: 64 px = 5.9 % of height; promos use 8-10 % for headlines',
+  );
+  expect(JSON.parse(guided.content[0].text).summary).toBe(guided.structuredContent.summary);
+  const guidedPng = Buffer.from(guided.structuredContent.pngBase64, 'base64');
+  expect(guidedPng.equals(raw)).toBe(false);
+  expect([decodePng(guidedPng)?.width, decodePng(guidedPng)?.height]).toEqual([480, 270]);
+  expect(still).toHaveBeenCalledTimes(2);
+});
+
+it('rejects guides on the public frame route so the Player and exports never show guides', async () => {
+  const still = vi.spyOn(RenderEngine.prototype, 'still').mockResolvedValue(png);
+  const res = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/frame`,
+    payload: { frame: 0, scale: 0.5, guides: true },
+  });
+  expect(res.statusCode).toBeGreaterThanOrEqual(400);
+  expect(still).not.toHaveBeenCalled();
+
+  const video = vi.spyOn(RenderEngine.prototype, 'video').mockResolvedValue();
+  const exp = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/exports`,
+    payload: { expectedRevision: project.revision, requestId: newId('req'), format: 'mp4' },
+  });
+  expect(exp.statusCode).toBe(200);
+  await vi.waitFor(() => expect(video).toHaveBeenCalledOnce());
+  expect(video.mock.calls[0]?.[0]).not.toHaveProperty('guides');
 });
