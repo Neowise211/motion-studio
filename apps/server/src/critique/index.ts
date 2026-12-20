@@ -14,6 +14,7 @@ export {
   motionDelta,
   paletteSimilarity,
   type ReferenceComparison,
+  type ReferenceMetrics,
   type RgbFrame,
   type RgbImage,
   type VisualSimilarity,

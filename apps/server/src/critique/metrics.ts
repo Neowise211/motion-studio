@@ -38,12 +38,19 @@ export type VisualSimilarity = {
   paletteSimilarity: number;
 };
 
+export type ReferenceMetrics = {
+  areaRatio: number;
+  edgeClipRatio: number;
+  meanLuminance: number;
+};
+
 export type ReferenceComparison = {
   visualSimilarity: number;
   luminanceMae: number;
   correlation: number;
   paletteSimilarity: number;
   dominantColors: ColorSwatch[];
+  referenceMetrics?: ReferenceMetrics;
 };
 
 export type FrameMetrics = {
@@ -540,12 +547,20 @@ export function analyzeFrame(frame: RgbFrame, prev?: RgbFrame, reference?: RgbIm
   if (reference) {
     const refColors = dominantColors(reference, 5);
     const sim = visualSimilarity(frame, reference);
+    const refActiveBox = activeBoundingBox(reference);
+    const refEdgeClipRatio = edgeClipRatio(reference);
+    const refMeanLuminance = meanLuminance(reference);
     metrics.reference = {
       visualSimilarity: sim.score,
       luminanceMae: sim.luminanceMae,
       correlation: sim.correlation,
       paletteSimilarity: sim.paletteSimilarity,
       dominantColors: refColors,
+      referenceMetrics: {
+        areaRatio: refActiveBox.areaFraction,
+        edgeClipRatio: refEdgeClipRatio,
+        meanLuminance: refMeanLuminance,
+      },
     };
   }
 

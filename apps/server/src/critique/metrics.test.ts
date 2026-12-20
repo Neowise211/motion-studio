@@ -127,4 +127,21 @@ describe('critique metrics', () => {
     expect(diff.score).toBeLessThan(0.35);
     expect(diff.correlation).toBeLessThan(0.1);
   });
+
+  it('attaches referenceMetrics when analyzing a sequence with reference frames', () => {
+    const remake = drawRect(solid(200, 100, [16, 24, 40]), 80, 35, 40, 30, [248, 250, 252]);
+    const refFullBleed = drawRect(solid(200, 100, [16, 24, 40]), 0, 10, 40, 80, [248, 250, 252]);
+
+    const [withoutRef] = analyzeSequence([{ frame: 0, ...remake }]);
+    expect(withoutRef?.reference).toBeUndefined();
+
+    const [withRef] = analyzeSequence([{ frame: 0, ...remake }], [refFullBleed]);
+    expect(withRef?.reference?.referenceMetrics).toEqual({
+      areaRatio: activeBoundingBox(refFullBleed).areaFraction,
+      edgeClipRatio: edgeClipRatio(refFullBleed),
+      meanLuminance: meanLuminance(refFullBleed),
+    });
+    expect(withRef?.reference?.referenceMetrics?.edgeClipRatio).toBeGreaterThan(0.08);
+    expect(withRef?.reference?.referenceMetrics?.areaRatio).toBeCloseTo(0.16, 2);
+  });
 });
