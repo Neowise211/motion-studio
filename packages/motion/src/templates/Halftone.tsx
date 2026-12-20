@@ -3,10 +3,6 @@ import type { MotionComponentProps } from '../index';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
 const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
-function hash(x: number, y: number) {
-  const z = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-  return z - Math.floor(z);
-}
 export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
   const width = n(props.width, 1280),
     height = n(props.height, 720),
@@ -38,7 +34,7 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
   const dots = [];
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
-      const value = s(props.mode, 'luminance') === 'uniform' ? n(props.density, 0.5) : hash(x, y);
+      const value = n(props.density, 0.5);
       dots.push(
         <circle
           key={`${x}-${y}`}
@@ -52,9 +48,17 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
     const x = (i / 24) * width;
     const y =
       height - reveal * (height + amplitude) + Math.sin((i / 24) * Math.PI * 2 * frequency) * amplitude;
-    return `${x},${y}`;
-  }).join(' ');
-  const clipPath = `${wave} ${width},${height} 0,${height}`;
+    return `${x}px ${y}px`;
+  });
+  wave.push(`${width}px ${height}px`, `0px ${height}px`);
+  const revealClip = s(props.reveal, 'wave') === 'none' ? undefined : `polygon(${wave.join(', ')})`;
+  const imageStyle = {
+    position: 'absolute' as const,
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover' as const,
+  };
   return (
     <div
       style={{
@@ -66,36 +70,42 @@ export function Halftone({ frame, props, assetUrls }: MotionComponentProps) {
         background: s(props.paperColor, '#f4efe6'),
       }}
     >
-      <svg
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          transform: `rotate(${n(props.angle, 45)}deg) scale(1.25)`,
-          transformOrigin: 'center',
-          opacity: 1 - mix,
-        }}
-        aria-hidden="true"
-      >
-        <g fill={s(props.inkColor, '#111')}>{dots}</g>
-      </svg>
-      {imageUrl && (
-        <img
-          src={imageUrl}
-          alt=""
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            opacity: mix,
-            clipPath: `polygon(${clipPath.replaceAll(',', ' ')} )`,
-          }}
-        />
-      )}
+      <div style={{ position: 'absolute', inset: 0, clipPath: revealClip }}>
+        {imageUrl && s(props.mode, 'luminance') === 'luminance' && (
+          <div
+            aria-hidden="true"
+            style={{
+              ...imageStyle,
+              backgroundImage: `url(${imageUrl})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              filter: 'grayscale(1) contrast(7) blur(1px)',
+              opacity: 1 - mix,
+              mixBlendMode: 'multiply',
+            }}
+          />
+        )}
+        {s(props.mode, 'luminance') === 'uniform' && (
+          <svg
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              transform: `rotate(${n(props.angle, 45)}deg) scale(1.25)`,
+              transformOrigin: 'center',
+              opacity: 1 - mix,
+            }}
+            aria-hidden="true"
+          >
+            <g fill={s(props.inkColor, '#111')}>{dots}</g>
+          </svg>
+        )}
+        {imageUrl && (
+          <img src={imageUrl} alt="" style={{ ...imageStyle, opacity: mix, clipPath: undefined }} />
+        )}
+      </div>
     </div>
   );
 }

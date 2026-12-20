@@ -36,7 +36,14 @@ it('animates halftone mix and reveal from the frame', () => {
     <Halftone
       {...base}
       frame={0}
-      props={{ image: 'ast_cover', mixStart: 0, mixFrames: 10, revealStart: 0, revealFrames: 10 }}
+      props={{
+        image: 'ast_cover',
+        mode: 'uniform',
+        mixStart: 0,
+        mixFrames: 10,
+        revealStart: 0,
+        revealFrames: 10,
+      }}
       assetUrls={{ ast_cover: 'blob:cover' }}
     />,
   );
@@ -44,14 +51,27 @@ it('animates halftone mix and reveal from the frame', () => {
     <Halftone
       {...base}
       frame={20}
-      props={{ image: 'ast_cover', mixStart: 0, mixFrames: 10, revealStart: 0, revealFrames: 10 }}
+      props={{
+        image: 'ast_cover',
+        mode: 'uniform',
+        mixStart: 0,
+        mixFrames: 10,
+        revealStart: 0,
+        revealFrames: 10,
+      }}
       assetUrls={{ ast_cover: 'blob:cover' }}
     />,
   );
   expect((first.container.querySelector('svg') as SVGElement).style.opacity).toBe('1');
+  const firstReveal = first.container.firstElementChild?.firstElementChild;
+  expect(firstReveal).toBeTruthy();
+  expect((firstReveal as HTMLElement).style.clipPath).toContain('polygon');
   expect((last.container.querySelector('svg') as SVGElement).style.opacity).toBe('0');
   expect((first.container.querySelector('img') as HTMLImageElement).style.opacity).toBe('0');
   expect((last.container.querySelector('img') as HTMLImageElement).style.opacity).toBe('1');
+  const lastReveal = last.container.firstElementChild?.firstElementChild;
+  expect(lastReveal).toBeTruthy();
+  expect((lastReveal as HTMLElement).style.clipPath).toContain('polygon');
 });
 
 it('switches pill label and dot at switchAt', () => {
