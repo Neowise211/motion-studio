@@ -1,6 +1,7 @@
 import { type AgentInfo, newId, type Proposal, type ServerEvent } from '@motion-studio/core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
+import { type CritiqueResult, formatCritiquePrompt, hasBlockingIssues, PolishCard } from './PolishCard';
 import './chat.css';
 
 type Turn = {
@@ -24,6 +25,7 @@ type Saved = {
   error?: string;
 };
 type Status = Pick<Turn, 'text' | 'status' | 'error'>;
+type CritiqueEntry = { id: string; runId?: string; result: CritiqueResult };
 async function api<T>(url: string, body?: unknown, method?: string): Promise<T> {
   const response = await fetch(
     url,
@@ -65,6 +67,10 @@ function Chat({ projectId }: { projectId: string }) {
   const agent = agents.find((a) => a.id === provider);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [critiques, setCritiques] = useState<CritiqueEntry[]>([]);
+  const [polishing, setPolishing] = useState(false);
+  const [autoPolish, setAutoPolish] = useState(false);
+  const [referenceAssetId, setReferenceAssetId] = useState('');
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -76,12 +82,25 @@ function Chat({ projectId }: { projectId: string }) {
   const picker = useRef<HTMLInputElement>(null);
   const preview = useEditor((s) => s.previewProposal);
   const setPreview = useEditor((s) => s.setPreviewProposal);
+  const projectAssets = useEditor((s) => s.project?.assets);
+  const referenceAssets = Object.values(projectAssets ?? {}).filter(
+    (a) => a.kind === 'video' || a.kind === 'image',
+  );
   const active = turns.find((t) => t.status === 'running');
   const log = useRef<HTMLDivElement>(null);
   const early = useRef(new Map<string, string[]>());
+  const startedRuns = useRef(new Set<string>());
+  const autoPolishedRuns = useRef(new Set<string>());
+  const runProposals = useRef(new Map<string, string[]>());
+  const autoPolishDepth = useRef(0);
   const last = turns.at(-1);
   const running = active?.runId;
   const refresh = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (referenceAssetId && !referenceAssets.some((a) => a.id === referenceAssetId)) {
+      setReferenceAssetId('');
+    }
+  }, [referenceAssetId, referenceAssets]);
   useEffect(() => {
     const stream = new EventSource(`${root}/events`);
     let disposed = false;
@@ -140,6 +159,12 @@ function Chat({ projectId }: { projectId: string }) {
         return;
       }
       if (!('runId' in event)) return;
+      if (event.type === 'chat.proposal') {
+        const list = runProposals.current.get(event.runId) ?? [];
+        if (!list.includes(event.proposalId)) {
+          runProposals.current.set(event.runId, [...list, event.proposalId]);
+        }
+      }
       if (event.type === 'chat.tool') {
         const names = early.current.get(event.runId) ?? [];
         early.current.set(event.runId, [...names, event.name + (event.ok === false ? ' ×' : '')]);
@@ -188,8 +213,9 @@ function Chat({ projectId }: { projectId: string }) {
     };
   }, [root, running]);
   useEffect(() => {
-    if (log.current && (last || proposals.length)) log.current.scrollTop = log.current.scrollHeight;
-  }, [last, proposals]);
+    if (log.current && (last || proposals.length || critiques.length))
+      log.current.scrollTop = log.current.scrollHeight;
+  }, [last, proposals, critiques]);
   // Reference images are uploaded right away and kept in the project data dir, not as project assets.
   async function attach(list: Iterable<File>) {
     const images = [...list].filter((f) => IMAGE.test(f.type));
@@ -219,38 +245,86 @@ function Chat({ projectId }: { projectId: string }) {
     void fetch(`${root}/attachments/${encodeURIComponent(item.name)}`, { method: 'DELETE' }).catch(() => {});
     setFiles((f) => f.filter((x) => x !== item));
   }
-  async function send(prompt: string) {
-    if (!agent?.available || !prompt.trim() || sending || active || uploading) return;
-    setSending(true);
-    setError('');
-    try {
-      const { runId } = await api<{ runId: string }>(`${root}/chat`, {
-        provider,
-        prompt,
-        ...(files.length ? { attachments: files.map((f) => f.name) } : {}),
-      });
-      setTurns((list) => [
-        ...list,
-        {
-          runId,
-          prompt,
+  const send = useCallback(
+    async (prompt: string, opts?: { isAutoPolish?: boolean }) => {
+      const trimmed = prompt.trim();
+      if (!trimmed || sending || active || uploading || !agent?.available) return;
+      if (!opts?.isAutoPolish) autoPolishDepth.current = 0;
+      setSending(true);
+      setError('');
+      try {
+        const { runId } = await api<{ runId: string }>(`${root}/chat`, {
           provider,
-          label: agent.label,
-          text: '',
-          status: 'running',
-          startedAt: Date.now(),
-          tools: early.current.get(runId) ?? [],
-        },
-      ]);
-      setDraft('');
-      for (const f of files) URL.revokeObjectURL(f.preview);
-      setFiles([]);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSending(false);
-    }
-  }
+          prompt,
+          ...(files.length && !opts?.isAutoPolish ? { attachments: files.map((f) => f.name) } : {}),
+        });
+        startedRuns.current.add(runId);
+        setTurns((list) => [
+          ...list,
+          {
+            runId,
+            prompt,
+            provider,
+            label: agent.label,
+            text: '',
+            status: 'running',
+            startedAt: Date.now(),
+            tools: early.current.get(runId) ?? [],
+          },
+        ]);
+        if (!opts?.isAutoPolish) {
+          setDraft('');
+          for (const f of files) URL.revokeObjectURL(f.preview);
+          setFiles([]);
+        }
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setSending(false);
+      }
+    },
+    [active, agent, files, provider, root, sending, uploading],
+  );
+  const runPolishPass = useCallback(
+    async (opts?: { proposalId?: string; runId?: string; isAuto?: boolean }) => {
+      if (polishing) return;
+      const targetProposalId = opts?.proposalId ?? preview?.id;
+      setPolishing(true);
+      setError('');
+      try {
+        const result = await api<CritiqueResult>(`${root}/critique`, {
+          includeSheet: true,
+          count: 6,
+          scale: 0.5,
+          ...(targetProposalId ? { proposalId: targetProposalId } : {}),
+          ...(referenceAssetId ? { referenceAssetId } : {}),
+        });
+        setCritiques((list) => [...list, { id: newId('req'), runId: opts?.runId, result }]);
+        if (opts?.isAuto && hasBlockingIssues(result) && autoPolishDepth.current < 1 && agent?.available) {
+          autoPolishDepth.current = 1;
+          void send(formatCritiquePrompt(result), { isAutoPolish: true });
+        }
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setPolishing(false);
+      }
+    },
+    [agent, polishing, preview?.id, referenceAssetId, root, send],
+  );
+  useEffect(() => {
+    if (!autoPolish || polishing || sending || active) return;
+    const latest = turns.at(-1);
+    if (latest?.status !== 'done') return;
+    if (!startedRuns.current.has(latest.runId)) return;
+    if (autoPolishedRuns.current.has(latest.runId)) return;
+    const createdIds = runProposals.current.get(latest.runId) ?? [];
+    const matching = proposals.filter((p) => p.runId === latest.runId && p.status === 'pending');
+    const targetProposalId = matching.at(-1)?.id ?? createdIds.at(-1);
+    if (!targetProposalId) return;
+    autoPolishedRuns.current.add(latest.runId);
+    void runPolishPass({ proposalId: targetProposalId, runId: latest.runId, isAuto: true });
+  }, [active, autoPolish, polishing, proposals, runPolishPass, sending, turns]);
   async function decide(p: Proposal, action: 'apply' | 'reject' | 'rebase') {
     const project = useEditor.getState().project;
     if (!project || project.id !== projectId) return;
@@ -282,7 +356,12 @@ function Chat({ projectId }: { projectId: string }) {
     try {
       await api(`${root}/chat`, undefined, 'DELETE');
       setTurns([]);
+      setCritiques([]);
       early.current.clear();
+      startedRuns.current.clear();
+      autoPolishedRuns.current.clear();
+      runProposals.current.clear();
+      autoPolishDepth.current = 0;
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -361,6 +440,10 @@ function Chat({ projectId }: { projectId: string }) {
     <section className="ms-chat" aria-label="Agent chat">
       <header>
         <strong>Agent chat</strong>
+        <label className="ms-polish-auto" title="Auto-run one polish pass after a turn creates a proposal">
+          <input type="checkbox" checked={autoPolish} onChange={(e) => setAutoPolish(e.target.checked)} />
+          Auto-polish
+        </label>
         <button type="button" disabled={!!active || !turns.length} onClick={() => void newConversation()}>
           New conversation
         </button>
@@ -378,6 +461,24 @@ function Chat({ projectId }: { projectId: string }) {
           ))}
         </select>
       </header>
+      <div className="ms-polish-bar-controls">
+        <button type="button" disabled={polishing || !!active} onClick={() => void runPolishPass()}>
+          {polishing ? 'Critiquing…' : 'Polish pass'}
+        </button>
+        <select
+          aria-label="Reference asset"
+          value={referenceAssetId}
+          disabled={polishing}
+          onChange={(e) => setReferenceAssetId(e.target.value)}
+        >
+          <option value="">No reference</option>
+          {referenceAssets.map((a) => (
+            <option key={a.id} value={a.id}>
+              Ref: {a.name}
+            </option>
+          ))}
+        </select>
+      </div>
       <details className="ms-settings">
         <summary>Settings</summary>
         <label>
@@ -431,8 +532,28 @@ function Chat({ projectId }: { projectId: string }) {
             )}
             <p>{t.error || t.text || (t.status === 'running' ? 'Reading timeline…' : t.status)}</p>
             {proposals.filter((p) => p.runId === t.runId).map(card)}
+            {critiques
+              .filter((c) => c.runId === t.runId)
+              .map((c) => (
+                <PolishCard
+                  key={c.id}
+                  critique={c.result}
+                  disabled={!agent?.available || !!active || sending}
+                  onSendCritique={(prompt) => void send(prompt)}
+                />
+              ))}
           </div>
         ))}
+        {critiques
+          .filter((c) => !c.runId || !turns.some((t) => t.runId === c.runId))
+          .map((c) => (
+            <PolishCard
+              key={c.id}
+              critique={c.result}
+              disabled={!agent?.available || !!active || sending}
+              onSendCritique={(prompt) => void send(prompt)}
+            />
+          ))}
       </div>
       {error && <div role="alert">{error}</div>}
       <form
@@ -443,6 +564,12 @@ function Chat({ projectId }: { projectId: string }) {
         }}
         onSubmit={(e) => {
           e.preventDefault();
+          if (draft.trim().toLowerCase() === '/polish') {
+            if (active || polishing) return;
+            setDraft('');
+            void runPolishPass();
+            return;
+          }
           void send(draft);
         }}
       >
@@ -450,7 +577,7 @@ function Chat({ projectId }: { projectId: string }) {
         <textarea
           aria-label="Message"
           rows={2}
-          placeholder="Describe an edit…"
+          placeholder="Describe an edit or /polish…"
           maxLength={8000}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -510,7 +637,12 @@ function Chat({ projectId }: { projectId: string }) {
             <button
               className="ms-send"
               type="submit"
-              disabled={!agent?.available || !draft.trim() || sending || uploading > 0}
+              disabled={
+                !draft.trim() ||
+                sending ||
+                uploading > 0 ||
+                (draft.trim().toLowerCase() !== '/polish' && !agent?.available)
+              }
             >
               Send
             </button>

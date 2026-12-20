@@ -19,6 +19,7 @@ import { attachmentsFor } from '../agents/attachments';
 import type { RouteModule, ServerContext } from '../context';
 import { generateImage } from '../image-gen/generate';
 import { verifyStoredImage } from '../image-gen/verify';
+import { visualCritique } from './critique';
 import { layoutHints } from './hints';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
@@ -334,6 +335,7 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
       },
       proposal: visibleProposal,
       preview: framePreview(app, ctx, visibleProposal, scope?.signal),
+      critique: visualCritique(app, ctx, visibleProposal, scope?.signal),
       async generateImage(input, signal) {
         const { projectId, ...body } = input;
         const { asset } = await generateImage(ctx, projectId, body, signal);

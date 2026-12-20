@@ -16,6 +16,7 @@ import {
 import type { RouteModule, ServerContext } from '../context';
 import { ImageGenError } from '../image-gen/generate';
 import { toolPort } from '../proposals';
+import { CritiqueToolError } from '../proposals/critique';
 import { PreviewError } from '../proposals/preview';
 
 function secret() {
@@ -103,6 +104,16 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                   ],
                 };
               }
+              if ('contactSheetPngBase64' in result && result.contactSheetPngBase64) {
+                const { contactSheetPngBase64, ...summary } = result;
+                return {
+                  structuredContent: summary,
+                  content: [
+                    { type: 'text' as const, text: JSON.stringify(summary) },
+                    { type: 'image' as const, mimeType: 'image/png', data: contactSheetPngBase64 },
+                  ],
+                };
+              }
               return {
                 content: [{ type: 'text' as const, text: JSON.stringify(result) }],
                 structuredContent: result,
@@ -115,6 +126,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                     type: 'text' as const,
                     text:
                       error instanceof PreviewError ||
+                      error instanceof CritiqueToolError ||
                       error instanceof ImageGenError ||
                       error instanceof ToolError
                         ? error.message

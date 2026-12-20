@@ -72,6 +72,13 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
               images.push({ data: imageBase64, mediaType: mimeType });
               return meta;
             }
+            if ('contactSheetPngBase64' in output) {
+              const { contactSheetPngBase64, ...meta } = output;
+              if (contactSheetPngBase64) {
+                images.push({ data: contactSheetPngBase64, mediaType: 'image/png' });
+              }
+              return meta;
+            }
             return output;
           },
         });

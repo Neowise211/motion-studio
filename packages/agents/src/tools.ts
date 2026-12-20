@@ -21,6 +21,7 @@ export const TOOL_NAMES = [
   'edit_propose',
   'proposal_read',
   'frame_preview',
+  'visual_critique',
   'image_generate',
   // Lane FX10: discovery, guide and chat attachments.
   'catalog_search',
@@ -63,6 +64,18 @@ export const ToolInputSchemas = {
     proposalId: IdSchema.optional(),
     frame: z.number().int().min(0),
     scale: z.union([z.literal(0.25), z.literal(0.5), z.literal(1)]).default(0.5),
+  }),
+  /** Run visual self-critique across sampled frames, optionally against a reference asset. */
+  visual_critique: z.strictObject({
+    projectId: IdSchema,
+    proposalId: IdSchema.optional(),
+    frames: z.array(z.number().int().min(0)).min(1).max(12).optional(),
+    count: z.number().int().min(2).max(12).default(6),
+    fromFrame: z.number().int().min(0).optional(),
+    toFrame: z.number().int().min(0).optional(),
+    scale: z.number().min(0.1).max(1).default(0.5),
+    referenceAssetId: IdSchema.optional(),
+    includeSheet: z.boolean().default(true),
   }),
   /** Generate an image on the configured endpoint and store it. Never edits the project. */
   image_generate: z.strictObject({
@@ -158,6 +171,41 @@ export type ToolOutputs = {
     | { ok: false; error: import('@motion-studio/core').EditError };
   proposal_read: Proposal;
   frame_preview: { pngBase64: string; frame: number; revision: number; note?: string };
+  visual_critique: {
+    scores: {
+      scale: number;
+      layout: number;
+      typography: number;
+      colour: number;
+      motion: number;
+      timing: number;
+      contrast: number;
+      overall: number;
+    };
+    readyToShip: boolean;
+    polishChecklist: {
+      noBlankFrames: boolean;
+      subjectScaleHealthy: boolean;
+      titleSafeClear: boolean;
+      contrastReadable: boolean;
+      motionPresent: boolean;
+      paletteMatched: boolean;
+      timingBalanced: boolean;
+    };
+    issues: {
+      severity: 'critical' | 'major' | 'minor';
+      dimension: 'scale' | 'layout' | 'typography' | 'colour' | 'motion' | 'timing' | 'contrast';
+      frame: number | null;
+      message: string;
+      suggestion: string;
+    }[];
+    worstFrames: { frame: number; score: number; issues: number; reason: string }[];
+    sampledFrames: number[];
+    hasReference: boolean;
+    revision: number;
+    note?: string;
+    contactSheetPngBase64?: string;
+  };
   image_generate: {
     asset: Asset;
     /** Include this command, unchanged, in your `edit_propose` batch before any clip that uses the image. */
@@ -185,6 +233,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   proposal_read: 'Read a proposal status: pending, applied, rejected or stale.',
   frame_preview:
     'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal (for a stacked one the still includes every proposal it builds on). Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',
+  visual_critique:
+    'Critique sampled frames (default 6, max 12) for scale, layout, typography, colour, motion, timing and contrast. Returns dimension scores, readyToShip, polishChecklist, ranked issues with frame numbers, worstFrames and (when includeSheet is true) a labeled contact sheet PNG so you can inspect the sequence visually. Pass proposalId to critique a pending proposal, or referenceAssetId to compare against an imported image/video asset.',
   image_generate:
     'Generate an image (cover, avatar, halftone source) from a prompt; takes up to 2 minutes. It stores the file but does NOT change the project. It returns {asset, command, revision}: put `command` (an asset.register) unchanged in your edit_propose batch BEFORE the clips or template props that use asset.id (image fields take the asset id), then check it with frame_preview on that proposalId. Sizes: 1024x1024, 1024x1536, 1536x1024, auto. At most 2 generations run at once; do not repeat a call that succeeded.',
   catalog_search:

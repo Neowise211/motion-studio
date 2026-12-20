@@ -173,6 +173,10 @@ export interface ToolStore {
   propose(input: ProposeInput, signal: AbortSignal): Promise<ToolOutputs['edit_propose']>;
   proposal(projectId: string, id: string): Proposal | undefined;
   preview?(input: ToolInputs['frame_preview'], signal: AbortSignal): Promise<ToolOutputs['frame_preview']>;
+  critique?(
+    input: z.output<(typeof ToolInputSchemas)['visual_critique']>,
+    signal: AbortSignal,
+  ): Promise<ToolOutputs['visual_critique']>;
   /** Stores a generated image in the project's media store without changing the project. */
   generateImage?(
     input: z.output<(typeof ToolInputSchemas)['image_generate']>,
@@ -199,6 +203,10 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     if (name === 'frame_preview') {
       if (!store.preview) throw new Error('Still rendering unavailable.');
       return store.preview(ToolInputSchemas.frame_preview.parse(input), signal);
+    }
+    if (name === 'visual_critique') {
+      if (!store.critique) throw new ToolError('Visual critique unavailable.');
+      return store.critique(ToolInputSchemas.visual_critique.parse(input), signal);
     }
     if (name === 'image_generate') {
       if (!store.generateImage) throw new Error('Image generation unavailable.');
