@@ -6,6 +6,7 @@ import { newId, type Project, type Proposal } from '@motion-studio/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { RenderEngine } from '../render/engine';
+import { setConfigValue } from '../settings/config';
 import { ChatHistory, type HistoryEntry, historyFor, MAX_HISTORY_BYTES, MAX_HISTORY_TURNS } from './history';
 import { turnMinutes, writeTurnMinutes } from './settings';
 
@@ -132,6 +133,39 @@ describe('turn deadline', () => {
     expect(run.deadlineMs).toBe(20 * 60_000);
     process.env[envName] = '7';
     expect((await chat('Again')).deadlineMs).toBe(7 * 60_000);
+  });
+});
+
+describe('config.json writers', () => {
+  it('keeps both keys and a valid mode-600 file under concurrent image-model and turn-limit writes', async () => {
+    const file = join(dataDir, 'config.json');
+    await writeFile(file, JSON.stringify({ openai: { baseURL: 'http://x.example/v1' } }), { mode: 0o600 });
+    for (let i = 0; i < 40; i++) {
+      await Promise.all([
+        setConfigValue(dataDir, 'imageModel', `model-${i}`),
+        writeTurnMinutes(dataDir, (i % 60) + 1),
+        setConfigValue(dataDir, 'elevenlabsKey', `k${i}`),
+      ]);
+      const parsed = JSON.parse(await readFile(file, 'utf8'));
+      expect(parsed).toMatchObject({
+        imageModel: `model-${i}`,
+        agentTurnMinutes: (i % 60) + 1,
+        elevenlabsKey: `k${i}`,
+        openai: { baseURL: 'http://x.example/v1' },
+      });
+    }
+    if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600);
+  });
+
+  it('refuses to overwrite a malformed config.json from the settings route', async () => {
+    await writeFile(join(dataDir, 'config.json'), '{ not json', { mode: 0o600 });
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/agent',
+      payload: { agentTurnMinutes: 9 },
+    });
+    expect(put.statusCode).toBe(409);
+    expect(await readFile(join(dataDir, 'config.json'), 'utf8')).toBe('{ not json');
   });
 });
 
