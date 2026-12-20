@@ -51,6 +51,7 @@ function Chat({ projectId }: { projectId: string }) {
   const log = useRef<HTMLDivElement>(null);
   const early = useRef(new Map<string, string[]>());
   const last = turns.at(-1);
+  const refresh = useRef<() => void>(() => {});
   useEffect(() => {
     const stream = new EventSource(`${root}/events`);
     let disposed = false;
@@ -64,21 +65,33 @@ function Chat({ projectId }: { projectId: string }) {
         setProvider(agents.find((a) => a.available)?.id ?? agents[0]?.id ?? '');
       })
       .catch(report);
+    let version = 0;
     function reload() {
+      const started = version;
       api<{ proposals: Proposal[] }>(`${root}/proposals`)
         .then((data) => {
-          if (!disposed) setProposals(data.proposals.reverse());
+          if (disposed) return;
+          if (started !== version) return reload();
+          setProposals(data.proposals.reverse());
+          const active = useEditor.getState().previewProposal;
+          if (active && !data.proposals.some((p) => p.id === active.id && p.status === 'pending'))
+            setPreview(null);
         })
         .catch(report);
     }
+    refresh.current = reload;
     reload();
     stream.onopen = reload;
     stream.onmessage = (e) => {
       const event: ServerEvent = JSON.parse(e.data);
       if (event.type === 'proposal') {
+        version++;
         const p = event.proposal;
-        setProposals((list) => [...list.filter((item) => item.id !== p.id), p]);
-        if (p.status !== 'pending' && useEditor.getState().previewProposal?.id === p.id) setPreview(null);
+        const removed = new Set(event.removedIds);
+        const active = useEditor.getState().previewProposal;
+        setProposals((list) => [...list.filter((item) => item.id !== p.id && !removed.has(item.id)), p]);
+        if (active && (removed.has(active.id) || (p.status !== 'pending' && active.id === p.id)))
+          setPreview(null);
         return;
       }
       if (!('runId' in event)) return;
@@ -174,8 +187,7 @@ function Chat({ projectId }: { projectId: string }) {
       }
     } catch (e) {
       setError((e as Error).message);
-      const list = await api<{ proposals: Proposal[] }>(`${root}/proposals`).catch(() => null);
-      if (list) setProposals(list.proposals.reverse());
+      refresh.current();
     } finally {
       setBusy('');
     }
@@ -278,7 +290,7 @@ function Chat({ projectId }: { projectId: string }) {
           void send(draft);
         }}
       >
-        <small>Pending proposals expire on server restart.</small>
+        <small>Pending proposals are kept across server restarts.</small>
         <textarea
           aria-label="Message"
           rows={2}

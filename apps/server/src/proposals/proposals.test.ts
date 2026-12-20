@@ -1,9 +1,10 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId, type Project, type Proposal } from '@motion-studio/core';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../app';
+import { ProposalDisk, prune } from './persist';
 
 it('prepares generated previews without committing them, and invalidates pending peers on commit and undo', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ms-proposals-'));
@@ -76,5 +77,184 @@ it('prepares generated previews without committing them, and invalidates pending
   } finally {
     await app.close();
     await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+async function setup() {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-persist-'));
+  return { dataDir, clean: () => rm(dataDir, { recursive: true, force: true }) };
+}
+const rename = [{ op: 'project.rename', name: 'Draft' }];
+async function propose(app: Awaited<ReturnType<typeof createApp>>, projectId: string, rev: number) {
+  const r = await app.inject({
+    method: 'POST',
+    url: `/api/projects/${projectId}/proposals`,
+    payload: {
+      projectId,
+      expectedRevision: rev,
+      commands: rename,
+      requestId: newId('req'),
+      rationale: 'Rename',
+    },
+  });
+  expect(r.statusCode).toBe(200);
+  return r.json<{ proposal: Proposal }>().proposal.id;
+}
+
+it('keeps a pending proposal across a restart and applies it; files are mode 600', async () => {
+  const { dataDir, clean } = await setup();
+  try {
+    const first = await createApp({ dataDir });
+    const { project } = (
+      await first.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const id = await propose(first, project.id, 0);
+    await first.close();
+    const file = join(dataDir, 'projects', project.id, 'proposals.json');
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    const second = await createApp({ dataDir });
+    const url = `/api/projects/${project.id}/proposals`;
+    const list = (await second.inject(url)).json<{ proposals: Proposal[] }>().proposals;
+    expect(list.map((p) => [p.id, p.status])).toEqual([[id, 'pending']]);
+    const apply = await second.inject({
+      method: 'POST',
+      url: `${url}/${id}/apply`,
+      payload: { requestId: newId('req'), expectedRevision: 0 },
+    });
+    expect(apply.statusCode).toBe(200);
+    await second.close();
+    const third = await createApp({ dataDir });
+    expect(
+      (await third.inject(url)).json<{ proposals: Proposal[] }>().proposals.map((p) => p.status),
+    ).toEqual(['applied']);
+    await third.close();
+  } finally {
+    await clean();
+  }
+});
+
+it('reports a restored proposal stale when the revision moved', async () => {
+  const { dataDir, clean } = await setup();
+  try {
+    const first = await createApp({ dataDir });
+    const { project } = (
+      await first.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const id = await propose(first, project.id, 0);
+    await first.close();
+    // Move the project on while the proposals file still says pending.
+    const second = await createApp({ dataDir });
+    const url = `/api/projects/${project.id}`;
+    const edit = await second.inject({
+      method: 'POST',
+      url: `${url}/edits`,
+      payload: {
+        projectId: project.id,
+        expectedRevision: 0,
+        requestId: newId('req'),
+        commands: [{ op: 'project.rename', name: 'Other' }],
+      },
+    });
+    expect(edit.statusCode).toBe(200);
+    await second.close();
+    const third = await createApp({ dataDir });
+    const [p] = (await third.inject(`${url}/proposals`)).json<{ proposals: Proposal[] }>().proposals;
+    expect([p?.id, p?.status]).toEqual([id, 'stale']);
+    const apply = await third.inject({
+      method: 'POST',
+      url: `${url}/proposals/${id}/apply`,
+      payload: { requestId: newId('req'), expectedRevision: 1 },
+    });
+    expect(apply.statusCode).toBe(409);
+    await third.close();
+  } finally {
+    await clean();
+  }
+});
+
+it('prunes the oldest non-pending proposals first and caps the count', () => {
+  const make = (n: number, status: Proposal['status']) =>
+    ({ id: `prop_${n}`, status, createdAt: String(n) }) as unknown as Proposal;
+  const list = [make(0, 'pending'), make(1, 'applied'), make(2, 'rejected'), make(3, 'pending')];
+  expect(prune(list, 3).map((p) => p.id)).toEqual(['prop_0', 'prop_2', 'prop_3']);
+  expect(prune(list, 2).map((p) => p.id)).toEqual(['prop_0', 'prop_3']);
+  expect(prune(list, 1).map((p) => p.id)).toEqual(['prop_3']);
+  const many = Array.from({ length: 80 }, (_, i) => make(i, 'pending'));
+  expect(prune(many)).toHaveLength(50);
+});
+
+it('does not acknowledge or retain failed creates and rejections, and persists a successful retry', async () => {
+  const { dataDir, clean } = await setup();
+  const save = vi.spyOn(ProposalDisk.prototype, 'save');
+  let app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const projectId = project.id;
+    const url = `/api/projects/${projectId}/proposals`;
+    const id = await propose(app, projectId, 0);
+    const reject = () => app.inject({ method: 'POST', url: `${url}/${id}/reject` });
+    const list = async () => (await app.inject(url)).json().proposals;
+    const before = await list();
+    save.mockRejectedValueOnce(new Error('write failed')).mockRejectedValueOnce(new Error('write failed'));
+    const failed = await app.inject({
+      method: 'POST',
+      url,
+      payload: {
+        projectId,
+        expectedRevision: 0,
+        commands: rename,
+        requestId: newId('req'),
+        rationale: 'Another draft',
+      },
+    });
+    expect(failed.statusCode).toBe(500);
+    expect((await reject()).statusCode).toBe(500);
+    expect(await list()).toEqual(before);
+    await app.close();
+    app = await createApp({ dataDir });
+    expect(await list()).toEqual(before);
+    expect((await reject()).statusCode).toBe(200);
+    await app.close();
+    app = await createApp({ dataDir });
+    expect(await list()).toMatchObject([{ id, status: 'rejected' }]);
+    expect((await reject()).statusCode).toBe(409);
+  } finally {
+    save.mockRestore();
+    await app.close();
+    await clean();
+  }
+});
+
+it('saves one snapshot for a commit and retries a failed snapshot without losing the edit', async () => {
+  const { dataDir, clean } = await setup();
+  const save = vi.spyOn(ProposalDisk.prototype, 'save');
+  let app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const url = `/api/projects/${project.id}/proposals`;
+    const ids = await Promise.all(Array.from({ length: 4 }, () => propose(app, project.id, 0)));
+    save.mockClear().mockRejectedValueOnce(new Error('write failed'));
+    const apply = await app.inject({
+      method: 'POST',
+      url: `${url}/${ids[0]}/apply`,
+      payload: { requestId: newId('req'), expectedRevision: 0 },
+    });
+    expect(apply.statusCode).toBe(200);
+    expect(apply.json().project.name).toBe('Draft');
+    expect(save).toHaveBeenCalledTimes(1);
+    await app.close();
+    expect(save).toHaveBeenCalledTimes(2);
+    app = await createApp({ dataDir });
+    const { proposals } = (await app.inject(url)).json<{ proposals: Proposal[] }>();
+    expect(proposals).toHaveLength(4);
+    for (const p of proposals) expect(p.status).toBe(p.id === ids[0] ? 'applied' : 'stale');
+  } finally {
+    save.mockRestore();
+    await app.close();
+    await clean();
   }
 });

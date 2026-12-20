@@ -59,7 +59,7 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 ## ADR-006: Proposals, approval and stale edits
 - **Preview (added after Astra's PR 1 review):** the browser cannot simulate a proposal that defines a new generated component, because only the server compiles. The UI previews `GET .../proposals/:id/candidate`, a project simulated on the server with the prepared definitions. It is a UI-only route that agents never see, and it changes no revision or history.
 - **Both:** every agent mutation is a proposal `{id, provider, rationale, baseRevision, commands, status}`. It is simulated against the current revision when created: an invalid one is rejected at once with the command index, and a valid one is stored as pending. No revision or history changes while it is pending.
-- Apply is a UI action. It requires `project.revision === baseRevision`, or it fails with HTTP 409 `STALE_REVISION`: "This edit was made against revision N, but the project is at revision M. Re-read the timeline and propose again." Any intervening edit, including an undo, makes pending proposals stale. An apply is **one** history entry (`origin: agent`), so a single undo removes the whole agent edit. Proposals live in memory, so v1 loses pending proposals on restart; the UI says so.
+- Apply is a UI action. It requires `project.revision === baseRevision`, or it fails with HTTP 409 `STALE_REVISION`: "This edit was made against revision N, but the project is at revision M. Re-read the timeline and propose again." Any intervening edit, including an undo, makes pending proposals stale. An apply is **one** history entry (`origin: agent`), so a single undo removes the whole agent edit. The server saves proposals per project before confirming creation or rejection. On restart it reloads up to 50 proposals per project and marks pending proposals stale if the project revision changed.
 - **Disputed:** Astra proposed "Adjust" (editing a pending proposal). Claude argued it adds re-simulation and superseding logic for little gain. **Astra conceded:** v1 has Apply and Reject only. After Apply, the new clips are selected for normal editing. Claude's "auto-apply" setting was **removed** at Astra's request, so an agent cannot grant itself approval.
 
 ## ADR-007: AgentAdapter, MCP tools and how CLIs connect
@@ -107,7 +107,7 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 - F-1 Worker plus frame barrier for QuickJS, if measurements show jank (ADR-005).
 - F-2 UI session capability separate from Origin checks (ADR-007).
 - F-3 "Adjust" a pending proposal (ADR-006).
-- F-4 Persist pending proposals across restarts.
+- F-4 Persist pending proposals across restarts. **Done:** `<dataDir>/projects/<id>/proposals.json` (atomic, mode 600, proposal records only, no transcripts), reloaded on start; pending ones whose revision moved become stale; at most 50 kept per project, oldest non-pending pruned first.
 - F-5 Rebase a stale proposal automatically when it touches disjoint clips.
 - F-6 WebM export, SRT captions.
 
