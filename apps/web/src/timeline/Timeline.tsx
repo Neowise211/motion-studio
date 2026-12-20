@@ -27,10 +27,14 @@ const switches = [
   ['muted', 'Mute', 'M2 8h4l5-4v12l-5-4H2z M14 7l5 6m0-6-5 6'],
   ['hidden', 'Hide', 'M1 10Q10-3 19 10Q10 23 1 10Z M13 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0'],
 ] as const;
-/** Project index (back to front) of the row under `y`, or the nearest end row. Rows are listed front-most first. */
+/** Rows include their keyframe lanes, front-most first. Clamp outside the list and ignore gaps. */
 export function trackIndexAt(rows: { id: string; top: number; bottom: number }[], ids: string[], y: number) {
-  const hit =
-    rows.find((r) => y >= r.top && y < r.bottom) ?? (y < (rows[0]?.top ?? 0) ? rows[0] : rows.at(-1));
+  const first = rows[0];
+  const last = rows.at(-1);
+  if (!first || !last) return -1;
+  if (y < first.top) return ids.indexOf(first.id);
+  if (y >= last.bottom) return ids.indexOf(last.id);
+  const hit = rows.find((r) => y >= r.top && y < r.bottom);
   return hit ? ids.indexOf(hit.id) : -1;
 }
 function Header({ track, index, count }: { track: Track; index: number; count: number }) {
@@ -41,9 +45,9 @@ function Header({ track, index, count }: { track: Track; index: number; count: n
   };
   const drop = (y: number) => {
     const ids = useEditor.getState().project?.tracks.map((t) => t.id) ?? [];
-    const rows = [...document.querySelectorAll<HTMLElement>('.tl-row[data-track]')].map((el) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-track-group]')].map((el) => {
       const r = el.getBoundingClientRect();
-      return { id: el.dataset.track ?? '', top: r.top, bottom: r.bottom };
+      return { id: el.dataset.trackGroup ?? '', top: r.top, bottom: r.bottom };
     });
     move(trackIndexAt(rows, ids, y));
   };
@@ -397,7 +401,7 @@ function Board({ project }: { project: Project }) {
             const row = rows.get(track.id) ?? [];
             const f = floating?.clip;
             return (
-              <div key={track.id}>
+              <div key={track.id} data-track-group={track.id}>
                 <div className="tl-row" data-track={track.id} data-dim={track.hidden || track.muted}>
                   <Header track={track} index={tracks.length - 1 - displayIndex} count={tracks.length} />
                   <div className="tl-lane" style={{ backgroundSize: `${30 * zoom}px 100%` }}>

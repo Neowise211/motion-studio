@@ -2,12 +2,21 @@
 import { createProject } from '@motion-studio/core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useEditor } from '../state/store';
+import type { EditorState } from '../state/store';
 import { Timeline, trackIndexAt } from './Timeline';
 
 const dispatch = vi.fn(async () => ({ ok: true }));
 const project = createProject({ name: 'Tracks', preset: '16:9' });
 const ids = project.tracks.map((t) => t.id);
+
+vi.mock('../state/store', async (importOriginal) => {
+  const store = await importOriginal<typeof import('../state/store')>();
+  const getState = () => ({ ...store.useEditor.getInitialState(), project, dispatch });
+  return {
+    ...store,
+    useEditor: Object.assign((select: (state: EditorState) => unknown) => select(getState()), { getState }),
+  };
+});
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -18,10 +27,10 @@ beforeEach(() => {
       unobserve() {}
     },
   );
-  useEditor.setState({ project, dispatch });
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
@@ -55,11 +64,21 @@ it('maps a drop position to a project index', () => {
   expect(trackIndexAt(rows, ids, 120)).toBe(1);
   expect(trackIndexAt(rows, ids, -20)).toBe(3);
   expect(trackIndexAt(rows, ids, 999)).toBe(0);
+  expect(trackIndexAt(rows, ids, 216)).toBe(0);
+  expect(trackIndexAt([], ids, 0)).toBe(-1);
+});
+
+it('ignores a gap between Audio and Overlay instead of moving to Video', () => {
+  const rows = [...ids].reverse().map((id, i) => {
+    const top = i * 54 + (i >= 2 ? 30 : 0);
+    return { id, top, bottom: top + 54 };
+  });
+  expect(trackIndexAt(rows, ids, 120)).toBe(-1);
 });
 
 it('dispatches track.move when a header is dragged onto another row', () => {
   render(<Timeline />);
-  const els = [...document.querySelectorAll<HTMLElement>('.tl-row[data-track]')];
+  const els = [...document.querySelectorAll<HTMLElement>('[data-track-group]')];
   els.forEach((el, i) => {
     el.getBoundingClientRect = () => ({ top: i * 54, bottom: (i + 1) * 54 }) as DOMRect;
   });
