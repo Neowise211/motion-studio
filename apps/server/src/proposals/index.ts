@@ -263,6 +263,15 @@ class Proposals {
         const found = this.bases(projectId, baseProposalId, baseRevision, scope?.runId);
         if (!found.ok) return found;
         chain = found.value;
+        // The new proposal is one more link.
+        if (chain.length >= MAX_CHAIN)
+          return {
+            ok: false,
+            error: {
+              code: 'INVALID_INPUT',
+              message: `A chain holds at most ${MAX_CHAIN} proposals. Ask the user to apply some first.`,
+            },
+          };
       }
       const sim = await this.stack(state.project, [...chain, { id: 'new', commands }]);
       if (!sim.ok) return sim;
@@ -450,14 +459,20 @@ export const registerProposals: RouteModule = async (app, ctx) => {
     async (req, reply) => {
       const { projectId, proposalId, assetId } = req.params;
       const state = await ctx.store.get(projectId);
-      const p = service.read(projectId, proposalId);
-      if (!state || p?.status !== 'pending' || p.baseRevision !== state.project.revision)
-        return failure(reply, 404, 'NOT_FOUND', 'Unknown or inactive proposal.');
-      const command = p.commands.find((c) => c.op === 'asset.register' && c.asset.id === assetId);
-      if (
-        command?.op !== 'asset.register' ||
-        (await verifyStoredImage(ctx.dataDir, projectId, command.asset))
-      )
+      if (!state) return failure(reply, 404, 'NOT_FOUND', 'Unknown or inactive proposal.');
+      // The same validated chain the candidate simulates: this proposal and every pending base it builds on,
+      // all at the current revision. Anything applied, rejected, stale, unknown or foreign ends access.
+      const chain = service.bases(projectId, proposalId, state.project.revision);
+      if (!chain.ok) return failure(reply, 404, 'NOT_FOUND', 'Unknown or inactive proposal.');
+      let command: Extract<Proposal['commands'][number], { op: 'asset.register' }> | undefined;
+      for (const item of [...chain.value].reverse()) {
+        const found = item.commands.find((c) => c.op === 'asset.register' && c.asset.id === assetId);
+        if (found?.op === 'asset.register') {
+          command = found;
+          break;
+        }
+      }
+      if (!command || (await verifyStoredImage(ctx.dataDir, projectId, command.asset)))
         return failure(reply, 404, 'NOT_FOUND', 'Asset not found.');
       return reply
         .type(command.asset.mime)

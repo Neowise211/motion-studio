@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -403,5 +404,92 @@ describe('stacked proposals', () => {
     expect(third?.baseProposalId).toBe(second?.id);
     const candidate = (await act(third?.id as string, 'candidate', 0)).json().project as Project;
     expect(Object.keys(candidate.clips)).toHaveLength(3);
+  });
+});
+
+describe('Player media of a stacked proposal', () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  async function stored() {
+    const sha256 = createHash('sha256').update(png).digest('hex');
+    const media = join(dataDir, 'projects', project.id, 'media');
+    await mkdir(media, { recursive: true });
+    await writeFile(join(media, sha256), png);
+    return {
+      id: newId('ast'),
+      name: 'Generated',
+      sha256,
+      mime: 'image/png',
+      kind: 'image',
+      length: null,
+      width: 1,
+      height: 1,
+    };
+  }
+  const url = (proposal: string, asset: string) => `${path()}/proposals/${proposal}/assets/${asset}`;
+  const useAsset = (asset: string) => ({
+    op: 'clip.add',
+    clip: {
+      id: newId('clip'),
+      kind: 'image',
+      assetId: asset,
+      trackId: project.tracks.find((t) => t.kind === 'video')?.id,
+      start: 0,
+      length: 30,
+      in: 0,
+      values: {},
+      keys: {},
+    },
+  });
+
+  it('serves a base proposal image through the child, until the chain is rejected, stale or applied', async () => {
+    const asset = await stored();
+    const base = await ok([{ op: 'asset.register', asset }]);
+    const child = await ok([useAsset(asset.id)], base.id);
+    const grandchild = await ok([addClip(60)], child.id);
+    for (const id of [base.id, child.id, grandchild.id]) {
+      const response = await app.inject(url(id, asset.id));
+      expect(response.statusCode).toBe(200);
+      expect(response.rawPayload.equals(png)).toBe(true);
+    }
+    // Unknown asset, a proposal of another project and the committed route stay closed.
+    expect((await app.inject(url(child.id, 'ast_unknown'))).statusCode).toBe(404);
+    expect((await app.inject(`${path()}/assets/${asset.id}`)).statusCode).toBe(404);
+    const other = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'O', preset: '16:9' } })
+    ).json().project as Project;
+    expect(
+      (await app.inject(`/api/projects/${other.id}/proposals/${child.id}/assets/${asset.id}`)).statusCode,
+    ).toBe(404);
+    // Another pending proposal that does not build on the base cannot read its image.
+    const unrelated = await ok([addClip(300)]);
+    expect((await app.inject(url(unrelated.id, asset.id))).statusCode).toBe(404);
+
+    // Applying the base: the child still previews (rebased); the base itself no longer serves the file.
+    expect((await act(base.id, 'apply', 0)).statusCode).toBe(200);
+    expect((await app.inject(url(base.id, asset.id))).statusCode).toBe(404);
+    expect((await app.inject(`${path()}/assets/${asset.id}`)).statusCode).toBe(200);
+  });
+
+  it('stops serving a child image when its base is rejected', async () => {
+    const asset = await stored();
+    const base = await ok([{ op: 'asset.register', asset }]);
+    const child = await ok([useAsset(asset.id)], base.id);
+    expect((await app.inject(url(child.id, asset.id))).statusCode).toBe(200);
+    await act(base.id, 'reject', 0);
+    expect((await app.inject(url(child.id, asset.id))).statusCode).toBe(404);
+    expect((await app.inject(url(base.id, asset.id))).statusCode).toBe(404);
+  });
+});
+
+describe('chain limit', () => {
+  it('counts the proposed node: 40 proposals fit, the 41st is refused', async () => {
+    let base: string | undefined;
+    for (let i = 0; i < 40; i++) base = (await ok([addClip(i * 50)], base)).id;
+    const refused = await propose([addClip(40 * 50)], base);
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json().error.message).toContain('at most 40');
   });
 });
