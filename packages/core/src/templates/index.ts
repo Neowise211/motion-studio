@@ -11,12 +11,14 @@ import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
+import { lottieClip } from './lottieClip';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { svgMorph } from './svgMorph';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +47,6 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  svgMorph,
+  lottieClip,
 });
