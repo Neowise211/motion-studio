@@ -18,6 +18,45 @@ it('finds templates by tag, name and field words, best match first', () => {
   ).toBe(true);
 });
 
+it('ranks semantic natural-language agent queries with the best template first', () => {
+  const top = (query: string) => catalogSearch({ projectId, query }).templates[0]?.id;
+
+  expect(top('mouse click')).toBe('pointer');
+  expect(top('cursor')).toBe('pointer');
+  expect(top('hand drawn circle')).toBe('scribble');
+  expect(top('circle')).toBe('scribble');
+  expect(top('underline')).toBe('scribble');
+  expect(top('highlight')).toBe('scribble');
+  expect(top('annotate')).toBe('scribble');
+  expect(top('audio equalizer')).toBe('waveform');
+  expect(top('music bars')).toBe('waveform');
+  expect(top('zoom into UI')).toBe('camera');
+  expect(top('dolly blur')).toBe('camera');
+  expect(top('subtitle')).toBe('typeText');
+  expect(top('kinetic text')).toBe('typeText');
+  expect(top('headline')).toBe('typeText');
+  expect(top('profile picture')).toBe('avatar');
+  expect(top('person')).toBe('avatar');
+  expect(top('team collaborators')).toBe('avatarStack');
+  expect(top('talking indicator')).toBe('speakingIndicator');
+  expect(top('task list')).toBe('checkbox');
+  expect(top('todo')).toBe('checkbox');
+  expect(top('spiral')).toBe('posterArt');
+  expect(top('cover artwork')).toBe('posterArt');
+  expect(top('gradient')).toBe('background');
+  expect(top('backdrop')).toBe('background');
+  expect(top('dot reveal')).toBe('halftone');
+  expect(top('dotswipe')).toBe('halftone');
+  expect(top('badge')).toBe('pill');
+  expect(top('chip')).toBe('pill');
+  expect(top('modal dialog')).toBe('uiPanel');
+  expect(top('desktop mockup')).toBe('appWindow');
+  expect(top('lower third')).toBe('lowerThird');
+  expect(top('end card')).toBe('endCard');
+  expect(top('count up')).toBe('counter');
+  expect(top('testimonial')).toBe('quote');
+});
+
 it('gives full fields and ready clip.add examples for ids, and suggests close ids', () => {
   const r = catalogSearch({ projectId, ids: ['typeText', 'typText'] });
   expect(r.detail).toBe('full');
