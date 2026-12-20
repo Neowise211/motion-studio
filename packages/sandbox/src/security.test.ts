@@ -141,6 +141,7 @@ it('replaces a module that aborts while disposing a failed sample for all live r
     expect(runner.render(compile('throw 1;'), input).ok).toBe(false);
     const good = compile('return <div>ok</div>;');
     expect(sibling.render(good, input).ok).toBe(true);
+    runner.beginFrame();
     expect(runner.render(good, input).ok).toBe(true);
     const [failed, replacement, reused] = runtimes.mock.contexts;
     expect(replacement).not.toBe(failed);
@@ -166,6 +167,7 @@ it('distinguishes a guest timeout from an exception within the frame budget', as
 it('resolves computed Remotion helper reads even when the scene catches the first access', async () => {
   const runner = await createSceneRunner();
   for (const object of ['globalThis', 'require("remotion")']) {
+    runner.beginFrame();
     const code = compile(`try {
       const helper = ${object}[["inter","polate","Colors"].join("")];
       return <div>{helper(.5,[0,1],["#000","#fff"])}</div>;
@@ -206,6 +208,7 @@ it('stops deep JSX before serialization and keeps the same module for the next s
         error: { message: 'Scene element nesting exceeds 64 levels.' },
       });
     }
+    runner.beginFrame();
     expect(runner.render(compile('return <div>ok</div>;'), input).ok).toBe(true);
     expect(new Set(runtimes.mock.contexts).size).toBe(1);
   } finally {

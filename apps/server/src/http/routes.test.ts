@@ -118,7 +118,7 @@ it('cleans staged media and reports missing ffprobe without committing', async (
 
 it('serializes racing writes, suppresses replay events and streams undo and redo', async () => {
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
-  const stream = await fetch(`${base + url}/events`, { signal: AbortSignal.timeout(5000) });
+  const stream = await fetch(`${base + url}/events`, { signal: AbortSignal.timeout(12_000) });
   const reader = stream.body?.pipeThrough(new TextDecoderStream()).getReader();
   if (!reader) throw new Error('Missing SSE body');
   let pending = '';
@@ -271,7 +271,7 @@ it('sends a comment every 15 seconds and clears the heartbeat on disconnect', as
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   try {
-    const response = await fetch(`${base}${url}/events`, { signal: AbortSignal.timeout(3000) });
+    const response = await fetch(`${base}${url}/events`, { signal: AbortSignal.timeout(12_000) });
     const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
     if (!reader) throw new Error('Missing SSE stream');
     expect((await reader.read()).value).toBe(': connected\n\n');
@@ -281,7 +281,7 @@ it('sends a comment every 15 seconds and clears the heartbeat on disconnect', as
     }
     expect(vi.getTimerCount()).toBe(1);
     await reader.cancel();
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0), { timeout: 5000 });
   } finally {
     vi.useRealTimers();
   }

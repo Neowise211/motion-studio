@@ -22,7 +22,8 @@ const currentApp = () => {
 };
 
 type Call = { path: string; auth?: string; body: Record<string, unknown> };
-async function setup(extra: { delay?: number; jpeg?: Buffer } = {}) {
+type Hold = { onStart: () => void; release: Promise<void> };
+async function setup(extra: { hold?: Hold; jpeg?: Buffer } = {}) {
   const calls: Call[] = [];
   fake = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -79,8 +80,10 @@ async function setup(extra: { delay?: number; jpeg?: Buffer } = {}) {
         }
         json(404, {});
       };
-      if (extra.delay) setTimeout(finish, extra.delay);
-      else finish();
+      if (extra.hold && req.url === '/v1/images/generations') {
+        extra.hold.onStart();
+        void extra.hold.release.then(finish);
+      } else finish();
     });
   });
   await new Promise<void>((resolve) => fake?.listen(0, '127.0.0.1', () => resolve()));
@@ -100,7 +103,9 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await app?.close();
   app = undefined;
-  await new Promise<void>((resolve) => fake?.close(() => resolve()));
+  fake?.closeAllConnections();
+  await new Promise<void>((resolve) => (fake ? fake.close(() => resolve()) : resolve()));
+  fake = undefined;
   await rm(dir, { recursive: true, force: true });
 });
 const generate = (projectId: string, payload: object) =>
@@ -170,10 +175,35 @@ it('maps endpoint errors and bad input', async () => {
 });
 
 it('reports a missing endpoint, an unreachable endpoint, and the concurrency limit', async () => {
-  const { project } = await setup({ delay: 300 });
-  const slow = [1, 2, 3].map((n) => generate(project.id, { prompt: `slow ${n}` }));
-  const codes = (await Promise.all(slow)).map((r) => r.statusCode).sort();
-  expect(codes).toEqual([200, 200, 429]);
+  let started = 0;
+  let markBothStarted!: () => void;
+  const bothStarted = new Promise<void>((resolve) => {
+    markBothStarted = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { project } = await setup({
+    hold: {
+      onStart: () => {
+        started += 1;
+        if (started === 2) markBothStarted();
+      },
+      release: gate,
+    },
+  });
+  try {
+    const first = generate(project.id, { prompt: 'slow 1' });
+    const second = generate(project.id, { prompt: 'slow 2' });
+    await bothStarted;
+    const third = await generate(project.id, { prompt: 'slow 3' });
+    release();
+    const codes = [(await first).statusCode, (await second).statusCode, third.statusCode].sort();
+    expect(codes).toEqual([200, 200, 429]);
+  } finally {
+    release();
+  }
   vi.stubEnv('MOTION_OPENAI_BASE_URL', 'http://127.0.0.1:9/v1');
   expect((await generate(project.id, { prompt: 'x' })).statusCode).toBe(502);
   vi.stubEnv('MOTION_OPENAI_BASE_URL', '');

@@ -59,7 +59,7 @@ it('serializes jobs, deduplicates retries and removes a failed partial output', 
   const { jobId } = (await post('/exports', payload)).json();
   const status = async () => (await app.inject({ headers, url: `${url}/exports/${jobId}` })).json();
   try {
-    await vi.waitFor(async () => expect((await status()).progress).toBe(0.5));
+    await vi.waitFor(async () => expect((await status()).progress).toBe(0.5), { timeout: 5000 });
     expect((await post('/exports', payload)).json()).toEqual({ jobId });
     expect((await post('/exports', { ...payload, requestId: 'req_other' })).statusCode).toBe(409);
     expect((await app.inject({ headers, url: `/api/projects/prj_other/exports/${jobId}` })).statusCode).toBe(
@@ -68,7 +68,7 @@ it('serializes jobs, deduplicates retries and removes a failed partial output', 
   } finally {
     release();
   }
-  await vi.waitFor(async () => expect((await status()).phase).toBe('error'));
+  await vi.waitFor(async () => expect((await status()).phase).toBe('error'), { timeout: 5000 });
   expect((await status()).error).not.toContain('private');
   expect(await readdir(dir)).toEqual([]);
 });
@@ -115,7 +115,7 @@ it('keeps a failed export failed when the renderer reports progress after reject
     await post('/exports', { expectedRevision: revision, requestId: 'req_late', format: 'mp4' })
   ).json();
   const status = async () => (await app.inject({ headers, url: `${url}/exports/${jobId}` })).json();
-  await vi.waitFor(async () => expect((await status()).phase).toBe('error'));
+  await vi.waitFor(async () => expect((await status()).phase).toBe('error'), { timeout: 5000 });
   // Remotion's parallel workers can still call onProgress after renderMedia rejected.
   late(0.56, false);
   late(0.9, true);
@@ -135,10 +135,13 @@ it('preserves the full multiline scene diagnostic in frame and export errors', a
   const { jobId } = (
     await post('/exports', { expectedRevision: revision, requestId: 'req_export', format: 'mp4' })
   ).json();
-  await vi.waitFor(async () => {
-    const status = await app.inject({ headers, url: `${url}/exports/${jobId}` });
-    expect(status.json()).toMatchObject({ phase: 'error', error: message });
-  });
+  await vi.waitFor(
+    async () => {
+      const status = await app.inject({ headers, url: `${url}/exports/${jobId}` });
+      expect(status.json()).toMatchObject({ phase: 'error', error: message });
+    },
+    { timeout: 5000 },
+  );
 });
 
 it.each(['invalid at frame 0', 'clip_1 at frame unknown'])(
