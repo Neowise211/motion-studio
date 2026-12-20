@@ -7,6 +7,7 @@ import {
   IdSchema,
   type Project,
   type Proposal,
+  ProposalCommandSchema,
   ProposeInputSchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
@@ -194,3 +195,22 @@ export { CommandSchema };
 
 /** An error whose message is safe and useful to show the agent (unlike unexpected failures, which stay generic). */
 export class ToolError extends Error {}
+
+/**
+ * The JSON Schema of a tool's input, in a form every client accepts: draft 2020-12 (tuples as `prefixItems`, which
+ * strict validators such as xAI's require; the default draft-07 array-valued `items` is rejected) and command unions
+ * as `anyOf` (Codex flattens `oneOf` branches it cannot read). Used by the MCP server and the OpenAI-compatible
+ * adapter so every agent sees the same schema.
+ */
+export function toolJsonSchema(name: ToolName): { type: 'object'; [key: string]: unknown } {
+  return z.toJSONSchema(ToolInputSchemas[name], {
+    target: 'draft-2020-12',
+    io: 'input',
+    override: ({ zodSchema, jsonSchema }) => {
+      if ((zodSchema === CommandSchema || zodSchema === ProposalCommandSchema) && jsonSchema.oneOf) {
+        jsonSchema.anyOf = jsonSchema.oneOf;
+        delete jsonSchema.oneOf;
+      }
+    },
+  }) as { type: 'object'; [key: string]: unknown };
+}

@@ -5,16 +5,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
-  CommandSchema,
   TOOL_DESCRIPTIONS,
   TOOL_NAMES,
   ToolError,
   ToolInputSchemas,
   type ToolInputs,
   type ToolPort,
+  toolJsonSchema,
 } from '@motion-studio/agents';
-import { ProposalCommandSchema } from '@motion-studio/core';
-import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
 import { ImageGenError } from '../image-gen/generate';
 import { toolPort } from '../proposals';
@@ -135,19 +133,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
         tools: TOOL_NAMES.map((name) => ({
           name,
           description: TOOL_DESCRIPTIONS[name],
-          inputSchema: z.toJSONSchema(ToolInputSchemas[name], {
-            target: 'draft-2020-12',
-            io: 'input',
-            // Codex also flattens nested command branches to {}. A oneOf of
-            // empty schemas cannot match. Since every op is a distinct literal,
-            // anyOf describes exactly the same set of accepted commands.
-            override: ({ zodSchema, jsonSchema }) => {
-              if ((zodSchema === CommandSchema || zodSchema === ProposalCommandSchema) && jsonSchema.oneOf) {
-                jsonSchema.anyOf = jsonSchema.oneOf;
-                delete jsonSchema.oneOf;
-              }
-            },
-          }) as { type: 'object' },
+          inputSchema: toolJsonSchema(name),
         })),
       }));
       const transport = new StreamableHTTPServerTransport({
