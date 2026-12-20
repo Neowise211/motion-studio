@@ -1,6 +1,7 @@
 import type { Fields } from '../fields';
 import { textMotionExamples, textMotionFields } from './textMotion';
 import type { TemplateManifest } from './types';
+import { wordFxExamples, wordFxFields, wordFxTags } from './wordFx';
 
 /** Fields shared by templates that can draw a hand-drawn stroke around phrases of their text. */
 export const annotateFields: Fields = {
@@ -126,6 +127,7 @@ export const typeText: TemplateManifest = {
     'enter',
     'exit',
     'emphasis',
+    ...wordFxTags,
   ],
   examples: [
     {
@@ -137,6 +139,7 @@ export const typeText: TemplateManifest = {
       props: { mode: 'words', stagger: 6, text: 'Simple. Fast. Yours.' },
     },
     ...textMotionExamples,
+    ...wordFxExamples,
   ],
   defaultDurationInFrames: 120,
   fields: {
@@ -308,5 +311,6 @@ export const typeText: TemplateManifest = {
     },
     ...annotateFields,
     ...textMotionFields,
+    ...wordFxFields,
   },
 };

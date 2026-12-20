@@ -8,35 +8,46 @@ import {
   annotateConfig,
   annotatePhrases,
   findPhraseRanges,
+  type PhraseRange,
   splitPhrases,
   usePhraseBoxes,
 } from './textLayout';
 import { annotationOpacity, MotionText, motionActive, motionConfig, motionLastFrame } from './textMotion';
+import { cutPieces, type HighlightGroup, highlightParts, useWordFx, WaveCursor } from './WordFx';
 
-const esc = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-type HighlightGroup = { terms: string[]; color: string };
-
-function highlighted(text: string, groups: HighlightGroup[], active: boolean, base: string) {
-  const all = groups.flatMap((g) => g.terms).filter(Boolean);
-  if (!active || all.length === 0) return <>{text}</>;
-  const pattern = [...new Set(all)]
-    .sort((a, b) => b.length - a.length)
-    .map(esc)
-    .join('|');
-  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${pattern})(?![\\p{L}\\p{N}_])`, 'gu');
-  const parts = text.split(re);
+/** `hide` ranges (word effects draw those words themselves) stay laid out but invisible; `offset` is text[0]'s index. */
+function highlighted(
+  text: string,
+  groups: HighlightGroup[],
+  active: boolean,
+  base: string,
+  hide: PhraseRange[] = [],
+  offset = 0,
+) {
+  const parts = highlightParts(text, groups, active, base);
+  if (hide.length > 0)
+    return (
+      <>
+        {cutPieces(text, parts, hide, offset).map((p) => (
+          <span key={p.key} style={{ color: p.color, visibility: p.hidden ? 'hidden' : undefined }}>
+            {p.text}
+          </span>
+        ))}
+      </>
+    );
+  if (!parts) return <>{text}</>;
   return (
     <>
       {parts.map((part, i) => (
-        <span key={part + i} style={{ color: groups.find((g) => g.terms.includes(part))?.color ?? base }}>
-          {part}
+        <span key={part.text + i} style={{ color: part.color }}>
+          {part.text}
         </span>
       ))}
     </>
   );
 }
 
-export function TypeText({ frame, fps, width, height, props }: MotionComponentProps) {
+export function TypeText({ frame, fps, width, height, props, assetUrls }: MotionComponentProps) {
   const text = String(props.text ?? '');
   const motion = motionConfig(props);
   const moving = motionActive(motion);
@@ -78,12 +89,13 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
         }
       : {}),
   } as React.CSSProperties;
+  const waveform = String(props.cursorStyle ?? 'bar') === 'waveform';
   const cursorVisible =
     Boolean(props.cursor) &&
     motion.enter === 'inherit' &&
     !(motion.exit !== 'none' && frame >= motion.exitStart) &&
     (mode === 'type' ? visible < text.length : true) &&
-    (mode === 'type' || Math.floor(frame / 15) % 2 === 0);
+    (mode === 'type' || waveform || Math.floor(frame / 15) % 2 === 0);
   const words = shown.split(/(\s+)/);
   const annotation = annotateConfig(props);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -132,6 +144,30 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
     for (const g of groups)
       for (const ranges of findPhraseRanges(text, g.terms))
         for (const r of ranges) for (let i = r.start; i < r.end; i++) charColors[i] ??= g.color;
+  const wordFx = useWordFx({
+    props,
+    frame,
+    visible: mode === 'type' ? visible : text.length,
+    text,
+    measureRef,
+    layoutKey,
+    groups,
+    activeHighlight,
+    assetUrls,
+    // The overlay follows each glyph's reveal, enter, exit and emphasis state.
+    moving,
+    motion:
+      moving || mode === 'words'
+        ? {
+            cfg: motion,
+            fps,
+            fontSize: Number(props.fontSize ?? 64),
+            legacyStagger: mode === 'words' ? stagger : null,
+          }
+        : undefined,
+  });
+  const measuring = annotation !== null || wordFx.stable;
+  const wordStart = words.map((_, i) => words.slice(0, i).join('').length);
   const content = (
     <>
       {moving ? (
@@ -145,8 +181,12 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
           legacyWords={mode === 'words' ? { stagger } : null}
           charColors={charColors}
           gradient={
-            props.gradient ? { from: String(props.gradientFrom), to: String(props.gradientTo) } : null
+            props.gradient || String(props.fill) === 'gradient'
+              ? { from: String(props.gradientFrom), to: String(props.gradientTo) }
+              : null
           }
+          hidden={wordFx.hidden}
+          fillStyle={wordFx.wordFill}
         />
       ) : mode === 'words' ? (
         words.map((word, i) =>
@@ -159,19 +199,29 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
                 transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))))}px)`,
               }}
             >
-              {highlighted(word, groups, activeHighlight, color)}
+              {highlighted(word, groups, activeHighlight, color, wordFx.hidden, wordStart[i])}
             </span>
           ) : (
             <span key={word + i}>{word}</span>
           ),
         )
       ) : (
-        highlighted(shown, groups, activeHighlight, color)
+        highlighted(shown, groups, activeHighlight, color, wordFx.hidden)
       )}
-      {cursorVisible && (
+      {cursorVisible && waveform && (
+        <WaveCursor
+          frame={frame}
+          bars={Number(props.cursorBars ?? 7)}
+          fontSize={Number(props.fontSize ?? 64)}
+          color={String(props.cursorColor ?? '#fff')}
+          gradient={gradient ? { from: String(props.gradientFrom), to: String(props.gradientTo) } : null}
+          absolute={measuring}
+        />
+      )}
+      {cursorVisible && !waveform && (
         <span
           style={{
-            position: annotation ? 'absolute' : undefined,
+            position: measuring ? 'absolute' : undefined,
             display: 'inline-block',
             width: Math.max(2, Number(props.fontSize ?? 64) * 0.045),
             height: '1.05em',
@@ -181,7 +231,7 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
           }}
         />
       )}
-      {annotation && visible < text.length && (
+      {measuring && visible < text.length && (
         <span aria-hidden="true" style={{ visibility: 'hidden' }}>
           {text.slice(visible)}
         </span>
@@ -201,6 +251,7 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
         ref={measureRef}
         style={{
           ...textStyle,
+          ...wordFx.fillStyle,
           textAlign: align,
           whiteSpace: 'pre-wrap',
           opacity: fade,
@@ -217,6 +268,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
           ) : (
             <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
           ))}
+        {wordFx.layer}
+        {wordFx.probe}
       </div>
     </AbsoluteFill>
   );
