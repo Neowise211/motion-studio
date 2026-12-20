@@ -5,6 +5,7 @@ import { Inspector } from '../inspector/Inspector';
 import { Library } from '../library/Library';
 import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
+import { StoryboardView } from '../timeline/StoryboardView';
 import { Timeline } from '../timeline/Timeline';
 import { Export } from './Export';
 
@@ -96,6 +97,7 @@ export function App() {
   const canRedo = useEditor((s) => s.canRedo);
   const error = useEditor((s) => s.error);
   const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [dockView, setDockView] = useState<'timeline' | 'storyboard'>('timeline');
   useEffect(() => {
     void editor.start(setProjects);
     window.addEventListener('keydown', historyShortcut);
@@ -172,7 +174,25 @@ export function App() {
         <ChatPanel />
       </aside>
       <section className="app-timeline">
-        <Timeline />
+        <div className="sb-dock-switch" role="tablist" aria-label="Bottom dock view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dockView === 'timeline'}
+            onClick={() => setDockView('timeline')}
+          >
+            Timeline
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dockView === 'storyboard'}
+            onClick={() => setDockView('storyboard')}
+          >
+            Storyboard
+          </button>
+        </div>
+        {dockView === 'timeline' ? <Timeline /> : <StoryboardView />}
       </section>
       {error && (
         <div className="ms-toast" role="alert">
