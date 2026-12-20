@@ -4,6 +4,7 @@
 // Add lane interactions after the summary check and save additional states with capture(page, 'unique-name').
 // For a manual sample load with pnpm dev running, use node samples/load.mjs.
 import { execFileSync } from 'node:child_process';
+import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ProjectResponseSchema } from '@motion-studio/core';
 import { expect, type Page, test } from '@playwright/test';
@@ -168,3 +169,33 @@ for (const viewport of [
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 }
+
+// MOTION_RENDER_TESTS=1 pnpm --filter @motion-studio/web e2e:evidence
+test('export Reel to MP4', async ({ page }) => {
+  test.skip(process.env.MOTION_RENDER_TESTS !== '1', 'Requires a local Remotion renderer');
+  test.setTimeout(135000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/?project=${ids[1]}`);
+  await expect(page.getByLabel('Project', { exact: true }).locator('option:checked')).toHaveText('Reel 9:16');
+  await page.getByLabel('Seek timeline').click({ position: { x: 168, y: 12 } });
+  const button = page.getByRole('button', { name: 'Export', exact: true });
+  const panel = page.getByRole('region', { name: 'MP4 export' });
+  await button.click();
+  await expect(button).toBeDisabled();
+  const progress = panel.getByRole('progressbar');
+  await expect
+    .poll(async () => Number(await progress.getAttribute('value', { timeout: 2000 })), { timeout: 110000 })
+    .toBeGreaterThan(0.35);
+  await expect(panel).toContainText(/rendering|encoding/i);
+  await capture(page, 'export-desktop');
+  await page.setViewportSize({ width: 430, height: 932 });
+  await expect(button).toBeDisabled();
+  await capture(page, 'export-portrait');
+  await expect(panel).toContainText('Export complete', { timeout: 120000 });
+  await expect(button).toBeEnabled();
+  const file = await panel.locator('code').innerText();
+  expect(file).toMatch(/\.mp4$/);
+  expect((await stat(file)).size).toBeGreaterThan(0);
+  await panel.getByRole('button', { name: 'Dismiss export' }).click();
+  await expect(panel).toHaveCount(0);
+});

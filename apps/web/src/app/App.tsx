@@ -6,6 +6,7 @@ import { Library } from '../library/Library';
 import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
+import { Export } from './Export';
 
 function historyShortcut(event: KeyboardEvent) {
   if (
@@ -36,11 +37,12 @@ function NewProject() {
     <>
       <button
         type="button"
-        className="ms-primary"
+        className="ms-new"
+        aria-label="New project"
         disabled={busy}
         onClick={() => dialog.current?.showModal()}
       >
-        ＋ New project
+        ＋ New<span> project</span>
       </button>
       <dialog ref={dialog} className="ms-dialog" aria-labelledby="ms-create">
         <form
@@ -155,6 +157,7 @@ export function App() {
           </button>
         </div>
         <NewProject />
+        <Export />
       </header>
       <aside className="app-library">
         <Library />
