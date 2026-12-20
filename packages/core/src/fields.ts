@@ -17,34 +17,55 @@ export const ImageRefSchema = z
   .string()
   .regex(/^(?:|[a-z]{2,5}_[A-Za-z0-9-]{1,64})$/, 'use an asset id or empty');
 
+/** One sentence for agents and the inspector tooltip: what the field does, its unit, and when to change it. */
+const Description = z.string().max(240).optional();
+
 export const FieldSchema = z.discriminatedUnion('type', [
   z
     .strictObject({
       type: z.literal('text'),
       label: z.string().max(64).optional(),
+      description: Description,
       default: z.string().max(512),
       maxLength: z.number().int().min(1).max(512).default(200),
       multiline: z.boolean().default(false),
     })
     .refine((f) => f.default.length <= f.maxLength, 'default must not exceed maxLength'),
-  z.strictObject({ type: z.literal('color'), label: z.string().max(64).optional(), default: HexColor }),
+  z.strictObject({
+    type: z.literal('color'),
+    label: z.string().max(64).optional(),
+    description: Description,
+    default: HexColor,
+  }),
   z
     .strictObject({
       type: z.literal('number'),
       label: z.string().max(64).optional(),
+      description: Description,
       min: z.number().finite(),
       max: z.number().finite(),
       step: z.number().positive().optional(),
       default: z.number().finite(),
     })
     .refine((f) => f.min <= f.default && f.default <= f.max, 'default must be within [min, max]'),
-  z.strictObject({ type: z.literal('boolean'), label: z.string().max(64).optional(), default: z.boolean() }),
+  z.strictObject({
+    type: z.literal('boolean'),
+    label: z.string().max(64).optional(),
+    description: Description,
+    default: z.boolean(),
+  }),
   /** An image asset of the project, by id (`ast_...`), or '' for none. Validation checks that it resolves. */
-  z.strictObject({ type: z.literal('image'), label: z.string().max(64).optional(), default: z.literal('') }),
+  z.strictObject({
+    type: z.literal('image'),
+    label: z.string().max(64).optional(),
+    description: Description,
+    default: z.literal(''),
+  }),
   z
     .strictObject({
       type: z.literal('enum'),
       label: z.string().max(64).optional(),
+      description: Description,
       values: z.array(z.string().min(1).max(64)).min(1).max(16),
       default: z.string(),
     })
@@ -57,7 +78,7 @@ export const FieldsSchema = z
   .refine((f) => Object.keys(f).length <= 32, 'at most 32 fields');
 export const TemplateFieldsSchema = z
   .record(SafeNameSchema, FieldSchema)
-  .refine((f) => Object.keys(f).length <= 48, 'at most 48 fields');
+  .refine((f) => Object.keys(f).length <= 80, 'at most 80 fields');
 export type Fields = z.infer<typeof FieldsSchema>;
 
 export const PropValueSchema = z.union([z.string().max(512), z.number().finite(), z.boolean()]);
