@@ -25,6 +25,19 @@ const preview = z.strictObject({
   proposalId: IdSchema.optional(),
 });
 
+function failureDetails(cause: unknown) {
+  if (cause instanceof Error) return { message: cause.message, stack: cause.stack };
+  return { message: String(cause), stack: undefined };
+}
+
+// GeneratedClipError deliberately prefixes the sandbox's short, safe message
+// with clip and frame context. Keep that diagnostic for callers while leaving
+// renderer and filesystem failures as internal errors.
+function sceneFailure(message: string) {
+  const match = /^Generated clip .* failed\. (.+)$/.exec(message);
+  return match?.[1];
+}
+
 export const registerRender: RouteModule = (app, ctx) => {
   const engine = new RenderEngine();
   const jobs = new Map<string, Job>();
@@ -93,10 +106,18 @@ export const registerRender: RouteModule = (app, ctx) => {
     reserve();
     const still = engine.still(project, urls(project), frame, scale).finally(release);
     active = still;
-    return reply
-      .type('image/png')
-      .header('Cache-Control', 'no-store')
-      .send(await still);
+    try {
+      return reply
+        .type('image/png')
+        .header('Cache-Control', 'no-store')
+        .send(await still);
+    } catch (cause) {
+      const details = failureDetails(cause);
+      req.log.error({ message: details.message, stack: details.stack }, 'Frame render failed');
+      const message = sceneFailure(details.message);
+      if (message) throw new HttpError(422, { code: 'INVALID_INPUT', message });
+      throw cause;
+    }
   });
   app.get<{ Params: { projectId: string; jobId: string } }>(
     '/api/projects/:projectId/exports/:jobId',
@@ -147,10 +168,13 @@ export const registerRender: RouteModule = (app, ctx) => {
         });
         await rename(temp, outputPath);
         update('done', 1, { outputPath });
-      } catch {
+      } catch (cause) {
+        const details = failureDetails(cause);
+        req.log.error({ message: details.message, stack: details.stack }, 'Export render failed');
         await rm(temp, { force: true }).catch(() => {});
+        const scene = sceneFailure(details.message);
         update(closing ? 'cancelled' : 'error', job.status.progress, {
-          error: 'Export failed. Check the project and renderer installation.',
+          error: scene ?? 'Export failed. Check the project and renderer installation.',
         });
       }
     }

@@ -93,6 +93,17 @@ it('streams only the requested asset bytes and expires the URL after rendering',
   expect((await fetch(assetUrl)).status).toBe(404);
 });
 
+it('returns the sandbox scene diagnostic for a failed frame render', async () => {
+  vi.spyOn(RenderEngine.prototype, 'still').mockRejectedValue(
+    new Error('Generated clip clip_1 at frame 0 failed. Scene failed in the sandbox.'),
+  );
+  const response = await post('/frame', { frame: 0 });
+  expect(response.statusCode).toBe(422);
+  expect(response.json()).toEqual({
+    error: { code: 'INVALID_INPUT', message: 'Scene failed in the sandbox.' },
+  });
+});
+
 it('renders a pending candidate without applying it and rejects a discarded proposal', async () => {
   const result = await post('/proposals', {
     projectId: url.split('/').at(-1),

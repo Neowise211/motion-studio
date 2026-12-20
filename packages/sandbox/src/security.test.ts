@@ -83,6 +83,14 @@ it('uses seeded Remotion helpers and composes functions and fragments in the gue
     },
   });
 });
+
+it('keeps JSX factories from colliding with component parameters and supports old compiled scenes', async () => {
+  const runner = await createSceneRunner();
+  const current = compile('function Card({h}) { return <span>{h}</span>; } return <Card h="ok"/>;');
+  expect(runner.render(current, input)).toMatchObject({ ok: true, value: { children: ['ok'] } });
+  const old = 'exports.default=()=>h("div",null,"legacy");';
+  expect(runner.render(old, input)).toMatchObject({ ok: true, value: { type: 'div', children: ['legacy'] } });
+});
 it('charges cached trees against aggregate frame limits and resets on beginFrame', async () => {
   const runner = await createCachedSceneRunner();
   const code = compile(`return <div>{Array(${limits.maxNodesPerClip - 1}).fill(<span/>)}</div>;`);

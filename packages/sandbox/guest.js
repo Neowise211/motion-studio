@@ -137,6 +137,8 @@ Object.assign(globalThis, {
   ...helpers,
   h,
   Fragment,
+  __msJsx: h,
+  __msFragment: Fragment,
   exports: {},
   require(name) {
     if (name !== 'remotion') throw new Error('Unknown module');
