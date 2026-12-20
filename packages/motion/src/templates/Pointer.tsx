@@ -54,14 +54,30 @@ export function clicksState(frame: number, clicks: number[]): { scale: number; r
 
 export type Waypoint = { x: number; y: number; at: number; click: boolean };
 
-const WAYPOINT = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*@\s*(\d+(?:\.\d+)?)(?:\s+(click))?\s*$/i;
+const WAYPOINT =
+  /^\s*(-?\d{1,12}(?:\.\d{1,6})?)\s*,\s*(-?\d{1,12}(?:\.\d{1,6})?)\s*@\s*(\d{1,12}(?:\.\d{1,6})?)(?:\s+(click))?\s*$/i;
 
-/** Parse "x,y@frame[ click]; ..." into waypoints sorted by frame. Entries that do not parse are skipped. */
+/** Same limits as the from/to fields: positions within +-3000 px, frames within 0..3000. */
+export const PATH_LIMIT = 3000;
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/**
+ * Parse "x,y@frame[ click]; ..." into waypoints sorted by frame. Entries that do not parse, or whose numbers are
+ * not finite, are skipped; coordinates and frames are clamped to the field ranges.
+ */
 export function parsePath(text: string): Waypoint[] {
   const out: Waypoint[] = [];
   for (const part of text.split(';')) {
     const m = WAYPOINT.exec(part);
-    if (m) out.push({ x: Number(m[1]), y: Number(m[2]), at: Number(m[3]), click: Boolean(m[4]) });
+    if (!m) continue;
+    const [x, y, at] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (![x, y, at].every(Number.isFinite)) continue;
+    out.push({
+      x: clamp(x, -PATH_LIMIT, PATH_LIMIT),
+      y: clamp(y, -PATH_LIMIT, PATH_LIMIT),
+      at: clamp(at, 0, PATH_LIMIT),
+      click: Boolean(m[4]),
+    });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -168,7 +184,7 @@ export function Pointer({ frame, width, height, props, duration }: MotionCompone
           top: height / 2 + pos.y,
           width: 0,
           height: 0,
-          opacity,
+          ...(opacity < 1 ? { opacity } : {}),
         }}
       >
         {ripple >= 0 && (

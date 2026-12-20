@@ -1,5 +1,8 @@
+import { fillTemplateProps, materializeProps } from '@motion-studio/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import pointerGolden from './fixtures/pointer-legacy-main.json';
+import { TEMPLATES } from './index';
 import { clicksState, Pointer, parsePath, pointerOpacity, waypointPosition } from './Pointer';
 import { pathPointAt, Scribble, scribbleCursor, scribblePath, scribbleReveal } from './Scribble';
 import { growFactor, Waveform, waveformValues } from './Waveform';
@@ -238,4 +241,157 @@ it('renders line, dots and divider modes at frame 0 and the last frame', () => {
   const list = points.split(' ');
   expect(list[0]).toBe('-320,0');
   expect(list.at(-1)).toBe('320,0');
+});
+
+it('rejects oversized or non-finite waypoint numbers and clamps the rest to the field ranges', () => {
+  expect(parsePath(`${'9'.repeat(310)},0@0`)).toEqual([]);
+  expect(parsePath(`0,${'9'.repeat(40)}@5`)).toEqual([]);
+  expect(parsePath(`0,0@${'9'.repeat(40)}`)).toEqual([]);
+  expect(parsePath('99999,-99999@99999 click')).toEqual([{ x: 3000, y: -3000, at: 3000, click: true }]);
+  const pts = parsePath(`${'9'.repeat(310)},0@0; 10,20@5`);
+  expect(pts).toEqual([{ x: 10, y: 20, at: 5, click: false }]);
+  const p = waypointPosition(5, parsePath('99999,0@0; -99999,0@10'), 0.3);
+  expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+});
+
+it('renders old pointer, scribble, waveform and typeText props through the template defaults', () => {
+  const old: Record<string, Record<string, string | number | boolean>> = {
+    pointer: {
+      style: 'arrow',
+      color: '#ffffff',
+      outline: '#111111',
+      size: 64,
+      fromX: -300,
+      fromY: 200,
+      toX: 80,
+      toY: -60,
+      moveStart: 6,
+      moveFrames: 30,
+      curve: 0.3,
+      clickAt: 44,
+    },
+    scribble: {
+      shape: 'ellipse',
+      width: 520,
+      height: 260,
+      color: '#e5484d',
+      strokeWidth: 10,
+      roughness: 0.4,
+      loops: 1.15,
+      rotation: -4,
+      seed: 7,
+      drawStart: 6,
+      drawFrames: 24,
+      eraseStart: 0,
+      eraseFrames: 15,
+    },
+    waveform: {
+      seed: 7,
+      count: 40,
+      barWidth: 12,
+      gap: 6,
+      height: 280,
+      radius: 6,
+      colorFrom: '#7c3aed',
+      colorTo: '#06b6d4',
+      amplitude: 0.8,
+      speed: 1,
+      taper: 0.35,
+      mirror: true,
+    },
+    typeText: { text: 'Hello there' },
+  };
+  for (const [id, props] of Object.entries(old)) {
+    const def = TEMPLATES[id];
+    if (!def) throw new Error(id);
+    const Component = def.component;
+    for (const frame of [0, 44, 74]) {
+      const html = renderToStaticMarkup(
+        <Component {...base} frame={frame} props={materializeProps(def.fields, props)} />,
+      );
+      expect(html).not.toMatch(/NaN|undefined|Infinity/);
+    }
+  }
+});
+
+const OLD_POINTER = {
+  style: 'arrow',
+  color: '#ff0000',
+  outline: '#111111',
+  size: 64,
+  fromX: -300,
+  fromY: 200,
+  toX: 80,
+  toY: -60,
+  moveStart: 6,
+  moveFrames: 30,
+  curve: 0.3,
+  clickAt: 44,
+};
+
+it('renders a saved pointer clip byte-identically to the renderer before this PR', () => {
+  // fixtures/pointer-legacy-main.json was rendered with Pointer.tsx from main (red pointer, click at frame 44).
+  const golden = pointerGolden as Record<string, string>;
+  const def = TEMPLATES.pointer;
+  if (!def) throw new Error('pointer');
+  const filled = fillTemplateProps('pointer', def.fields, OLD_POINTER);
+  expect(filled).toMatchObject({ enter: 0, exit: 0, ripple: true, rippleColor: '#ff0000' });
+  for (const frame of [0, 44, 74]) {
+    expect(renderToStaticMarkup(<Pointer {...base} frame={frame} props={filled} />)).toBe(
+      golden[String(frame)],
+    );
+    // Even the raw stored props (before any backfill) draw the same.
+    expect(renderToStaticMarkup(<Pointer {...base} frame={frame} props={OLD_POINTER} />)).toBe(
+      golden[String(frame)],
+    );
+  }
+});
+
+it('lets stored or sampled values win over backfilled defaults', () => {
+  const def = TEMPLATES.pointer;
+  if (!def) throw new Error('pointer');
+  // A keyed prop (size sampled to 100 at this frame) next to a field that was never stored (enter).
+  const filled = fillTemplateProps('pointer', def.fields, {
+    ...OLD_POINTER,
+    size: 100,
+    rippleColor: '#00ff00',
+  });
+  expect(filled.size).toBe(100);
+  expect(filled.rippleColor).toBe('#00ff00');
+  expect(filled.enter).toBe(0);
+  expect(fillTemplateProps('pointer', def.fields, { ...OLD_POINTER, enter: 9 }).enter).toBe(9);
+});
+
+it('gives every simultaneous waveform its own gradient', () => {
+  const props = {
+    style: 'line',
+    count: 24,
+    barWidth: 8,
+    gap: 4,
+    height: 160,
+    amplitude: 0.8,
+    speed: 1,
+    taper: 0.3,
+    seed: 7,
+  };
+  const html = renderToStaticMarkup(
+    <>
+      <Waveform {...base} frame={10} props={{ ...props, colorFrom: '#ff0000', colorTo: '#ff0000' }} />
+      <Waveform {...base} frame={10} props={{ ...props, colorFrom: '#0000ff', colorTo: '#0000ff' }} />
+      <Waveform
+        {...base}
+        frame={10}
+        props={{ ...props, style: 'dots', colorFrom: '#00ff00', colorTo: '#00ff00' }}
+      />
+    </>,
+  );
+  const ids = [...html.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1] as string);
+  expect(ids).toHaveLength(3);
+  expect(new Set(ids).size).toBe(3);
+  const colours = ['#ff0000', '#0000ff', '#00ff00'];
+  ids.forEach((id, i) => {
+    const gradient = html.slice(html.indexOf(`id="${id}"`)).split('</linearGradient>')[0] ?? '';
+    expect(gradient).toContain(colours[i] as string);
+    expect(html).toContain(`url(#${id})`);
+  });
 });

@@ -1,4 +1,5 @@
 /* biome-ignore-all lint/suspicious/noArrayIndexKey: frame-generated lists have stable order */
+import { useId } from 'react';
 import { AbsoluteFill } from 'remotion';
 import type { MotionComponentProps } from '../index';
 
@@ -64,6 +65,8 @@ export function waveformValues(
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export function Waveform({ frame, props, width, height }: MotionComponentProps) {
+  // SVG ids are document-global: every instance needs its own gradient or simultaneous clips share the first one.
+  const gradientId = `wf-grad-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const count = Math.max(1, Math.floor(Number(props.count ?? 40)));
   const barWidth = Number(props.barWidth ?? 12);
   const gap = Number(props.gap ?? 6);
@@ -95,7 +98,7 @@ export function Waveform({ frame, props, width, height }: MotionComponentProps) 
     const x0 = -span / 2;
     const gradient = (
       <defs>
-        <linearGradient id="wf-grad" gradientUnits="userSpaceOnUse" x1={x0} y1={0} x2={-x0} y2={0}>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={x0} y1={0} x2={-x0} y2={0}>
           <stop offset="0" stopColor={colorFrom} />
           <stop offset="1" stopColor={colorTo} />
         </linearGradient>
@@ -118,7 +121,7 @@ export function Waveform({ frame, props, width, height }: MotionComponentProps) 
           data-testid="waveform-line"
           points={pts.join(' ')}
           fill="none"
-          stroke="url(#wf-grad)"
+          stroke={`url(#${gradientId})`}
           strokeWidth={lineWidth}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -134,7 +137,7 @@ export function Waveform({ frame, props, width, height }: MotionComponentProps) 
           data-testid="waveform-line"
           points={pts.join(' ')}
           fill="none"
-          stroke="url(#wf-grad)"
+          stroke={`url(#${gradientId})`}
           strokeWidth={lineWidth * 1.5}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -156,7 +159,7 @@ export function Waveform({ frame, props, width, height }: MotionComponentProps) 
               cx={r1(startX + i * stepX)}
               cy={r1(y)}
               r={d / 2}
-              fill="url(#wf-grad)"
+              fill={`url(#${gradientId})`}
             />,
           );
         }

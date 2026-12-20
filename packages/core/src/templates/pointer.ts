@@ -135,25 +135,27 @@ export const pointer: TemplateManifest = {
       min: 0,
       max: 120,
       step: 1,
-      default: 6,
+      default: 0,
       label: 'Fade in (frames)',
-      description: 'Frames the pointer takes to fade in at the start of the clip; 0 shows it at once.',
+      description:
+        'Frames the pointer takes to fade in at the start of the clip; 0 shows it at once, 6 is a soft entrance.',
     },
     exit: {
       type: 'number',
       min: 0,
       max: 120,
       step: 1,
-      default: 6,
+      default: 0,
       label: 'Fade out (frames)',
-      description: 'Frames the pointer takes to fade out at the end of the clip; 0 keeps it until the end.',
+      description:
+        'Frames the pointer takes to fade out at the end of the clip; 0 keeps it until the end, 6 is a soft exit.',
     },
   },
   examples: [
-    { title: 'Arrow glides to a button and clicks', props: {} },
+    { title: 'Arrow glides to a button and clicks, with soft fades', props: { enter: 6, exit: 6 } },
     {
       title: 'Multi-stop route with two clicks',
-      props: { path: '-300,200@0; 120,-40@20 click; 140,60@40; 140,60@55 click' },
+      props: { path: '-300,200@0; 120,-40@20 click; 140,60@40; 140,60@55 click', enter: 6, exit: 6 },
       durationInFrames: 75,
     },
     { title: 'Hand pointer, no ripple', props: { style: 'hand', ripple: false } },
