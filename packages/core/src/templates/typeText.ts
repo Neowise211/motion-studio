@@ -47,6 +47,17 @@ export const annotateFields: Fields = {
   annotateSeed: { type: 'number', min: 0, max: 9999, step: 1, default: 7, label: 'Annotation seed' },
 };
 
+export const secondHighlightFields: Fields = {
+  highlight2: {
+    type: 'text',
+    default: '',
+    maxLength: 256,
+    multiline: false,
+    label: 'Second highlight set',
+  },
+  highlightColor2: { type: 'color', default: '#4cc9f0', label: 'Second highlight colour' },
+};
+
 export const typeText: TemplateManifest = {
   id: 'typeText',
   name: 'Type Text',
@@ -64,14 +75,7 @@ export const typeText: TemplateManifest = {
     color: { type: 'color', default: '#ffffff' },
     highlight: { type: 'text', default: '', maxLength: 256, multiline: false },
     highlightColor: { type: 'color', default: '#ffd166' },
-    highlight2: {
-      type: 'text',
-      default: '',
-      maxLength: 256,
-      multiline: false,
-      label: 'Second highlight set',
-    },
-    highlightColor2: { type: 'color', default: '#4cc9f0', label: 'Second highlight colour' },
+    ...secondHighlightFields,
     highlightUntil: { type: 'number', min: 0, max: 10000, step: 1, default: 0 },
     gradient: { type: 'boolean', default: false },
     gradientFrom: { type: 'color', default: '#7c3aed' },

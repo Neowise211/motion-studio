@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { enablePatches, Immer, type Patch } from 'immer';
 import { type AnyCommand, type Batch, BatchSchema, CommandSchema, InternalCommandSchema } from './commands';
 import { type EditError, err, ok, type Result, staleRevision } from './errors';
+import { materializeProps } from './fields';
 import {
   type Commit,
   HISTORY_LIMIT,
@@ -14,6 +15,7 @@ import {
 import { FPS, PRESET_SIZE, type Preset, type Project, type Track } from './model';
 import { apply, Rejection, reconcileTransitions } from './reducer/apply';
 import { validate } from './reducer/validate';
+import { annotateFields, secondHighlightFields } from './templates/typeText';
 
 enablePatches();
 const immer = new Immer({ autoFreeze: false });
@@ -83,6 +85,23 @@ export type PreparedDefinitions = Readonly<Record<string, { compiled: string }>>
 
 type Simulation = { project: Project; patches: Patch[]; inversePatches: Patch[] };
 
+const checkboxDefaults = materializeProps(annotateFields);
+const typeTextDefaults = materializeProps(secondHighlightFields, checkboxDefaults);
+
+// Old projects and history patches predate annotations. Only backfill the added
+// keys, leaving the original required fields and unknown-key checks intact.
+function upgradeTextTemplates(project: Project) {
+  for (const clip of Object.values(project.clips)) {
+    if (clip.kind !== 'motion' || clip.component.type !== 'template') continue;
+    const id = clip.component.id;
+    if (id !== 'typeText' && id !== 'checkbox') continue;
+    const defaults = id === 'typeText' ? typeTextDefaults : checkboxDefaults;
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!Object.hasOwn(clip.props, key)) clip.props[key] = value;
+    }
+  }
+}
+
 function run(
   project: Project,
   commands: readonly AnyCommand[],
@@ -91,6 +110,7 @@ function run(
   let index = 0;
   try {
     const [next, patches, inversePatches] = immer.produceWithPatches(project, (draft) => {
+      upgradeTextTemplates(draft);
       const edited = new Set<string>();
       for (const [i, command] of commands.entries()) {
         index = i;
@@ -237,7 +257,7 @@ function replay(state: ProjectState, req: UndoRequest, action: 'undo' | 'redo'):
       });
     const project = immer.applyPatches(state.project, backwards ? entry.inversePatches : entry.patches);
     return ok({
-      project,
+      project: immer.produce(project, upgradeTextTemplates),
       label: entry.label,
       past: backwards ? state.past.slice(0, -1) : [...state.past, entry],
       future: backwards ? [...state.future, entry] : state.future.slice(0, -1),

@@ -21,15 +21,6 @@ export type AnnotateConfig = {
   seed: number;
 };
 
-/** Part of the layout key: flips once the bundled font is usable, which triggers a re-measure. */
-export function fontReady(stack: string, weight: number): boolean {
-  return (
-    typeof document === 'undefined' ||
-    !document.fonts ||
-    document.fonts.check(`${weight} 32px ${stack}`, 'Aa')
-  );
-}
-
 export function splitPhrases(list: string): string[] {
   return list
     .split(',')
@@ -108,10 +99,31 @@ export function mergeLineRects(rects: Box[]): Box[] {
 
 /** Measure phrase boxes (one array of per-line boxes per range) from the rendered text nodes under `root`. */
 export function measurePhraseBoxes(root: HTMLElement, ranges: PhraseRange[]): Box[][] {
+  // Range rectangles are axis-aligned in viewport space. A rotated rectangle
+  // loses information, so measure the same layout outside all Player transforms.
+  const copy = root.cloneNode(true) as HTMLElement;
+  const style = getComputedStyle(root);
+  Object.assign(copy.style, {
+    position: 'fixed',
+    top: '0',
+    left: '0',
+    visibility: 'hidden',
+    width: style.width,
+    maxWidth: 'none',
+    lineHeight: style.lineHeight,
+    textAlign: style.textAlign,
+    direction: style.direction,
+  });
+  document.body.append(copy);
+  try {
+    return localBoxes(copy, ranges);
+  } finally {
+    copy.remove();
+  }
+}
+
+function localBoxes(root: HTMLElement, ranges: PhraseRange[]): Box[][] {
   const origin = root.getBoundingClientRect();
-  // The Player scales the composition with a CSS transform: client rects are in scaled pixels.
-  const sx = root.offsetWidth > 0 && origin.width > 0 ? origin.width / root.offsetWidth : 1;
-  const sy = root.offsetHeight > 0 && origin.height > 0 ? origin.height / root.offsetHeight : 1;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes: { node: Text; start: number; end: number }[] = [];
   let offset = 0;
@@ -131,10 +143,10 @@ export function measurePhraseBoxes(root: HTMLElement, ranges: PhraseRange[]): Bo
       range.setEnd(t.node, b - t.start);
       for (const c of Array.from(range.getClientRects()))
         rects.push({
-          x: (c.left - origin.left) / sx,
-          y: (c.top - origin.top) / sy,
-          width: c.width / sx,
-          height: c.height / sy,
+          x: c.left - origin.left,
+          y: c.top - origin.top,
+          width: c.width,
+          height: c.height,
         });
     }
     return mergeLineRects(rects);

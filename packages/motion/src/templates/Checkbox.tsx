@@ -1,12 +1,11 @@
 import { type ReactNode, useMemo, useRef } from 'react';
 import type { MotionComponentProps } from '../index';
-import { useBundledFont } from './fonts';
+import { fontReady, useBundledFont } from './fonts';
 import {
   AnnotationLayer,
   annotateConfig,
   annotatePhrases,
   findPhraseRanges,
-  fontReady,
   usePhraseBoxes,
 } from './textLayout';
 
@@ -56,6 +55,7 @@ export function Checkbox({ frame, width, height, props }: MotionComponentProps) 
     [label, annotation, props],
   );
   const layoutKey = [
+    label,
     fontReady(stack, Number(props.fontWeight)),
     stack,
     fontSize,

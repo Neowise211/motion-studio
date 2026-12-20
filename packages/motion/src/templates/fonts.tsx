@@ -36,6 +36,11 @@ function canLoad() {
 const loading = new Map<string, Promise<void>>();
 const done = new Set<string>();
 
+// document.fonts.check can return true before the bundled stylesheet is registered.
+export function fontReady(stack: string, weight: number) {
+  return done.has(`${weight} 32px ${stack}`) || !canLoad();
+}
+
 export async function loadFont(
   stack: string,
   weight: number,
@@ -69,7 +74,7 @@ export function useBundledFont(name: string, weight: number) {
   const stack = fontStack(name);
   const spec = `${weight} 32px ${stack}`;
   const [, bump] = useState(0);
-  const ready = done.has(spec) || !canLoad();
+  const ready = fontReady(stack, weight);
   useLayoutEffect(() => {
     if (ready) return;
     const handle = delayRender(`Loading font ${name} ${weight}`);

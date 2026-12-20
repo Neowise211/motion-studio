@@ -2,13 +2,12 @@
 import { useMemo, useRef } from 'react';
 import { AbsoluteFill } from 'remotion';
 import type { MotionComponentProps } from '../index';
-import { useBundledFont } from './fonts';
+import { fontReady, useBundledFont } from './fonts';
 import {
   AnnotationLayer,
   annotateConfig,
   annotatePhrases,
   findPhraseRanges,
-  fontReady,
   splitPhrases,
   usePhraseBoxes,
 } from './textLayout';
@@ -90,7 +89,14 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
   const listKey = annotateList.join('\u0000');
   // biome-ignore lint/correctness/useExhaustiveDependencies: listKey stands for annotateList
   const flatRanges = useMemo(() => findPhraseRanges(text, annotateList).flat(), [text, listKey]);
+  const stagger = Number(props.stagger ?? 5);
   const layoutKey = [
+    text,
+    mode,
+    // Measure moving words until the last one settles.
+    mode === 'words' ? Math.min(progress, Math.ceil(words.length * stagger + fps * 0.35)) : 0,
+    stagger,
+    fps,
     fontReady(stack, weight),
     stack,
     weight,
@@ -116,14 +122,11 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
                 key={word + i}
                 style={{
                   display: 'inline-block',
-                  opacity: Math.min(
-                    1,
-                    Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35)),
-                  ),
-                  transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35))))}px)`,
+                  opacity: Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))),
+                  transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * stagger) / Math.max(1, fps * 0.35))))}px)`,
                 }}
               >
-                {highlighted(word, groups, activeHighlight, color)}{' '}
+                {highlighted(word, groups, activeHighlight, color)}
               </span>
             ) : (
               <span key={word + i}>{word}</span>
@@ -133,6 +136,7 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
       {cursorVisible && (
         <span
           style={{
+            position: annotation ? 'absolute' : undefined,
             display: 'inline-block',
             width: Math.max(2, Number(props.fontSize ?? 64) * 0.045),
             height: '1.05em',
@@ -141,6 +145,11 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
             marginLeft: 4,
           }}
         />
+      )}
+      {annotation && visible < text.length && (
+        <span aria-hidden="true" style={{ visibility: 'hidden' }}>
+          {text.slice(visible)}
+        </span>
       )}
     </>
   );
@@ -154,6 +163,7 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
       }}
     >
       <div
+        ref={measureRef}
         style={{
           ...textStyle,
           textAlign: align,
@@ -163,17 +173,8 @@ export function TypeText({ frame, fps, width, height, props }: MotionComponentPr
           position: 'relative',
         }}
       >
-        {annotation ? (
-          <>
-            <div ref={measureRef} aria-hidden="true" style={{ visibility: 'hidden', whiteSpace: 'pre-wrap' }}>
-              {text || ' '}
-            </div>
-            <div style={{ position: 'absolute', left: 0, top: 0, right: 0 }}>{content}</div>
-            <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
-          </>
-        ) : (
-          content
-        )}
+        {content}
+        {annotation && <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />}
       </div>
     </AbsoluteFill>
   );
