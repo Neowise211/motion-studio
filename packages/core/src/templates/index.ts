@@ -5,18 +5,22 @@ import { appWindow } from './appWindow';
 import { avatar } from './avatar';
 import { avatarStack } from './avatarStack';
 import { background } from './background';
+import { calloutPin } from './calloutPin';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
+import { metricTicker } from './metricTicker';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
+import { ribbonBanner } from './ribbonBanner';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { splitCompare } from './splitCompare';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  metricTicker,
+  calloutPin,
+  splitCompare,
+  ribbonBanner,
 });
