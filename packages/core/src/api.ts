@@ -95,7 +95,11 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
     revision: z.number().int(),
     changedIds: z.array(z.string()),
   }),
-  z.object({ type: z.literal('proposal'), proposal: ProposalSchema }),
+  z.object({
+    type: z.literal('proposal'),
+    proposal: ProposalSchema,
+    removedIds: z.array(IdSchema).optional(),
+  }),
   z.object({ type: z.literal('chat.text'), runId: IdSchema, delta: z.string() }),
   z.object({ type: z.literal('chat.tool'), runId: IdSchema, name: z.string(), ok: z.boolean().optional() }),
   z.object({ type: z.literal('chat.proposal'), runId: IdSchema, proposalId: IdSchema }),

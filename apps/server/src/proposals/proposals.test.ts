@@ -2,9 +2,9 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId, type Project, type Proposal } from '@motion-studio/core';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../app';
-import { prune } from './persist';
+import { ProposalDisk, prune } from './persist';
 
 it('prepares generated previews without committing them, and invalidates pending peers on commit and undo', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'ms-proposals-'));
@@ -181,4 +181,80 @@ it('prunes the oldest non-pending proposals first and caps the count', () => {
   expect(prune(list, 1).map((p) => p.id)).toEqual(['prop_3']);
   const many = Array.from({ length: 80 }, (_, i) => make(i, 'pending'));
   expect(prune(many)).toHaveLength(50);
+});
+
+it('does not acknowledge or retain failed creates and rejections, and persists a successful retry', async () => {
+  const { dataDir, clean } = await setup();
+  const save = vi.spyOn(ProposalDisk.prototype, 'save');
+  let app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const projectId = project.id;
+    const url = `/api/projects/${projectId}/proposals`;
+    const id = await propose(app, projectId, 0);
+    const reject = () => app.inject({ method: 'POST', url: `${url}/${id}/reject` });
+    const list = async () => (await app.inject(url)).json().proposals;
+    const before = await list();
+    save.mockRejectedValueOnce(new Error('write failed')).mockRejectedValueOnce(new Error('write failed'));
+    const failed = await app.inject({
+      method: 'POST',
+      url,
+      payload: {
+        projectId,
+        expectedRevision: 0,
+        commands: rename,
+        requestId: newId('req'),
+        rationale: 'Another draft',
+      },
+    });
+    expect(failed.statusCode).toBe(500);
+    expect((await reject()).statusCode).toBe(500);
+    expect(await list()).toEqual(before);
+    await app.close();
+    app = await createApp({ dataDir });
+    expect(await list()).toEqual(before);
+    expect((await reject()).statusCode).toBe(200);
+    await app.close();
+    app = await createApp({ dataDir });
+    expect(await list()).toMatchObject([{ id, status: 'rejected' }]);
+    expect((await reject()).statusCode).toBe(409);
+  } finally {
+    save.mockRestore();
+    await app.close();
+    await clean();
+  }
+});
+
+it('saves one snapshot for a commit and retries a failed snapshot without losing the edit', async () => {
+  const { dataDir, clean } = await setup();
+  const save = vi.spyOn(ProposalDisk.prototype, 'save');
+  let app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'P', preset: '9:16' } })
+    ).json<{ project: Project }>();
+    const url = `/api/projects/${project.id}/proposals`;
+    const ids = await Promise.all(Array.from({ length: 4 }, () => propose(app, project.id, 0)));
+    save.mockClear().mockRejectedValueOnce(new Error('write failed'));
+    const apply = await app.inject({
+      method: 'POST',
+      url: `${url}/${ids[0]}/apply`,
+      payload: { requestId: newId('req'), expectedRevision: 0 },
+    });
+    expect(apply.statusCode).toBe(200);
+    expect(apply.json().project.name).toBe('Draft');
+    expect(save).toHaveBeenCalledTimes(1);
+    await app.close();
+    expect(save).toHaveBeenCalledTimes(2);
+    app = await createApp({ dataDir });
+    const { proposals } = (await app.inject(url)).json<{ proposals: Proposal[] }>();
+    expect(proposals).toHaveLength(4);
+    for (const p of proposals) expect(p.status).toBe(p.id === ids[0] ? 'applied' : 'stale');
+  } finally {
+    save.mockRestore();
+    await app.close();
+    await clean();
+  }
 });

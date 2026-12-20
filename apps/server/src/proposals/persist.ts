@@ -44,7 +44,6 @@ async function writeAtomic(path: string, data: string) {
 
 /** One `proposals.json` per project directory. Holds only validated `Proposal` records, never transcripts. */
 export class ProposalDisk {
-  private readonly queues = new Map<string, Promise<void>>();
   constructor(private readonly root: string) {}
 
   /** Every readable proposal on disk, oldest first. Corrupt files and invalid entries are skipped. */
@@ -61,10 +60,12 @@ export class ProposalDisk {
       try {
         const raw: unknown = JSON.parse(await readFile(join(this.root, entry.name, FILE), 'utf8'));
         if (!Array.isArray(raw)) continue;
+        const records: Proposal[] = [];
         for (const item of raw) {
           const parsed = ProposalSchema.safeParse(item);
-          if (parsed.success && parsed.data.projectId === entry.name) all.push(parsed.data);
+          if (parsed.success && parsed.data.projectId === entry.name) records.push(parsed.data);
         }
+        all.push(...prune(records));
       } catch {
         // missing or corrupt file: start with no proposals for this project
       }
@@ -72,19 +73,8 @@ export class ProposalDisk {
     return all.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  /** Writes are serialized per project; the latest snapshot wins. */
-  save(projectId: string, list: Proposal[]): Promise<void> {
-    if (!IdSchema.safeParse(projectId).success) return Promise.resolve();
-    const data = JSON.stringify(list);
-    const next = (this.queues.get(projectId) ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(() => writeAtomic(join(this.root, projectId, FILE), data))
-      .catch(() => undefined); // best effort: a failed save must not fail the edit
-    this.queues.set(projectId, next);
-    return next;
-  }
-
-  async flush() {
-    await Promise.all(this.queues.values());
+  async save(projectId: string, list: Proposal[]) {
+    IdSchema.parse(projectId);
+    await writeAtomic(join(this.root, projectId, FILE), JSON.stringify(list));
   }
 }

@@ -6,11 +6,11 @@ import {
   newId,
   type Proposal,
   ProposeInputSchema,
+  type Receipt,
   simulate,
   staleRevision,
 } from '@motion-studio/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { retainFinished } from '../agents/retention';
 import type { RouteModule, ServerContext } from '../context';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
@@ -27,8 +27,8 @@ type Scope = {
 };
 class Proposals {
   readonly items = new Map<string, Proposal>();
-  private readonly finished = retainFinished(this.items);
-  readonly applying = new Set<string>();
+  private readonly pending = new Map<string, Promise<void>>();
+  private readonly dirty = new Set<string>();
   readonly disk?: ProposalDisk;
   constructor(readonly ctx: ServerContext) {
     // Test doubles of the context may have no data directory: then proposals stay in memory.
@@ -40,32 +40,75 @@ class Proposals {
       if (this.items.has(p.id)) continue;
       this.items.set(p.id, p);
     }
-    for (const p of [...this.items.values()]) {
-      if (p.status !== 'pending') continue;
-      const state = await this.ctx.store.get(p.projectId);
-      if (!state) this.items.delete(p.id);
-      else if (state.project.revision !== p.baseRevision)
-        this.update(p, 'stale', staleRevision(p.baseRevision, state.project.revision));
+    for (const id of new Set([...this.items.values()].map((p) => p.projectId))) {
+      const state = await this.ctx.store.get(id);
+      if (state) await this.reconcile(id, state.project.revision);
+      else for (const p of this.list(id)) this.items.delete(p.id);
     }
   }
-  private persist(projectId: string) {
-    const list = prune([...this.items.values()].filter((p) => p.projectId === projectId));
-    const keep = new Set(list.map((p) => p.id));
-    for (const p of [...this.items.values()])
-      if (p.projectId === projectId && !keep.has(p.id)) this.items.delete(p.id);
-    void this.disk?.save(projectId, list);
+  // Serialize the entire read/modify/save operation, including competing apply and reject requests.
+  async run<T>(id: string, operation: () => Promise<T>) {
+    const task = Promise.resolve(this.pending.get(id)).then(operation);
+    const tail = task.then(
+      () => {},
+      () => {},
+    );
+    this.pending.set(id, tail);
+    try {
+      return await task;
+    } finally {
+      if (this.pending.get(id) === tail) this.pending.delete(id);
+    }
+  }
+  list(id: string) {
+    return [...this.items.values()].filter((p) => p.projectId === id);
   }
   read(projectId: string, id: string) {
     const p = this.items.get(id);
     return p?.projectId === projectId ? p : undefined;
   }
-  update(p: Proposal, status: Proposal['status'], error?: EditError) {
-    const proposal = { ...p, status, error };
-    this.items.set(p.id, proposal);
-    if (status !== 'pending') this.finished(p.id);
-    this.persist(p.projectId);
-    this.ctx.publish(p.projectId, { type: 'proposal', proposal });
+  async save(proposal: Proposal) {
+    const id = proposal.projectId;
+    const current = this.list(id);
+    const next = prune(
+      this.items.has(proposal.id)
+        ? current.map((p) => (p.id === proposal.id ? proposal : p))
+        : [...current, proposal],
+    );
+    await this.disk?.save(id, next);
+    this.dirty.delete(id);
+    const keep = new Set(next.map((p) => p.id));
+    const removedIds = current.filter((p) => !keep.has(p.id)).map((p) => p.id);
+    for (const key of removedIds) this.items.delete(key);
+    this.items.set(proposal.id, proposal);
+    this.ctx.publish(id, { type: 'proposal', proposal, removedIds });
     return proposal;
+  }
+  // The project is already durable. Invalidate all peers immediately and write one snapshot.
+  async reconcile(id: string, revision: number, origin?: Receipt['origin']) {
+    const changed = this.list(id).filter(
+      (p) => p.status === 'pending' && (origin ? p.baseRevision < revision : p.baseRevision !== revision),
+    );
+    if (!changed.length) return;
+    for (const p of changed) {
+      const proposal: Proposal =
+        origin?.kind === 'agent' && origin.proposalId === p.id
+          ? { ...p, status: 'applied' }
+          : { ...p, status: 'stale', error: staleRevision(p.baseRevision, revision) };
+      this.items.set(p.id, proposal);
+      this.ctx.publish(id, { type: 'proposal', proposal });
+    }
+    try {
+      await this.disk?.save(id, this.list(id));
+      this.dirty.delete(id);
+    } catch {
+      // Retry on the next successful snapshot or close. Restart also checks the durable revision.
+      this.dirty.add(id);
+    }
+  }
+  async flush() {
+    await Promise.all(this.pending.values());
+    for (const id of this.dirty) await this.disk?.save(id, this.list(id));
   }
   async create(
     raw: unknown,
@@ -86,32 +129,36 @@ class Proposals {
       };
     }
     const { commands, rationale, expectedRevision: baseRevision } = parsed.data;
-    const state = await this.ctx.store.get(projectId);
-    signal.throwIfAborted();
-    if (!state) return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown project.' } };
-    if (state.project.revision !== baseRevision)
-      return { ok: false, error: staleRevision(baseRevision, state.project.revision) };
-    const prepared = await this.ctx.prepare(commands);
-    if (!prepared.ok) return prepared;
-    const sim = simulate(state.project, commands, prepared.value);
-    if (!sim.ok) return sim;
-    const proposal = this.update(
-      {
-        id: newId('prop'),
-        projectId,
-        provider: scope?.provider ?? 'mcp',
-        runId: scope?.runId,
-        rationale,
-        baseRevision,
-        commands,
-        status: 'pending',
-        changedIds: sim.value.changedIds,
-        createdAt: new Date().toISOString(),
-      },
-      'pending',
-    );
-    scope?.created(proposal.id);
-    return { ok: true, proposal };
+    return this.run<ToolOutputs['edit_propose']>(projectId, async () => {
+      const state = await this.ctx.store.get(projectId);
+      signal.throwIfAborted();
+      if (!state) return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown project.' } };
+      if (state.project.revision !== baseRevision)
+        return { ok: false, error: staleRevision(baseRevision, state.project.revision) };
+      const prepared = await this.ctx.prepare(commands);
+      if (!prepared.ok) return prepared;
+      const sim = simulate(state.project, commands, prepared.value);
+      if (!sim.ok) return sim;
+      let proposal: Proposal;
+      try {
+        proposal = await this.save({
+          id: newId('prop'),
+          projectId,
+          provider: scope?.provider ?? 'mcp',
+          runId: scope?.runId,
+          rationale,
+          baseRevision,
+          commands,
+          status: 'pending',
+          changedIds: sim.value.changedIds,
+          createdAt: new Date().toISOString(),
+        });
+      } catch {
+        return { ok: false, error: { code: 'INTERNAL', message: 'Could not save proposal.' } };
+      }
+      scope?.created(proposal.id);
+      return { ok: true, proposal };
+    });
   }
 }
 const registries = new WeakMap<ServerContext, Proposals>();
@@ -156,25 +203,22 @@ export const registerProposals: RouteModule = async (app, ctx) => {
   const service = registry(ctx);
   await service.load();
   const unsubscribe = ctx.store.onChange((projectId, receipt) => {
-    for (const p of service.items.values()) {
-      if (p.projectId !== projectId || p.status !== 'pending' || p.baseRevision >= receipt.revision) continue;
-      if (receipt.origin.kind === 'agent' && receipt.origin.proposalId === p.id && service.applying.has(p.id))
-        service.update(p, 'applied');
-      else service.update(p, 'stale', staleRevision(p.baseRevision, receipt.revision));
-    }
+    void service.run(projectId, () => service.reconcile(projectId, receipt.revision, receipt.origin));
   });
   app.addHook('onClose', async () => {
     unsubscribe();
-    await service.disk?.flush();
+    await service.flush();
   });
   const path = '/api/projects/:projectId/proposals';
   app.post<{ Params: Params }>(path, async (req, reply) => {
     const result = await service.create(req.body, req.params.projectId, new AbortController().signal);
     if (result.ok) return { proposal: result.proposal };
-    return reply.code(result.error.code === 'STALE_REVISION' ? 409 : 422).send({ error: result.error });
+    return reply
+      .code(result.error.code === 'INTERNAL' ? 500 : result.error.code === 'STALE_REVISION' ? 409 : 422)
+      .send({ error: result.error });
   });
   app.get<{ Params: Params }>(path, async (req) => ({
-    proposals: [...service.items.values()].filter((p) => p.projectId === req.params.projectId).reverse(),
+    proposals: service.list(req.params.projectId).reverse(),
   }));
   for (const action of ['candidate', 'apply', 'reject']) {
     app.route<{ Params: Params }>({
@@ -182,32 +226,32 @@ export const registerProposals: RouteModule = async (app, ctx) => {
       url: `${path}/:proposalId/${action}`,
       async handler(req, reply) {
         const { projectId, proposalId } = req.params;
-        const state = await ctx.store.get(projectId);
-        const p = service.read(projectId, proposalId);
-        if (!state || !p) return failure(reply, 404, 'NOT_FOUND', 'Unknown project or proposal.');
-        const { revision } = state.project;
-        if (p.status === 'stale' || (p.status === 'pending' && revision !== p.baseRevision)) {
-          const error = staleRevision(p.baseRevision, revision);
-          if (p.status === 'pending') service.update(p, 'stale', error);
-          return reply.code(409).send({ error });
-        }
-        if (p.status !== 'pending' || service.applying.has(p.id))
-          return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'This proposal is no longer pending.');
-        if (action === 'reject') return { proposal: service.update(p, 'rejected') };
-        const prepared = await ctx.prepare(p.commands);
-        if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
-        if (action === 'candidate') {
-          const sim = simulate(state.project, p.commands, prepared.value);
-          if (!sim.ok) return reply.code(422).send({ error: sim.error });
-          return { project: sim.value.project, baseRevision: p.baseRevision };
-        }
-        const body = ApplyProposalBodySchema.safeParse(req.body);
-        if (!body.success)
-          return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
-        if (body.data.expectedRevision !== revision)
-          return reply.code(409).send({ error: staleRevision(body.data.expectedRevision, revision) });
-        service.applying.add(p.id);
-        try {
+        return service.run(projectId, async () => {
+          const state = await ctx.store.get(projectId);
+          const p = service.read(projectId, proposalId);
+          if (!state || !p) return failure(reply, 404, 'NOT_FOUND', 'Unknown project or proposal.');
+          const { revision } = state.project;
+          if (p.status === 'stale' || (p.status === 'pending' && revision !== p.baseRevision)) {
+            const error = staleRevision(p.baseRevision, revision);
+            await service.reconcile(projectId, revision);
+            return reply.code(409).send({ error });
+          }
+          if (p.status !== 'pending')
+            return failure(reply, 409, 'PROPOSAL_NOT_PENDING', 'This proposal is no longer pending.');
+          if (action === 'reject') return { proposal: await service.save({ ...p, status: 'rejected' }) };
+          const prepared = await ctx.prepare(p.commands);
+          if (!prepared.ok) return reply.code(422).send({ error: prepared.error });
+          if (action === 'candidate') {
+            const sim = simulate(state.project, p.commands, prepared.value);
+            if (!sim.ok) return reply.code(422).send({ error: sim.error });
+            return { project: sim.value.project, baseRevision: p.baseRevision };
+          }
+          const body = ApplyProposalBodySchema.safeParse(req.body);
+          if (!body.success)
+            return failure(reply, 422, 'INVALID_INPUT', 'Supply a request id and expected revision.');
+          if (body.data.expectedRevision !== revision)
+            return reply.code(409).send({ error: staleRevision(body.data.expectedRevision, revision) });
+
           const result = await ctx.store.commit(
             projectId,
             { projectId, ...body.data, commands: p.commands, label: p.rationale.slice(0, 100) },
@@ -215,13 +259,12 @@ export const registerProposals: RouteModule = async (app, ctx) => {
             prepared.value,
           );
           if (!result.ok) {
-            if (result.error.code === 'STALE_REVISION' && service.items.get(p.id)?.status === 'pending')
-              service.update(p, 'stale', result.error);
             return reply
               .code(result.error.code === 'STALE_REVISION' ? 409 : 422)
               .send({ error: result.error });
           }
           const { receipt, state: after } = result.value;
+          await service.reconcile(projectId, receipt.revision, receipt.origin);
           return {
             proposal: service.read(projectId, p.id),
             receipt,
@@ -229,9 +272,7 @@ export const registerProposals: RouteModule = async (app, ctx) => {
             canUndo: !!after.past.length,
             canRedo: !!after.future.length,
           };
-        } finally {
-          service.applying.delete(p.id);
-        }
+        });
       },
     });
   }
