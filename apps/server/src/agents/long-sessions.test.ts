@@ -46,12 +46,14 @@ async function chat(prompt: string) {
   });
   expect(started.statusCode).toBe(200);
   const { runId } = started.json();
-  for (let i = 0; i < 200; i++) {
-    const run = (await app.inject(`${path()}/chat/${runId}`)).json();
-    if (run.status !== 'running') return run;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error('chat did not finish');
+  return vi.waitFor(
+    async () => {
+      const run = (await app.inject(`${path()}/chat/${runId}`)).json();
+      expect(run.status).not.toBe('running');
+      return run;
+    },
+    { timeout: 12_000, interval: 25 },
+  );
 }
 function addClip(start: number, id = newId('clip')) {
   return {

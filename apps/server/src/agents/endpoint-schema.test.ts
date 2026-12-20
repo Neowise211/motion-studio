@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MAX_STEPS } from '@motion-studio/agents';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 
 type Request = { tools?: { function: { name: string; parameters: unknown } }[]; messages: unknown[] };
@@ -88,11 +88,14 @@ async function runChat(rounds: number) {
         payload: { provider: 'openai-compatible', prompt: 'Look at the timeline.' },
       })
     ).json();
-    let run = { status: 'running', error: '' };
-    for (let i = 0; i < 400 && run.status === 'running'; i++) {
-      await new Promise((r) => setTimeout(r, 25));
-      run = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
-    }
+    const run = await vi.waitFor(
+      async () => {
+        const current = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
+        expect(current.status).not.toBe('running');
+        return current as { status: string; error: string };
+      },
+      { timeout: 10_000, interval: 25 },
+    );
     return { run, requests: endpoint.requests };
   } finally {
     await app.close();

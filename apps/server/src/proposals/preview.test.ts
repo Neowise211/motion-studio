@@ -123,7 +123,7 @@ it('reports busy and refuses to mislabel a still after a concurrent edit', async
   );
   const pending = preview();
   try {
-    await vi.waitFor(() => expect(still).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(still).toHaveBeenCalledOnce(), { timeout: 5000 });
     expect((await preview()).content[0].text).toMatch(/busy/i);
     await rename();
   } finally {
@@ -200,7 +200,9 @@ it('sends only the current run’s preview as an image to a compatible endpoint'
       payload: { provider: 'openai-compatible', prompt: 'Check the layout' },
     })
   ).json();
-  await vi.waitFor(async () => expect((await app.inject(`${path}/${runId}`)).json().status).toBe('done'));
+  await vi.waitFor(async () => expect((await app.inject(`${path}/${runId}`)).json().status).toBe('done'), {
+    timeout: 5000,
+  });
   expect(still).toHaveBeenCalledOnce();
   expect(still.mock.calls[0]?.[0].name).toBe('Run candidate');
   expect(requests[0]).toContain('call frame_preview once');

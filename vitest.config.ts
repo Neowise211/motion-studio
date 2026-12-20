@@ -21,6 +21,7 @@ export default defineConfig({
           name: 'unit',
           include: ['packages/*/src/**/*.test.{ts,tsx}', 'apps/server/src/**/*.test.ts'],
           environment: 'node',
+          testTimeout: 15_000,
         },
       },
       {

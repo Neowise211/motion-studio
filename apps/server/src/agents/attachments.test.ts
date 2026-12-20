@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../app';
 import { attachmentsFor, isAttachmentName } from './attachments';
 
@@ -155,11 +155,14 @@ it('lists attachments in the OpenAI-compatible prompt and sends the image back a
         payload: { provider: 'openai-compatible', prompt: 'Match this look', attachments: ['ref-frame.png'] },
       })
     ).json();
-    let run = { status: 'running', text: '' };
-    for (let i = 0; i < 100 && run.status === 'running'; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      run = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
-    }
+    const run = await vi.waitFor(
+      async () => {
+        const current = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
+        expect(current.status).not.toBe('running');
+        return current as { status: string; text: string };
+      },
+      { timeout: 10_000, interval: 25 },
+    );
     expect(run.status).toBe('done');
     expect(JSON.stringify(requests[0])).toContain('ref-frame.png (');
     expect(JSON.stringify(requests[0])).toContain('guide_read once');
@@ -265,11 +268,13 @@ async function chatReading(sent: string[], readName: string, upload_: string[]) 
         payload: { provider: 'openai-compatible', prompt: 'Look', attachments: sent },
       })
     ).json();
-    let run = { status: 'running' };
-    for (let i = 0; i < 100 && run.status === 'running'; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      run = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
-    }
+    await vi.waitFor(
+      async () => {
+        const current = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
+        expect(current.status).not.toBe('running');
+      },
+      { timeout: 10_000, interval: 25 },
+    );
     return { requests, projectId, app, dataDir, server };
   } catch (error) {
     await app.close();

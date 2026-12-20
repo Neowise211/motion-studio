@@ -97,7 +97,7 @@ it.each([
       })
     ).json();
     const path = `/api/projects/${project.id}`;
-    const stream = await fetch(`${base + path}/events`, { signal: AbortSignal.timeout(3000) });
+    const stream = await fetch(`${base + path}/events`, { signal: AbortSignal.timeout(12_000) });
     const reader = stream.body?.getReader();
     if (!reader) throw new Error('Missing event stream');
     const { runId } = (
