@@ -1,13 +1,16 @@
 // Chat reference images. Stored under <dataDir>/projects/<id>/attachments (never project assets, never git) and
 // served to agents through the `attachment_read` tool, scaled to at most 1280 px. Owner: lane FX10.
 import { spawn } from 'node:child_process';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ToolError, type ToolOutputs } from '@motion-studio/agents';
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_PROJECT = 40;
 export const MAX_SIDE = 1280;
+/** Uploads that were never sent with a message are deleted after this long (checked on upload and send). */
+export const UNSENT_TTL_MS = 60 * 60 * 1000;
+const SENT_FILE = '.sent.json';
 
 const TYPES: Record<string, string> = {
   'image/png': 'png',
@@ -103,6 +106,7 @@ export class Attachments {
     if (!mime) throw new ToolError('Attach a PNG, JPEG, WebP or GIF image.');
     const dir = this.dir(projectId);
     await mkdir(dir, { recursive: true, mode: 0o700 });
+    await this.sweep(projectId);
     const existing = new Set(await readdir(dir));
     if (existing.size >= MAX_ATTACHMENTS_PER_PROJECT)
       throw new ToolError('Too many attachments for this project.');
@@ -114,6 +118,53 @@ export class Attachments {
       throw new ToolError('Could not name this image. Rename the file and try again.');
     await writeFile(join(dir, name), bytes, { mode: 0o600, flag: 'wx' });
     return { name, size: bytes.length };
+  }
+
+  private async sentSet(projectId: string): Promise<Set<string>> {
+    try {
+      return new Set(JSON.parse(await readFile(join(this.dir(projectId), SENT_FILE), 'utf8')) as string[]);
+    } catch {
+      return new Set();
+    }
+  }
+
+  /** Record that these images were sent with a chat message. Only sent images survive cleanup. */
+  async markSent(projectId: string, names: readonly string[]) {
+    if (!names.length) return;
+    const sent = await this.sentSet(projectId);
+    for (const name of names) sent.add(name);
+    await writeFile(join(this.dir(projectId), SENT_FILE), JSON.stringify([...sent]), { mode: 0o600 });
+  }
+
+  /** Delete an upload the user removed before sending. Sent images are kept. Returns whether a file was removed. */
+  async remove(projectId: string, name: string): Promise<boolean> {
+    if (!isAttachmentName(name) || (await this.sentSet(projectId)).has(name)) return false;
+    try {
+      await rm(join(this.dir(projectId), name));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Delete unsent uploads older than `ttlMs`. */
+  async sweep(projectId: string, ttlMs = UNSENT_TTL_MS, now = Date.now()) {
+    let names: string[];
+    try {
+      names = await readdir(this.dir(projectId));
+    } catch {
+      return;
+    }
+    const sent = await this.sentSet(projectId);
+    for (const name of names) {
+      if (!isAttachmentName(name) || sent.has(name)) continue;
+      try {
+        const file = join(this.dir(projectId), name);
+        if (now - (await stat(file)).mtimeMs > ttlMs) await rm(file);
+      } catch {
+        /* already gone */
+      }
+    }
   }
 
   async info(projectId: string, names: readonly string[]): Promise<{ name: string; size: number }[]> {

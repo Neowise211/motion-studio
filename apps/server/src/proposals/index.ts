@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
-import { type ProviderId, projectTools, type ToolOutputs } from '@motion-studio/agents';
+import { type ProviderId, projectTools, ToolError, type ToolOutputs } from '@motion-studio/agents';
 import {
   type AnyCommand,
   ApplyProposalBodySchema,
@@ -30,6 +30,8 @@ type Scope = {
   provider: ProviderId;
   signal: AbortSignal;
   created: (id: string) => void;
+  /** Images the user sent with this message. A run can read only these; absent means none. */
+  attachments?: readonly string[];
 };
 class Proposals {
   readonly items = new Map<string, Proposal>();
@@ -209,7 +211,15 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
         };
       },
       ...(typeof ctx.dataDir === 'string'
-        ? { attachment: (projectId, name) => attachmentsFor(ctx.dataDir).read(projectId, name) }
+        ? {
+            attachment: (projectId, name) => {
+              // Run-scoped ports (chat agents, their MCP grants) see only what was sent with the message.
+              // The unscoped operator port keeps project-wide access.
+              if (scope && !(scope.attachments ?? []).includes(name))
+                throw new ToolError('Unknown attachment name. Use a name from the prompt.');
+              return attachmentsFor(ctx.dataDir).read(projectId, name);
+            },
+          }
         : {}),
       propose: (input, signal) =>
         service.create(

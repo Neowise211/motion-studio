@@ -173,6 +173,8 @@ function Chat({ projectId }: { projectId: string }) {
   }
   function drop(item: Attached) {
     URL.revokeObjectURL(item.preview);
+    // Delete the stored draft so no agent can read it later.
+    void fetch(`${root}/attachments/${encodeURIComponent(item.name)}`, { method: 'DELETE' }).catch(() => {});
     setFiles((f) => f.filter((x) => x !== item));
   }
   async function send(prompt: string) {

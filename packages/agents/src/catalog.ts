@@ -10,8 +10,10 @@ import {
   type Field,
   type Fields,
   TEMPLATE_CATALOG,
+  TransitionOptionsSchema,
   TransitionSchema,
 } from '@motion-studio/core';
+import { z } from 'zod';
 
 export type CatalogSearchInput = {
   projectId: string;
@@ -151,19 +153,33 @@ function full(e: Entry) {
 
 /** Transition kinds and options, read from `TransitionSchema` so new kinds and options show up on their own. */
 export function transitionReference() {
-  const shape = TransitionSchema.shape as Record<string, { options?: unknown; description?: string }>;
+  const shape = TransitionSchema.shape as Record<string, { options?: unknown }>;
   const kinds = (shape.kind?.options as string[] | undefined) ?? [];
-  const base = new Set(['id', 'left', 'right', 'frames', 'kind']);
-  const options = Object.keys(shape).filter((k) => !base.has(k));
+  const base = new Set(['id', 'left', 'right', 'frames', 'kind', 'options']);
+  const extra = Object.keys(shape).filter((k) => !base.has(k));
+  // `options` is an optional object; describe each of its keys (type, allowed values, range).
+  const json = z.toJSONSchema(TransitionOptionsSchema, { io: 'input' }) as {
+    properties?: Record<
+      string,
+      { type?: string; enum?: string[]; minimum?: number; maximum?: number; pattern?: string }
+    >;
+  };
+  const options = Object.fromEntries(
+    Object.entries(json.properties ?? {}).map(([key, p]) => {
+      const spec: Record<string, unknown> = { type: p.type };
+      if (p.enum) spec.values = p.enum;
+      if (p.minimum !== undefined) spec.min = p.minimum;
+      if (p.maximum !== undefined) spec.max = p.maximum;
+      if (p.pattern) spec.format = 'hex colour like #rrggbb';
+      return [key, spec];
+    }),
+  );
+  for (const k of extra) options[k] = { type: 'see schema' };
   return {
     kinds,
-    options: options.length
-      ? Object.fromEntries(
-          options.map((k) => [k, String((shape[k] as { description?: string }).description ?? 'optional')]),
-        )
-      : 'none yet',
+    options: Object.keys(options).length ? options : 'none yet',
     usage:
-      'transition.set {transition:{id:"trn_<uuid>",left:<clipId>,right:<clipId>,frames:N>=2,kind}}. The two clips must be adjacent on one track and overlap by exactly N frames.',
+      'transition.set {transition:{id:"trn_<uuid>",left:<clipId>,right:<clipId>,frames:N>=2,kind,options?:{...}}}. Every option is optional. The two clips must be adjacent on one track and overlap by exactly N frames.',
   };
 }
 

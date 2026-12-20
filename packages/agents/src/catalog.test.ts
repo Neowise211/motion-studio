@@ -48,6 +48,11 @@ it('stays compact for broad searches, pages under the size limit and reads refer
     expect.arrayContaining(['fade', 'wipe', 'slide', 'wave', 'iris']),
   );
   expect(reference.easings.names).toEqual(expect.arrayContaining(['linear', 'easeInOut']));
+  expect(reference.transitions.options).toMatchObject({
+    direction: { values: ['left', 'right', 'up', 'down'] },
+    edgeWidth: { min: 0, max: 400 },
+    easing: { values: expect.arrayContaining(['easeInOut']) },
+  });
   expect(Object.keys(reference.keyframeChannels)).toContain('opacity');
   expect(reference.rules.join(' ')).toMatch(/overlap/);
   for (const n of [1, 2])

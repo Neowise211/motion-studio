@@ -213,3 +213,134 @@ it('rejects traversal and non-canonical names in the reader', async () => {
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+/** Runs a chat against a fake endpoint whose model immediately asks to read `readName`. Returns what it got back. */
+async function chatReading(sent: string[], readName: string, upload_: string[]) {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-scope-'));
+  const requests: string[] = [];
+  let projectId = '';
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+    });
+    req.on('end', () => {
+      requests.push(body);
+      const chunk = (delta: object, finish: string | null) =>
+        `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: 'test', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      const call = {
+        index: 0,
+        id: 'call_1',
+        type: 'function',
+        function: { name: 'attachment_read', arguments: JSON.stringify({ projectId, name: readName }) },
+      };
+      const events =
+        requests.length === 1
+          ? chunk({ role: 'assistant', tool_calls: [call] }, null) + chunk({}, 'tool_calls')
+          : chunk({ role: 'assistant', content: 'ok' }, null) + chunk({}, 'stop');
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`${events}data: [DONE]\n\n`);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  const app = await createApp({ dataDir, agents: { openai: { baseURL, model: 'test' } } });
+  try {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    projectId = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Scope', preset: '9:16' } })
+    ).json().project.id;
+    for (const name of upload_) {
+      const r = await app.inject({
+        method: 'POST',
+        url: `/api/projects/${projectId}/attachments?name=${name}`,
+        headers: { 'content-type': 'image/png' },
+        payload: png(32, 32),
+      });
+      expect(r.statusCode).toBe(200);
+    }
+    const { runId } = (
+      await app.inject({
+        method: 'POST',
+        url: `/api/projects/${projectId}/chat`,
+        payload: { provider: 'openai-compatible', prompt: 'Look', attachments: sent },
+      })
+    ).json();
+    let run = { status: 'running' };
+    for (let i = 0; i < 100 && run.status === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      run = (await app.inject(`/api/projects/${projectId}/chat/${runId}`)).json();
+    }
+    return { requests, projectId, app, dataDir, server };
+  } catch (error) {
+    await app.close();
+    server.close();
+    throw error;
+  }
+}
+async function done(r: Awaited<ReturnType<typeof chatReading>>) {
+  await r.app.close();
+  r.server.closeAllConnections();
+  r.server.close();
+  await rm(r.dataDir, { recursive: true, force: true });
+}
+
+it('does not let an agent read a draft image that was uploaded but not sent', async () => {
+  const r = await chatReading([], '_ref.png', ['_ref.png']);
+  try {
+    expect(r.requests[0]).not.toContain('_ref.png (');
+    expect(r.requests[1]).not.toContain('image_url');
+    expect(r.requests[1]).toContain('Unknown attachment name');
+  } finally {
+    await done(r);
+  }
+});
+
+it('lets an agent read only the image selected for this message, not another upload', async () => {
+  const other = await chatReading(['a.png'], 'b.png', ['a.png', 'b.png']);
+  try {
+    expect(other.requests[1]).not.toContain('image_url');
+  } finally {
+    await done(other);
+  }
+  const same = await chatReading(['a.png'], 'a.png', ['a.png', 'b.png']);
+  try {
+    expect(same.requests[1]).toContain('image_url');
+  } finally {
+    await done(same);
+  }
+});
+
+it('deletes a removed draft, keeps sent images, and sweeps stale unsent uploads', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-sweep-'));
+  try {
+    const store = attachmentsFor(dataDir);
+    const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((n) => store.save('prj_sweep', n, png(8, 8))));
+    await store.markSent('prj_sweep', [a?.name ?? '']);
+    expect(await store.remove('prj_sweep', a?.name ?? '')).toBe(false); // sent: kept
+    expect(await store.remove('prj_sweep', b?.name ?? '')).toBe(true); // removed draft
+    expect(await store.remove('prj_sweep', b?.name ?? '')).toBe(false);
+    await store.sweep('prj_sweep', 1000, Date.now() + 2000);
+    const left = await readdir(join(dataDir, 'projects', 'prj_sweep', 'attachments'));
+    expect(left.filter((n) => n.endsWith('.png'))).toEqual([a?.name]); // c was unsent and stale
+    expect(c?.name).toBe('c.png');
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('exposes DELETE for drafts over HTTP', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-del-'));
+  const app = await createApp({ dataDir });
+  try {
+    const { project } = (
+      await app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'Del', preset: '16:9' } })
+    ).json();
+    const up = await upload(app, project.id, png(8, 8));
+    const url = `/api/projects/${project.id}/attachments/${up.json().name}`;
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(404);
+  } finally {
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});

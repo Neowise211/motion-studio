@@ -87,6 +87,18 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       },
     );
   });
+  // The user removed a draft image before sending: delete it so no agent can read it.
+  app.delete<{ Params: { projectId: string; name: string } }>(
+    '/api/projects/:projectId/attachments/:name',
+    async (req, reply) => {
+      if (!(await ctx.store.get(req.params.projectId)))
+        return failure(reply, 404, 'NOT_FOUND', 'Unknown project.');
+      const removed = await attachments.remove(req.params.projectId, req.params.name);
+      return removed
+        ? { removed: true }
+        : failure(reply, 404, 'NOT_FOUND', 'No unsent attachment with this name.');
+    },
+  );
   app.get('/api/agents', async () => ({
     agents: await Promise.all(
       adapters.map(async (a) => ({ id: a.id, label: a.label, ...(await a.probe()) })),
@@ -103,6 +115,11 @@ export const registerAgents: RouteModule = async (app, ctx) => {
     const attached = await attachments.info(projectId, parsed.data.attachments ?? []);
     const adapter = adapters.find((a) => a.id === provider);
     if (!adapter) return failure(reply, 422, 'INVALID_INPUT', 'Unknown agent.');
+    await attachments.markSent(
+      projectId,
+      attached.map((a) => a.name),
+    );
+    await attachments.sweep(projectId);
     const runId = newId('run');
     const run: Run = { runId, status: 'running', text: '', proposalIds: [] };
     const controller = new AbortController();
@@ -127,6 +144,7 @@ export const registerAgents: RouteModule = async (app, ctx) => {
       provider,
       runId,
       signal,
+      attachments: attached.map((a) => a.name),
       created(proposalId) {
         run.proposalIds.push(proposalId);
         publish({ type: 'chat.proposal', runId, proposalId });
