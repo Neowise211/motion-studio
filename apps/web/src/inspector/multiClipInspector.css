@@ -1,0 +1,134 @@
+.ms-multi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ms-multi-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ms-multi-note {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.ms-multi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.ms-multi-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+.ms-multi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ms-multi-btn svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.ms-multi-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ms-multi-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  color: var(--accent);
+}
+.ms-multi-full {
+  margin-top: 6px;
+}
+.ms-multi-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #101428;
+  font-weight: 600;
+}
+.ms-multi-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ms-multi-stagger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+.ms-multi-stagger-row label {
+  display: grid;
+  gap: 4px;
+}
+.ms-multi-stagger-row .ms-multi-btn {
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 10px;
+}
+.ms-multi-batch-list {
+  display: grid;
+  gap: 12px;
+}
+.ms-multi-batch-row {
+  display: grid;
+  gap: 6px;
+}
+.ms-multi-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ms-multi-batch-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 68px auto;
+  align-items: center;
+  gap: 6px;
+}
+.ms-multi-batch-controls input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.ms-multi-batch-controls .ms-multi-btn {
+  width: auto;
+  padding-inline: 10px;
+}
+.ms-multi-btn:hover:enabled {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.ms-multi-btn:hover:enabled svg {
+  color: var(--accent);
+}
+.ms-multi-primary:hover:enabled {
+  background: #b0bcff;
+  border-color: #b0bcff;
+}
