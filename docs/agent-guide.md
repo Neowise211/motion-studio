@@ -5,19 +5,69 @@ How to build a video in Motion Studio through the tools. Read this once (`guide_
 ## Workflow
 
 1. `timeline_summary` for the revision and track ids. Use that revision as `expectedRevision`.
-2. `catalog_search {projectId, query}` for the looks you need. Search by what you want to see ("glitch", "avatar", "pointer"), then ask again with `ids` for full fields and examples.
-3. `edit_propose` one batch per scene (or two). 1-100 commands, a short rationale, a fresh `req_<uuid>` requestId.
-4. `frame_preview` with the returned proposalId at a frame inside each edited clip. Look at it. Fix and re-propose if text is cut off, overlaps or is unreadable.
-5. Read errors: they name the clip, the prop, what you gave and what is allowed. Repair and propose again.
+2. Check **Visual taste defaults (16:9 & 9:16)**, **Pacing and rhythm**, and **Template-first workflow** before planning scenes.
+3. `catalog_search {projectId, query}` for the looks you need. Search by what you want to see ("glitch", "avatar", "pointer"), then ask again with `ids` for full fields and examples.
+4. `edit_propose` one batch per scene (or two). 1-100 commands, a short rationale, a fresh `req_<uuid>` requestId.
+5. Run the **Mandatory visual self-critique playbook**: inspect static audit checks and `frame_preview` (or `visual_critique`) at scale 1 on key beats across at least 2-3 polish passes before finishing.
+6. Read errors: they name the clip, the prop, what you gave and what is allowed. Repair and propose again.
 
 Only the user applies proposals. You cannot export or undo.
 
+## Visual taste defaults (16:9 & 9:16)
+
+Pro motion design starts bold, airy, and readable on a phone screen. Use these defaults unless the user asks for something else:
+
+- **Minimum type sizes** (on a 1920px-wide 16:9 frame or 1080px-wide 9:16 frame, scaled proportionally for other presets):
+  - Hero headline: **96–112 px** (weight 500–700, tight display tracking).
+  - Subhead / secondary line: **64–76 px**.
+  - UI copy / body / captions: **30–38 px** (never ship sub-24 px body copy on a full frame).
+- **Safe areas & generous margins**:
+  - **16:9 (1920×1080)**: keep primary text and controls at least **96 px** from left/right edges and **72 px** from top/bottom edges.
+  - **9:16 (1080×1920)**: keep primary text and controls at least **72 px** from left/right edges, **160 px** from the top, and **260 px** from the bottom so mobile player chrome and captions never cover content.
+- **Depth & elevation shadows**: separate foreground cards and UI panels with soft, layered elevation shadows, subtle surface tint shifts, and generous internal padding rather than harsh 1 px outlines on every box.
+- **High WCAG contrast**: aim for **>= 4.5:1** contrast for body and UI copy (**>= 3:1** for large display type). Place a dark/light scrim or solid surface behind text over gradients, footage, or procedural art.
+- **Avoid cramped flat boxes**: leave generous negative space, keep one clear focal point per beat, and cap text density so every frame reads cleanly at a glance.
+
+## Mandatory visual self-critique playbook
+
+Never declare a video done after a single blind proposal. Treat polish as an explicit loop:
+
+1. **Static audit**: run `project_audit` (when available) to catch tiny text, low contrast, dead static stretches, missing transitions, or camera layer-order bugs (a `camera` clip placed below the layers it should move).
+2. **Visual critique & key-beat inspection**: run `visual_critique` (when available) or `frame_preview` at `scale: 1` on key beats—opening hook, mid-scene UI/detail peak, transition seams, and closing frame. When available, inspect contact sheets and compare against any user-attached references (`attachment_read`).
+3. **Iterate for at least 2–3 polish passes**: fix every issue you spot, re-propose focused patches, and re-preview the changed frames before reporting done.
+
+On every pass, verify:
+
+- **Mobile thumbnail scale**: headlines and key shapes remain clearly readable when scaled down small.
+- **Clean safe margins**: zero text, badges, or UI elements crowded against frame edges or 9:16 safe-zone overlays.
+- **Energetic motion curves**: prefer expressive curves (`backOut`, `easeInOut`, `elasticOut`) for entrances, camera zooms, and highlights; avoid flat `linear` motion for hero elements.
+- **Smooth transitions**: intentional transitions between scenes with exact frame overlap matching `transition.set` `frames`.
+- **Zero overlap or clipping**: no colliding lines, truncated labels, cut-off shadows, or misaligned top-left-anchored templates.
+
+## Template-first workflow
+
+Build scenes by composing modular library templates instead of dumping an entire video into one monolithic `generated` TSX clip:
+
+1. Search `catalog_search` first (try two different descriptive queries if the first misses) for rich UI mockups, procedural art, kinetic typography, transitions, and motion presets.
+2. Fetch full schemas and ready `clip.add` examples with `catalog_search {projectId, ids: [...]}` before proposing.
+3. Layer complementary templates on separate tracks (background, text, UI, pointer/annotation, camera, audio) so each beat stays editable, consistent between preview and export, and visually rich.
+4. Fall back to `generated` TSX only for custom visuals no template combination can express.
+
+## Pacing and rhythm
+
+Keep energy moving while giving every idea enough time to land:
+
+- **Beat length**: target **1.5–3.5 s** (**45–105 frames** at 30 fps) per visual beat. Shorter reads feel frantic; longer holds without motion feel static.
+- **Cut on the beat**: align scene cuts, zooms, and key reveals to audio beat markers (`audio_sync_plan` when available, or timeline markers on the audio track).
+- **Vary shot scale**: alternate compositions across consecutive beats—for example: **wide headline -> UI close-up -> camera zoom -> full-bleed art**.
+- **Settle holds**: after an entrance or typed reveal finishes, hold cleanly for a short beat before cutting so the viewer can actually read it.
+
 ## Sizing on a 1920x1080 frame
 
-All numbers are frame pixels. The centre is x 0, y 0 and positive y is down. Most agent-made videos come out too small, so start from these:
+All numbers are frame pixels. The centre is x 0, y 0 and positive y is down. Most agent-made videos come out too small, so start from these (matching **Visual taste defaults (16:9 & 9:16)**):
 
-- Main headline: 90-110 px (Figtree weight 500-600). Secondary line: 56-72 px.
-- UI panels and windows: 900-1400 px wide with 30-40 px body text (use the panel `scale` field when available).
+- Hero headline: 96-112 px (Figtree weight 500-700). Subhead / secondary line: 64-76 px.
+- UI panels and windows: 900-1400 px wide with 30-38 px UI/body copy (use the panel `scale` field when available).
 - Avatars: 110-200 px. Posters and covers: 380-650 px tall. Pointer: 64-90 px.
 - Compare with the reference: measure the reference text height relative to the frame height and apply the same ratio to yours.
 - A successful `edit_propose` may return `hints` (for example text too small for the frame). They never block the proposal: consider each one and re-propose when it applies.
@@ -75,3 +125,5 @@ Only when no template can do it (check `catalog_search` twice with different wor
 - Moving content with a camera clip placed below it.
 - Passing every prop: pass only what differs from the defaults.
 - Guessing prop names. Unknown props are rejected with a "did you mean" hint.
+- Skipping `catalog_search` and dumping an entire video into one monolithic `generated` clip.
+- Shipping tiny text, cramped flat boxes, low contrast, or unverified output without 2-3 visual polish passes.
