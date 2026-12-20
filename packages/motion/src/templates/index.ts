@@ -9,13 +9,17 @@ import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
+import { CircularAudioRing } from './CircularAudioRing';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { LyricScroll } from './LyricScroll';
+import { PodcastPlayer } from './PodcastPlayer';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { SpectrumBars } from './SpectrumBars';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  spectrumBars: define('spectrumBars', SpectrumBars),
+  circularAudioRing: define('circularAudioRing', CircularAudioRing),
+  lyricScroll: define('lyricScroll', LyricScroll),
+  podcastPlayer: define('podcastPlayer', PodcastPlayer),
 });
