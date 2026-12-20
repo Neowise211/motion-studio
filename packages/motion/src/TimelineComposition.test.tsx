@@ -89,3 +89,57 @@ it('passes the muted track flag to the audio element', () => {
   expect(volumeAt(withAudio(true), 20).muted).toBe(true);
   expect(volumeAt(withAudio(false), 20).muted).toBe(false);
 });
+
+it('passes interpolated, clamped prop keys to the component at each frame', async () => {
+  vi.resetModules();
+  const seen = vi.fn();
+  vi.doMock('./templates', () => ({
+    TEMPLATES: {
+      waveform: {
+        component: (p: { props: Record<string, unknown> }) => {
+          seen(p.props);
+          return null;
+        },
+      },
+    },
+  }));
+  const { TimelineComposition: Composition } = await import('./TimelineComposition');
+  const base = createProject({ name: 'Props', preset: '16:9' });
+  const track = base.tracks.find((t) => t.kind === 'overlay')?.id ?? '';
+  const result = simulate(base, [
+    {
+      op: 'clip.add',
+      clip: {
+        id: 'clip_w',
+        kind: 'motion',
+        trackId: track,
+        start: 0,
+        in: 0,
+        length: 60,
+        values: {},
+        keys: {},
+        component: { type: 'template', id: 'waveform' },
+        props: {},
+        designDurationInFrames: 60,
+      },
+    },
+    { op: 'key.set', id: 'clip_w', channel: 'prop:amplitude', key: { at: 0, value: 0, ease: 'linear' } },
+    { op: 'key.set', id: 'clip_w', channel: 'prop:amplitude', key: { at: 30, value: 1, ease: 'linear' } },
+    { op: 'key.set', id: 'clip_w', channel: 'prop:amplitude', key: { at: 59, value: 0, ease: 'linear' } },
+  ]);
+  if (!result.ok) throw new Error(result.error.message);
+  const at = (frame: number) => {
+    state.frame = frame;
+    seen.mockClear();
+    render(<Composition project={result.value.project} assetUrls={{}} />);
+    const props = seen.mock.calls.at(-1)?.[0] as { amplitude: number; speed: number };
+    cleanup();
+    return props;
+  };
+  expect(at(0).amplitude).toBe(0);
+  expect(at(15).amplitude).toBeCloseTo(0.5);
+  expect(at(30).amplitude).toBe(1);
+  expect(at(59).amplitude).toBe(0);
+  expect(at(15).speed).toBe(1);
+  vi.doUnmock('./templates');
+});

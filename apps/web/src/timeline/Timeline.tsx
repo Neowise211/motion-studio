@@ -4,6 +4,7 @@ import {
   type Clip,
   type Command,
   clipEnd,
+  KeyChannelSchema,
   MAX_FRAMES,
   newId,
   type Project,
@@ -282,7 +283,7 @@ function Board({ project }: { project: Project }) {
           const { owner, channel, at } = target.dataset;
           if (project.tracks.find((t) => t.id === project.clips[owner]?.trackId)?.locked) return;
           send(
-            [{ op: 'key.remove', id: owner, channel: ChannelSchema.parse(channel), at: Number(at) }],
+            [{ op: 'key.remove', id: owner, channel: KeyChannelSchema.parse(channel), at: Number(at) }],
             'Remove key',
           );
         } else remove();

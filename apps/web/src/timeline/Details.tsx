@@ -3,6 +3,7 @@ import {
   ChannelSchema,
   type Clip,
   clipEnd,
+  type KeyChannel,
   MAX_FRAMES,
   type Project,
   type Transition,
@@ -24,8 +25,13 @@ export function KeyLanes({
   channel: Channel;
   locked: boolean;
 }) {
-  const [focus, setFocus] = useState<{ name: Channel; at: number } | null>(null);
-  return ChannelSchema.options.map((name) => {
+  const [focus, setFocus] = useState<{ name: KeyChannel; at: number } | null>(null);
+  // Transform channels first, then every `prop:<field>` channel that has keys.
+  const names: KeyChannel[] = [
+    ...ChannelSchema.options,
+    ...Object.keys(clip.keys).filter((k) => k.startsWith('prop:')),
+  ];
+  return names.map((name) => {
     const keys = clip.keys[name]?.filter((k) => k.at >= clip.in && k.at < clip.in + clip.length) ?? [];
     if (name !== channel && !keys.length) return null;
     const current = focus?.name === name ? keys.find((k) => k.at === focus.at) : undefined;

@@ -127,3 +127,9 @@
   font-size: 11px;
   line-height: 1.35;
 }
+.motion-keyed-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+}

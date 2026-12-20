@@ -1,8 +1,18 @@
-import { componentName, type Fields, fieldsFor, type MotionClip, type Props } from '@motion-studio/core';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useEditor } from '../state/store';
+import {
+  clipContains,
+  componentName,
+  type Fields,
+  fieldsFor,
+  type MotionClip,
+  type Props,
+  propsAt,
+  sourceFrameAt,
+} from '@motion-studio/core';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { playhead, useEditor } from '../state/store';
 import { AudioFields } from './AudioFields';
-import { FieldsForm } from './FieldsForm';
+import { FieldsForm, type NumberKeying } from './FieldsForm';
+import { KeyButtons } from './KeyButtons';
 import { TransformFields } from './TransformFields';
 import './inspector.css';
 
@@ -44,8 +54,60 @@ function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: F
     if (Object.keys(patch).length) void send(patch);
   }, [send]);
   useEffect(() => flush, [flush]);
+  const frame = useSyncExternalStore(
+    (notify) => playhead.subscribe(notify),
+    () => playhead.frame,
+  );
+  const at = sourceFrameAt(clip, frame);
+  const inside = clipContains(clip, frame);
+  const sampled = propsAt(clip, fields, at);
+  function keying(name: string): NumberKeying | undefined {
+    const field = fields[name];
+    if (field?.type !== 'number') return undefined;
+    const channel = `prop:${name}`;
+    const keys = clip.keys[channel] ?? [];
+    const keyed = keys.length > 0;
+    // Split clips retain keys beyond their visible source interval for interpolation.
+    const visible = (k: { at: number }) => k.at >= clip.in && k.at < clip.in + clip.length;
+    const previous = keys.findLast((k) => k.at < at && visible(k));
+    const next = keys.find((k) => k.at > at && visible(k));
+    const current = inside ? keys.find((k) => k.at === at) : undefined;
+    const value = Number(sampled[name] ?? field.default);
+    const label = field.label ?? name;
+    const setKey = (v: number) => {
+      if (!inside) return;
+      void useEditor
+        .getState()
+        .dispatch(
+          [{ op: 'key.set', id, channel, key: { at, value: v, ease: current?.ease ?? 'linear' } }],
+          current ? 'Edit keyframe' : 'Add keyframe',
+        );
+    };
+    return {
+      value: Number(value.toFixed(4)),
+      frame: keyed ? at : undefined,
+      disabled: keyed && !inside,
+      onChange: (v) => (keyed ? setKey(v) : void send({ [name]: v })),
+      controls: (
+        <KeyButtons
+          label={label}
+          previous={previous}
+          next={next}
+          current={!!current}
+          inside={inside}
+          onSeek={(k) => playhead.seek(clip.start + (k.at - clip.in))}
+          onToggle={() =>
+            current
+              ? void useEditor.getState().dispatch([{ op: 'key.remove', id, channel, at }], 'Remove keyframe')
+              : setKey(value)
+          }
+        />
+      ),
+    };
+  }
   return (
     <FieldsForm
+      keying={keying}
       images={images}
       fields={fields}
       values={{ ...clip.props, ...draft }}

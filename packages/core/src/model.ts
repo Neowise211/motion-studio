@@ -47,6 +47,18 @@ export const CHANNEL_DEFAULTS: Record<Channel, number> = {
   volume: 1,
 };
 
+/** A keyed property: a transform `Channel`, or `prop:<fieldName>` for a number field of a motion clip's component. */
+export const PROP_CHANNEL_RE = /^prop:[a-zA-Z][a-zA-Z0-9_]{0,31}$/;
+export const KeyChannelSchema = z.union([
+  ChannelSchema,
+  z.string().regex(PROP_CHANNEL_RE, 'use a channel or prop:<fieldName>'),
+]);
+export type KeyChannel = z.infer<typeof KeyChannelSchema>;
+/** Field name of a `prop:<name>` key channel, else undefined. */
+export function propChannelField(channel: string): string | undefined {
+  return PROP_CHANNEL_RE.test(channel) ? channel.slice(5) : undefined;
+}
+
 export const EasingSchema = z.union([
   z.enum(['linear', 'hold', 'easeIn', 'easeOut', 'easeInOut']),
   z.strictObject({ bezier: z.tuple([z.number(), z.number(), z.number(), z.number()]) }),
@@ -71,7 +83,7 @@ const ClipBaseShape = {
   /** Source offset: timeline frame t samples source frame `in + (t - start)`. */
   in: FrameSchema.default(0),
   values: z.partialRecord(ChannelSchema, z.number().finite()).default({}),
-  keys: z.partialRecord(ChannelSchema, z.array(KeySchema).max(256)).default({}),
+  keys: z.record(KeyChannelSchema, z.array(KeySchema).max(256)).default({}),
 };
 
 export const BuiltinIdSchema = z.enum(['title', 'lowerThird', 'counter', 'quote', 'endCard']);

@@ -3,8 +3,10 @@ import {
   type Clip,
   channelValueAt,
   clipContains,
+  fieldsFor,
   type Project,
   projectDuration,
+  propsAt,
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
@@ -331,7 +333,7 @@ function Content({
     const input = {
       frame,
       duration: clip.designDurationInFrames,
-      props: clip.props,
+      props: propsAt(clip, fieldsFor(project, clip.component), frame),
       fps: project.fps,
       width: project.width,
       height: project.height,

@@ -1,17 +1,26 @@
 import {
-  type Channel,
+  ChannelSchema,
   type Clip,
   type Command,
   channelValueAt,
   clipContains,
   clipEnd,
+  type KeyChannel,
+  keysValueAt,
   MAX_FRAMES,
   newId,
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
 
-export function addKey(c: Clip, channel: Channel, frame: number): Command[] {
+function valueAt(c: Clip, channel: KeyChannel, at: number) {
+  const transform = ChannelSchema.safeParse(channel);
+  return transform.success
+    ? channelValueAt(c, transform.data, at)
+    : keysValueAt(c.keys[channel], c.kind === 'motion' ? Number(c.props[channel.slice(5)] ?? 0) : 0, at);
+}
+
+export function addKey(c: Clip, channel: KeyChannel, frame: number): Command[] {
   if (!clipContains(c, frame)) return [];
   const at = sourceFrameAt(c, frame);
   if (c.keys[channel]?.some((k) => k.at === at)) return [];
@@ -20,7 +29,7 @@ export function addKey(c: Clip, channel: Channel, frame: number): Command[] {
       op: 'key.set',
       id: c.id,
       channel,
-      key: { at, value: channelValueAt(c, channel, at), ease: 'linear' },
+      key: { at, value: valueAt(c, channel, at), ease: 'linear' },
     },
   ];
 }
