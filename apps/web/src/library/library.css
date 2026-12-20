@@ -6,6 +6,9 @@
   flex-direction: column;
   gap: 6px;
 }
+.motion-library > * {
+  flex-shrink: 0;
+}
 .motion-library h3 {
   font-size: 13px;
   margin: 14px 0 6px;
@@ -81,6 +84,97 @@
   background: var(--bg);
   color: var(--text);
 }
+.motion-library .template-entry {
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.template-chips {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.motion-library .template-chip {
+  flex: 0 0 auto;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: transparent;
+}
+.motion-library .template-chip[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #101428;
+  font-weight: 600;
+}
+.motion-library .template-chip[aria-selected="true"]:enabled:hover {
+  background: var(--accent);
+  color: #101428;
+}
+.template-chip-count {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+  background: #ffffff18;
+  border-radius: 999px;
+  padding: 1px 5px;
+}
+.motion-library .template-chip[aria-selected="true"] .template-chip-count {
+  background: #10142824;
+  opacity: 1;
+}
+.template-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 0 2px;
+  flex-shrink: 0;
+}
+.template-recent-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.template-recent-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.motion-library .template-recent-entry {
+  flex: 0 0 auto;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 7px;
+  font-size: 11px;
+  white-space: nowrap;
+  background: #ffffff08;
+}
+.template-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.template-empty p {
+  margin: 4px 0 0;
+}
+.motion-library .template-clear-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
 .motion-library b {
   flex-shrink: 0;
   display: grid;
@@ -91,6 +185,12 @@
   font-size: 18px;
   width: 40px;
   height: 32px;
+}
+.motion-library .template-recent-entry b {
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  border-radius: 4px;
 }
 .motion-library small {
   white-space: nowrap;
