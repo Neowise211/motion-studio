@@ -2,6 +2,17 @@
 
 Updated by the lead (Claude Opus 5.5). Newest first. Times are local (UTC+8), 2026-12-20.
 
+## Effects round (evening 2026-12-20 to night 2026-12-21)
+Goal: every technique a 45-second product promo needs exists as a reusable, documented feature, so a fresh agent can build such a video through the agent chat with zero hand edits. Audit and runs: `docs/effects-audit.md`.
+
+Merged: #35 interface and image templates, #49 propose-time budget, #51 rebase stale proposals, #53 transitions, #56 beat markers, #57 numeric spacing, #58 field descriptions and examples, #59 pointer paths, pen, waveform styles, easings, #60 avatars, #61 image generation, #62 agent catalog, guide, attachments, #63 failed export state, #64 text choreography, #65 poster art, crop marks, shapes, #66 word effects, #67 readable inspector labels, #68 UI kit, #69 keyframable props, #70 transition options, #71 neutral fixtures, #72 docs, #73 long agent sessions, #74 3D flips, #75 centred interface templates, #76 portable tool schemas, #77 agent-run fixes.
+
+Open for review (tomorrow: lead and GPT-6.3-Astra both review; merge only when both accept): #78 agent preamble (Codex run fix) and the Gemini Helium follow-up PRs (CLI failure messages, image URL and attachment hardening, vertical flip and pill overflow, adapter timeout).
+
+Agent runs so far (videos outside the repo): Claude Code run 1 complete with 0 hand edits; Grok run 1 complete with 0 hand edits; Codex run 1 ended after planning (fixed in #78); Claude run 2 stopped at the usage limit; Grok run 2 in progress.
+
+Model notes: Codex hit its usage limit at 18:08 and again after the 20:03 reset; re-reviews of #61, #62, #73, #76 and #77 were done by a Gemini reviewer at Julian's request. From 22:40 Julian asked for Gemini Helium builders only, no merges until tomorrow.
+
 ## Milestones
 | M | State |
 |---|---|
