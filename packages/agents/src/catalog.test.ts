@@ -81,3 +81,17 @@ it('embeds docs/agent-guide.md exactly and serves sections by topic', () => {
   expect(guideRead('recipes').markdown).toMatch(/^## Recipes/);
   expect(() => guideRead('nope')).toThrow(/Topics:/);
 });
+
+it('tells every agent that edits go through edit_propose and that the whole request belongs in one turn', async () => {
+  const { promptFor } = await import('./adapters/prompt');
+  const text = promptFor({
+    runId: 'run_x',
+    projectId: 'prj_x',
+    revision: 0,
+    prompt: 'Build it',
+    history: [],
+  } as never);
+  expect(text).toContain('Every project change goes through the edit_propose tool');
+  expect(text).toContain('read-only');
+  expect(text).toContain('Finish the whole request in this turn');
+});
