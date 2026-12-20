@@ -11,7 +11,19 @@ const entryPoint = fileURLToPath(
   new URL('../../../../packages/motion/src/render-entry.tsx', import.meta.url),
 );
 
-async function codeDigest() {
+let processDigest: Promise<string> | undefined;
+
+export function codeDigest() {
+  if (process.env.MOTION_STUDIO_DEV === '1') return hashSources();
+  // Share even the first in-flight read across engines. Retry transient I/O failures.
+  processDigest ??= hashSources().catch((error) => {
+    processDigest = undefined;
+    throw error;
+  });
+  return processDigest;
+}
+
+async function hashSources() {
   const hash = createHash('sha256');
   for (const pkg of ['core', 'motion', 'sandbox']) {
     const root = resolve(dirname(entryPoint), '../..', pkg);
