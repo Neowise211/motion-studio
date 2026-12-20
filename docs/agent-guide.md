@@ -12,6 +12,17 @@ How to build a video in Motion Studio through the tools. Read this once (`guide_
 
 Only the user applies proposals. You cannot export or undo.
 
+## Sizing on a 1920x1080 frame
+
+All numbers are frame pixels. The centre is x 0, y 0 and positive y is down. Most agent-made videos come out too small, so start from these:
+
+- Main headline: 90-110 px (Figtree weight 500-600). Secondary line: 56-72 px.
+- UI panels and windows: 900-1400 px wide with 30-40 px body text (use the panel `scale` field when available).
+- Avatars: 110-200 px. Posters and covers: 380-650 px tall. Pointer: 64-90 px.
+- Compare with the reference: measure the reference text height relative to the frame height and apply the same ratio to yours.
+- Check with `frame_preview` at scale 1 on an area of interest (or a camera zoom), because scale 0.5 hides small text.
+- If a template positions from the top-left instead of the centre (`appWindow`, `pill` until a follow-up lands), check its placement with `frame_preview`.
+
 ## Plan scenes on tracks
 
 Plan the whole video as scenes (start frame, length), then layers. Typical track stack, bottom to top:
@@ -43,7 +54,7 @@ Ids below exist on main unless marked. If `catalog_search` does not list an id, 
 - Split screen with bands: two or three `background` clips with different colours and layout props, plus content on the tracks above.
 - Poster art with crop marks, halftone reveal: search `poster`, `crop`, `halftone` (art lane; not merged yet if absent).
 - Transitions: `transition.set` between two adjacent clips on a track; the clips overlap by exactly `frames`. Kinds and options are listed in the `reference.transitions` part of `catalog_search` (fade, wipe, slide, wave, iris and newer ones).
-- Image generation for artwork (covers, avatars, halftone sources): call `image_generate {projectId, prompt, size?}` (takes up to 2 minutes; do not repeat a call that succeeded). It stores the file but changes nothing. It returns `{asset, command, revision}`: put `command` (an `asset.register`) unchanged in your `edit_propose` batch BEFORE any clip or image prop that uses `asset.id`, then use the asset as an `image` clip or as the value of an image prop, and check with `frame_preview`.
+- Image generation for artwork (covers, avatars, halftone sources): call `image_generate {projectId, prompt, size?}` (takes up to 2 minutes; do not repeat a call that succeeded). It stores the file but changes nothing. It returns `{asset, command, revision}`: put `command` (an `asset.register`) unchanged in your `edit_propose` batch BEFORE any clip or image prop that uses `asset.id`, then use the asset as an `image` clip or as the value of an image prop, and check with `frame_preview`. If `image_generate` fails because no endpoint is configured, do not retry: fall back to `posterArt` or avatar initials and continue.
 - Audio and beat markers: audio clips go on an audio track; markers give cut points. Place scene starts on markers when the music has a beat.
 - Reference images the user attached: listed in the prompt; call `attachment_read` to see them.
 
