@@ -1,6 +1,11 @@
 import {
   BUILTIN_CATALOG,
+  buildMotionPresetCommands,
+  buildStaggeredEntranceCommands,
+  type Clip,
   fieldsFor,
+  getMotionPreset,
+  MOTION_PRESETS,
   type Project,
   type Proposal,
   type ProposeInput,
@@ -223,6 +228,39 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'motion_preset_plan') {
+      const plan = ToolInputSchemas.motion_preset_plan.parse(input);
+      const presetId = plan.presetId;
+      if (!presetId || !plan.clipIds || plan.clipIds.length === 0) {
+        return {
+          presets: MOTION_PRESETS,
+          ...(presetId ? { preset: getMotionPreset(presetId) } : {}),
+          revision: project.revision,
+          commands: [],
+        };
+      }
+      const clips: Clip[] = [];
+      for (const clipId of plan.clipIds) {
+        const found = project.clips[clipId];
+        if (!found) throw new ToolError(`Unknown clip: ${clipId}`);
+        clips.push(found);
+      }
+      const opts = {
+        ...(plan.durationFrames !== undefined ? { durationFrames: plan.durationFrames } : {}),
+        ...(plan.intensity !== undefined ? { intensity: plan.intensity } : {}),
+        ...(plan.replaceExisting !== undefined ? { replaceExisting: plan.replaceExisting } : {}),
+      };
+      const commands =
+        plan.staggerFrames !== undefined && plan.staggerFrames > 0
+          ? buildStaggeredEntranceCommands(clips, presetId, plan.staggerFrames, opts)
+          : clips.flatMap((c) => buildMotionPresetCommands(c, presetId, opts));
+      return {
+        presets: MOTION_PRESETS,
+        preset: getMotionPreset(presetId),
+        revision: project.revision,
+        commands,
+      };
+    }
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,

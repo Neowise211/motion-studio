@@ -1,0 +1,44 @@
+.motion-presets {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.motion-presets-label {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.motion-presets-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.motion-preset-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 4px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.motion-preset-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.motion-preset-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.motion-preset-pill:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
