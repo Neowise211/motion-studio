@@ -66,6 +66,28 @@ export async function importAsset(id: string, file: File): Promise<Ack & { asset
   });
   return response.json();
 }
+export const elevenLabsSettings = () => json<{ configured: boolean }>('/api/settings/elevenlabs');
+export const updateElevenLabsSettings = (apiKey?: string) =>
+  json<{ configured: boolean }>('/api/settings/elevenlabs', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(apiKey ? { apiKey } : {}),
+  });
+export const elevenLabsVoices = () =>
+  json<{ voices: { voiceId: string; name: string }[] }>('/api/elevenlabs/voices');
+export const generateAudio = (
+  id: string,
+  body: {
+    kind: 'speech' | 'sound' | 'music';
+    text?: string;
+    prompt?: string;
+    voiceId?: string;
+    duration?: number;
+    modelId?: string;
+    stability?: number;
+    similarityBoost?: number;
+  },
+) => json<{ asset: Asset; revision: number }>(`${projectPath(id)}/audio/generate`, body);
 export const assetUrl = (id: string, assetId: string) =>
   `${projectPath(id)}/assets/${encodeURIComponent(assetId)}`;
 export const assetBytes = async (id: string, assetId: string) =>
