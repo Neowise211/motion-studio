@@ -64,7 +64,7 @@ it('renders every poster pattern deterministically at the first and last frame',
     const first = renderToStaticMarkup(<PosterArt {...base} props={props} />);
     expect(first).toBe(renderToStaticMarkup(<PosterArt {...base} props={props} />));
     expect(first).toContain('VORTEX');
-    expect(first).toContain('Vol. 08');
+    expect(first).toContain('Issue 08');
     expect(first).toContain('Gradient id=');
     const last = renderToStaticMarkup(<PosterArt {...base} frame={119} props={props} />);
     expect(last).not.toBe(first);

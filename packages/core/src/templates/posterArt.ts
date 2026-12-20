@@ -192,7 +192,7 @@ export const posterArt: TemplateManifest = {
     },
     subtitle: {
       type: 'text',
-      default: 'Journal of sound / Vol. 08',
+      default: 'Quarterly of ideas / Issue 08',
       maxLength: 80,
       multiline: false,
       label: 'Subtitle',
@@ -226,7 +226,7 @@ export const posterArt: TemplateManifest = {
         paper: '#cfe6f7',
         titleColor: '#0a1a40',
         title: 'DEEP',
-        subtitle: 'Journal of sound / Vol. 09',
+        subtitle: 'Quarterly of ideas / Issue 09',
       },
     },
     {
