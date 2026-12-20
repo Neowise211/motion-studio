@@ -1,0 +1,61 @@
+.ms-preview-stage:has(.ms-safe-overlay) {
+  position: relative;
+}
+
+.ms-safe-overlay {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ms-safe-overlay-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.ms-safe-overlay-toolbar {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: auto;
+  z-index: 3;
+}
+
+.ms-safe-overlay-label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ms-safe-overlay-select {
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ms-safe-overlay-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@container (width < 315px) {
+  .ms-safe-overlay-label {
+    display: none;
+  }
+}
