@@ -26,7 +26,10 @@ export type TimelineSection = (typeof TIMELINE_SECTIONS)[number];
 
 export const ToolInputSchemas = {
   /** Compact map of the timeline (ids, order, positions) that fits agent tool-output limits. Call it first. */
-  timeline_summary: z.strictObject({ projectId: IdSchema }),
+  timeline_summary: z.strictObject({
+    projectId: IdSchema,
+    offset: z.number().int().nonnegative().optional(),
+  }),
   /**
    * The project without generated sources and compiled code, plus duration and the built-in catalog. All filters are
    * optional and combine with AND. `from`/`to` keep clips overlapping the frame range [from, to) and markers in it.
@@ -90,6 +93,9 @@ export type TimelineSummaryClip = {
   ref: string;
 };
 export type TimelineSummary = {
+  /** Array position is the track index. Always complete, before paged details. */
+  trackIds: string[];
+  nextOffset: number | null;
   revision: number;
   projectId: string;
   fps: number;
@@ -127,7 +133,7 @@ export type ToolOutputs = {
 /** Short descriptions shown to agents. Keep them actionable. */
 export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   timeline_summary:
-    'Compact map of the project: revision, fps, preset, duration, tracks in order (id, name, kind, locked, hidden) each with its clips (id, kind, start, length, component or asset), transitions, and markers. Call this first; pass its revision as expectedRevision.',
+    'Call first for revision and all trackIds in index order. Clips, transitions and markers are paged. Pass nextOffset as offset until null, restarting if revision changes. Use revision as expectedRevision.',
   timeline_read:
     'Read full details (clip props and keyframes, assets, generated components, transitions, markers, built-in catalog). Large: call timeline_summary first, then narrow this with trackIds, clipIds, from/to frames (30 fps) or include (assets, components, clips, transitions, markers).',
   components_list:
