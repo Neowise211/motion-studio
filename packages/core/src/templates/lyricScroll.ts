@@ -1,0 +1,126 @@
+import type { TemplateManifest } from './types';
+
+export const lyricScroll: TemplateManifest = {
+  id: 'lyricScroll',
+  name: 'Lyric Scroll',
+  description:
+    'Kinetic scrolling lyrics and voiceover transcript. The active line glides to centre, scales up cleanly, and dims/blurs past and upcoming lines.',
+  category: 'Audio',
+  tags: ['audio', 'lyrics', 'transcript', 'voiceover', 'captions', 'scroll', 'music', 'podcast', 'karaoke'],
+  defaultDurationInFrames: 240,
+  fields: {
+    lines: {
+      type: 'text',
+      multiline: true,
+      maxLength: 512,
+      default:
+        'Turn up the quiet frequency|Let every rhythm find the room|Signals drifting into focus|Bassline rising under glass|We stay right here in the moment|Holding time between the beats',
+      label: 'Lines',
+      description: 'Transcript or lyric lines separated by "|" or newlines.',
+    },
+    accentColor: {
+      type: 'color',
+      default: '#38bdf8',
+      label: 'Accent colour',
+      description: 'Highlight colour for the active indicator and progress track.',
+    },
+    textColor: {
+      type: 'color',
+      default: '#f8fafc',
+      label: 'Active text colour',
+      description: 'Colour of the currently highlighted active line.',
+    },
+    dimColor: {
+      type: 'color',
+      default: '#94a3b8',
+      label: 'Inactive text colour',
+      description: 'Colour of past and upcoming transcript lines.',
+    },
+    fontSize: {
+      type: 'number',
+      min: 24,
+      max: 96,
+      step: 2,
+      default: 52,
+      label: 'Font size (px)',
+      description: 'Base font size of the active line in pixels.',
+    },
+    lineHeight: {
+      type: 'number',
+      min: 1.2,
+      max: 2.2,
+      step: 0.05,
+      default: 1.55,
+      label: 'Line spacing',
+      description: 'Multiplier controlling vertical spacing between stacked lines.',
+    },
+    activeRatio: {
+      type: 'number',
+      min: 0.2,
+      max: 0.8,
+      step: 0.05,
+      default: 0.45,
+      label: 'Active vertical anchor',
+      description: 'Vertical position of the active line from top (0.2) to bottom (0.8).',
+    },
+    blurAmount: {
+      type: 'number',
+      min: 0,
+      max: 12,
+      step: 0.5,
+      default: 3,
+      label: 'Blur (px)',
+      description: 'Subtle depth blur added per step away from the active line.',
+    },
+    showProgressBar: {
+      type: 'boolean',
+      default: true,
+      label: 'Show progress bar',
+      description: 'Display a thin progress bar tracking clip playback beneath the lines.',
+    },
+    align: {
+      type: 'enum',
+      values: ['left', 'center'],
+      default: 'left',
+      label: 'Alignment',
+      description: 'Horizontal text alignment of the scrolling lines.',
+    },
+    fontFamily: {
+      type: 'enum',
+      values: ['Figtree', 'Inter', 'Plus Jakarta Sans', 'Lato'],
+      default: 'Plus Jakarta Sans',
+      label: 'Font',
+      description: 'Bundled open-licence typeface used for the transcript.',
+    },
+    x: {
+      type: 'number',
+      min: -3000,
+      max: 3000,
+      step: 1,
+      default: 0,
+      label: 'X (px)',
+      description: 'Horizontal offset from frame centre in pixels.',
+    },
+    y: {
+      type: 'number',
+      min: -3000,
+      max: 3000,
+      step: 1,
+      default: 0,
+      label: 'Y (px)',
+      description: 'Vertical offset from frame centre in pixels.',
+    },
+  },
+  examples: [
+    { title: 'Left-aligned kinetic voiceover scroll', props: {} },
+    {
+      title: 'Centered newline-separated lyric stack',
+      props: {
+        align: 'center',
+        accentColor: '#a78bfa',
+        lines:
+          'First light across the wire\nShadows settle on the floor\nKeep the dial tuned to gold\nEvery chorus hits the core',
+      },
+    },
+  ],
+};

@@ -7,16 +7,20 @@ import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
+import { circularAudioRing } from './circularAudioRing';
 import { cropMarks } from './cropMarks';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
+import { lyricScroll } from './lyricScroll';
 import { pill } from './pill';
+import { podcastPlayer } from './podcastPlayer';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { spectrumBars } from './spectrumBars';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  spectrumBars,
+  circularAudioRing,
+  lyricScroll,
+  podcastPlayer,
 });
