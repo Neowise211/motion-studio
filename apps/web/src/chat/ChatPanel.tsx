@@ -49,6 +49,8 @@ const clock = (ms: number) => {
   const total = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
+export const formatElapsed = (ms: number, limitMinutes?: number) =>
+  `Elapsed ${clock(ms)}${limitMinutes ? ` of ${limitMinutes}:00` : ''}`;
 
 export function ChatPanel() {
   const id = useEditor((s) => s.project?.id);
@@ -423,11 +425,7 @@ function Chat({ projectId }: { projectId: string }) {
               ))}
             </div>
             {t.status === 'running' && t.startedAt && (
-              <small className="ms-elapsed">
-                Elapsed
-                {clock(now - t.startedAt)}
-                {limit ? ` of ${limit.minutes}:00` : ''}
-              </small>
+              <small className="ms-elapsed">{formatElapsed(now - t.startedAt, limit?.minutes)}</small>
             )}
             <p>{t.error || t.text || (t.status === 'running' ? 'Reading timeline…' : t.status)}</p>
             {proposals.filter((p) => p.runId === t.runId).map(card)}

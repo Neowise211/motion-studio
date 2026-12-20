@@ -2,8 +2,15 @@ import type { Transition } from '@motion-studio/core';
 import { expect, it } from 'vitest';
 import { reveal } from './TimelineComposition';
 
-function styles(kind: Transition['kind'], frame: number) {
-  const edge = { kind, frames: 13, id: 'edge', left: 'a', right: 'b' };
+function styles(kind: Transition['kind'], frame: number, options?: Transition['options']) {
+  const edge: Transition = {
+    kind,
+    frames: 13,
+    id: 'edge',
+    left: 'a',
+    right: 'b',
+    ...(options ? { options } : {}),
+  };
   return [reveal(edge, frame, false, 'a'), reveal(edge, frame, true, 'b')];
 }
 
@@ -53,5 +60,31 @@ it.each([
       opacity: i ? frame / 12 : 1 - frame / 12,
       backfaceVisibility: 'hidden',
     });
+  }
+});
+
+it.each([
+  ['right', 'rotateY', 1],
+  ['left', 'rotateY', -1],
+  ['up', 'rotateX', 1],
+  ['down', 'rotateX', -1],
+] as const)('flip honours direction %s at progress 0, 0.5 and 1', (direction, axis, sign) => {
+  for (const [frame, leftBase, rightBase, scale] of [
+    [0, 0, -90, 1],
+    [6, 45, -45, 0.92],
+    [12, 90, 0, 1],
+  ] as const) {
+    const poses = styles('flip', frame, { direction });
+    for (const [i, baseAngle] of [leftBase, rightBase].entries()) {
+      const angle = sign * baseAngle + 0;
+      const rx = axis === 'rotateX' ? angle : 0;
+      const ry = axis === 'rotateY' ? angle : 0;
+      const tilt = angle ? ` perspective(3200px) rotateX(${rx}deg) rotateY(${ry}deg)` : '';
+      expect(poses[i]).toEqual({
+        transform: `scale(${scale})${tilt}`,
+        opacity: i ? frame / 12 : 1 - frame / 12,
+        backfaceVisibility: 'hidden',
+      });
+    }
   }
 });

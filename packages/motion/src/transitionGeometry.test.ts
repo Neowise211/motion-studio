@@ -4,6 +4,7 @@ import { reveal, waveClipPath } from './TimelineComposition';
 import {
   type Direction,
   ease,
+  flipAngles,
   halftoneDots,
   irisBoundary,
   lineBoundary,
@@ -165,4 +166,25 @@ it('draws svg-backed reveals only for the incoming layer', () => {
   expect(reveal(glow, 3, true, 'x', size)).toEqual({ clipPath: 'url(#x-clip)' });
   expect(reveal(glow, 3, false, 'x', size)).toEqual({});
   expect(reveal(edge('wipe', { edge: 'soft' }), 3, true, 'x', size)).toEqual({ mask: 'url(#x-mask)' });
+});
+
+it.each([
+  ['right', 'rotateY', 1],
+  ['left', 'rotateY', -1],
+  ['up', 'rotateX', 1],
+  ['down', 'rotateX', -1],
+] as const)('flipAngles maps %s without negative zero', (direction, axis, sign) => {
+  for (const [p, outBase, inBase] of [
+    [0, 0, -90],
+    [0.5, 45, -45],
+    [1, 90, 0],
+  ] as const) {
+    const out = flipAngles(direction, p, false);
+    const inc = flipAngles(direction, p, true);
+    const other = axis === 'rotateX' ? 'rotateY' : 'rotateX';
+    expect(Object.is(out[other], 0)).toBe(true);
+    expect(Object.is(inc[other], 0)).toBe(true);
+    expect(Object.is(out[axis], sign * outBase + 0)).toBe(true);
+    expect(Object.is(inc[axis], sign * inBase + 0)).toBe(true);
+  }
 });
