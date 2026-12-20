@@ -1,0 +1,51 @@
+.camera-rig-bar {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.camera-rig-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.camera-rig-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.camera-rig-button {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.camera-rig-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.camera-rig-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.camera-rig-button:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
