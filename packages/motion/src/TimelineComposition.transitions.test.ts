@@ -1,0 +1,41 @@
+import type { Transition } from '@motion-studio/core';
+import { expect, it } from 'vitest';
+import { reveal } from './TimelineComposition';
+
+function styles(kind: Transition['kind'], frame: number) {
+  const edge = { kind, frames: 13, id: 'edge', left: 'a', right: 'b' };
+  return [reveal(edge, frame, false, 'a'), reveal(edge, frame, true, 'b')];
+}
+
+it.each([0, 6, 12])('push moves both sides left at frame %i', (frame) => {
+  const [left, right] = styles('push', frame);
+  expect(left?.transform).toBe(`translateX(${(-100 * frame) / 12}%)`);
+  expect(right?.transform).toBe(`translateX(${100 - (100 * frame) / 12}%)`);
+});
+
+it.each([
+  [0, 1, 0.9],
+  [6, 1.05, 0.95],
+  [12, 1.1, 1],
+] as const)('zoom at frame %i', (frame, left, right) => {
+  expect(styles('zoom', frame)).toEqual([
+    { opacity: 1 - frame / 12, transform: `scale(${left})` },
+    { opacity: frame / 12, transform: `scale(${right})` },
+  ]);
+});
+
+it.each([0, 6, 12])('blur peaks at 24px at the midpoint, frame %i', (frame) => {
+  const filter = frame === 6 ? 'blur(24px)' : 'blur(0px)';
+  expect(styles('blur', frame)).toEqual([
+    { opacity: 1, filter },
+    { opacity: frame / 12, filter },
+  ]);
+});
+
+it.each([0, 3, 4, 6, 8, 9, 12])('glitch filters only the middle third, frame %i', (frame) => {
+  const active = frame >= 4 && frame <= 8;
+  expect(styles('glitch', frame)).toEqual([
+    { opacity: 1, filter: active ? 'url(#a)' : undefined },
+    { opacity: frame / 12, filter: active ? 'url(#b)' : undefined },
+  ]);
+});

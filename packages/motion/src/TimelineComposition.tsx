@@ -8,7 +8,7 @@ import {
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
-import { type CSSProperties, type ReactNode, useMemo } from 'react';
+import { type CSSProperties, type ReactNode, useId, useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } from 'remotion';
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
@@ -156,9 +156,72 @@ export function waveClipPath(progress: number) {
   return `polygon(${points.join(',')})`;
 }
 
-function reveal(edge: Transition | undefined, local: number): CSSProperties {
-  if (!edge || local >= edge.frames) return {};
+// Filter the existing layer so video, audio and generated scenes only mount once.
+function GlitchFilter({ id, seed, frame }: { id: string; seed: string; frame: number }) {
+  let hash = frame;
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const split = 5 + (hash & 7);
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <filter id={id} colorInterpolationFilters="sRGB">
+        {[25, 44, 55, 70].map((top, index) => {
+          const bits = (hash >>> (index * 8)) & 255;
+          return (
+            <feOffset
+              key={top}
+              in="SourceGraphic"
+              result={`band${index}`}
+              dx={(index % 2 ? -1 : 1) * (18 + (bits >> 3))}
+              y={`${top + (bits & 7)}%`}
+              height="4%"
+            />
+          );
+        })}
+        <feMerge result="slices">
+          <feMergeNode in="SourceGraphic" />
+          <feMergeNode in="band0" />
+          <feMergeNode in="band1" />
+          <feMergeNode in="band2" />
+          <feMergeNode in="band3" />
+        </feMerge>
+        <feOffset in="slices" dx={split} />
+        <feColorMatrix result="red" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+        <feOffset in="slices" dx={-split} />
+        <feColorMatrix result="blue" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" />
+        <feColorMatrix in="slices" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+        <feBlend in2="blue" mode="screen" />
+        <feBlend in2="red" mode="screen" />
+      </filter>
+    </svg>
+  );
+}
+
+export function reveal(
+  edge: Transition | undefined,
+  local: number,
+  incoming: boolean,
+  filterId: string,
+): CSSProperties {
+  if (!edge || local < 0 || local >= edge.frames) return {};
   const progress = local / (edge.frames - 1);
+  switch (edge.kind) {
+    case 'push':
+      return { transform: `translateX(${100 * (Number(incoming) - progress)}%)` };
+    case 'zoom':
+      return {
+        transform: `scale(${((incoming ? 9 : 10) + progress) / 10})`,
+        opacity: incoming ? progress : 1 - progress,
+      };
+    case 'blur':
+      // The opaque lower layer keeps a dissolve from dipping to black.
+      return { opacity: incoming ? progress : 1, filter: `blur(${96 * progress * (1 - progress)}px)` };
+    case 'glitch':
+      return {
+        opacity: incoming ? progress : 1,
+        filter: progress >= 1 / 3 && progress <= 2 / 3 ? `url(#${filterId})` : undefined,
+      };
+  }
+  if (!incoming) return {};
   switch (edge.kind) {
     case 'fade':
       return { opacity: progress };
@@ -188,13 +251,21 @@ function audioGain({ clip, transition, outgoing }: LayerProps, local: number) {
 }
 
 function ClipFrame(layer: LayerProps) {
-  const { clip, transition } = layer;
+  const { clip, transition, outgoing } = layer;
   const local = useCurrentFrame();
+  const filterId = useId();
+  const incoming = !!transition && local < transition.frames;
+  const edge = incoming ? transition : outgoing;
+  const elapsed = incoming ? local : local - clip.length + (outgoing?.frames ?? 0);
+  const style = reveal(edge, elapsed, incoming, filterId);
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
   const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)`;
   return (
-    <AbsoluteFill style={{ overflow: 'hidden', ...reveal(transition, local) }}>
+    <AbsoluteFill style={{ overflow: 'hidden', ...style }}>
+      {edge?.kind === 'glitch' && style.filter && (
+        <GlitchFilter id={filterId} seed={edge.id} frame={elapsed} />
+      )}
       <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
         <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * audioGain(layer, local)} />
       </AbsoluteFill>

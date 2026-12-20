@@ -166,7 +166,7 @@ export const TransitionSchema = z.strictObject({
   left: IdSchema,
   right: IdSchema,
   frames: z.number().int().min(2).max(MAX_FRAMES),
-  kind: z.enum(['fade', 'wipe', 'slide', 'wave', 'iris']),
+  kind: z.enum(['fade', 'wipe', 'slide', 'wave', 'iris', 'push', 'zoom', 'blur', 'glitch']),
 });
 export type Transition = z.infer<typeof TransitionSchema>;
 
