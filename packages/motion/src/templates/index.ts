@@ -5,12 +5,9 @@ import type { ComponentType } from 'react';
 import type { MotionComponentProps, TemplateDefinition } from '../index';
 import { Background } from './Background';
 import { Checkbox } from './Checkbox';
+import { Camera } from './Camera';
 import { Pointer } from './Pointer';
 import { Scribble } from './Scribble';
-import { TypeText } from './TypeText';
-import { Waveform } from './Waveform';
-
-export { FONT_FAMILIES } from './fonts';
 
 function define(id: string, component: ComponentType<MotionComponentProps>): TemplateDefinition {
   const manifest = TEMPLATE_CATALOG[id];
@@ -23,6 +20,5 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   scribble: define('scribble', Scribble),
   pointer: define('pointer', Pointer),
   checkbox: define('checkbox', Checkbox),
-  typeText: define('typeText', TypeText),
-  waveform: define('waveform', Waveform),
+  camera: define('camera', Camera),
 });

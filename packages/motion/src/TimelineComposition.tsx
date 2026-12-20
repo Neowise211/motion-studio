@@ -8,7 +8,7 @@ import {
   sourceFrameAt,
   type Transition,
 } from '@motion-studio/core';
-import { type CSSProperties, useMemo } from 'react';
+import { type CSSProperties, type ReactNode, useMemo } from 'react';
 import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } from 'remotion';
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
@@ -24,13 +24,14 @@ function layers(project: Project) {
   const incoming = new Map(Object.values(project.transitions).map((edge) => [edge.right, edge]));
   const outgoing = new Map(Object.values(project.transitions).map((edge) => [edge.left, edge]));
   const all = Object.values(project.clips);
-  return project.tracks.flatMap((track) => {
+  return project.tracks.flatMap((track, trackIndex) => {
     if (track.hidden) return [];
     const clips = all.filter((clip) => clip.trackId === track.id);
     return clips
       .sort((a, b) => a.start - b.start)
       .map((clip) => ({
         clip,
+        trackIndex,
         muted: track.muted,
         outgoing: outgoing.get(clip.id),
         transition: incoming.get(clip.id),
@@ -41,6 +42,7 @@ function layers(project: Project) {
 export function TimelineComposition({ project, assetUrls }: TimelineInputProps) {
   const ordered = useMemo(() => layers(project), [project]);
   const frame = useCurrentFrame();
+  const cameras = ordered.filter((layer) => isCamera(layer.clip));
   return (
     <AbsoluteFill
       style={{
@@ -55,19 +57,64 @@ export function TimelineComposition({ project, assetUrls }: TimelineInputProps) 
         // Warm media decoders for one second. Hidden scenes must not consume QuickJS frame budgets.
         const ahead = 'assetId' in clip ? project.fps : 0;
         if (!clipContains(clip, frame) && !(frame < clip.start && frame >= clip.start - ahead)) return null;
-        return (
+        if (isCamera(clip)) return null;
+        const affecting = cameras
+          .filter((camera) => camera.trackIndex > layer.trackIndex && clipContains(camera.clip, frame))
+          .filter((camera) => {
+            if (!camera.outgoing) return true;
+            const right = cameras.find((candidate) => candidate.clip.id === camera.outgoing?.right);
+            return !right || !clipContains(right.clip, frame);
+          })
+          .sort((a, b) => a.trackIndex - b.trackIndex);
+        const content = (
           <Sequence key={clip.id} from={clip.start} durationInFrames={clip.length} premountFor={ahead}>
             <ClipFrame {...layer} project={project} assetUrls={assetUrls} />
           </Sequence>
+        );
+        return affecting.reduce(
+          (child, camera) => (
+            <CameraGroup key={`${clip.id}-${camera.clip.id}`} camera={camera} cameras={cameras}>
+              {child}
+            </CameraGroup>
+          ),
+          content,
         );
       })}
     </AbsoluteFill>
   );
 }
 
+function isCamera(clip: Clip) {
+  return clip.kind === 'motion' && clip.component.type === 'template' && clip.component.id === 'camera';
+}
+
+type CameraLayer = Pick<LayerProps, 'clip' | 'trackIndex' | 'outgoing' | 'transition'>;
+
+function CameraGroup({ camera, cameras, children }: { camera: CameraLayer; cameras: CameraLayer[]; children: ReactNode }) {
+  const frame = useCurrentFrame();
+  const valueAt = (clip: Clip, channel: Channel) => channelValueAt(clip, channel, sourceFrameAt(clip, frame));
+  const value = (channel: Channel) => {
+    const edge = camera.transition;
+    const left = edge && cameras.find((candidate) => candidate.clip.id === edge.left)?.clip;
+    if (!left) return valueAt(camera.clip, channel);
+    const progress = Math.max(0, Math.min(1, (frame - camera.clip.start) / (edge.frames - 1)));
+    return valueAt(left, channel) * (1 - progress) + valueAt(camera.clip, channel) * progress;
+  };
+  const source = sourceFrameAt(camera.clip, frame);
+  const scale = value('scale');
+  const props = camera.clip.kind === 'motion' ? camera.clip.props : {};
+  const originX = Number(props.originX ?? 0);
+  const originY = Number(props.originY ?? 0);
+  const transform = `translate(${value('x') + originX * (1 - scale)}px, ${value('y') + originY * (1 - scale)}px) scale(${scale}) rotate(${value('rotate')}deg)`;
+  const previous = sourceFrameAt(camera.clip, Math.max(camera.clip.start, frame - 1));
+  const speed = Math.hypot(value('x') - channelValueAt(camera.clip, 'x', previous), value('y') - channelValueAt(camera.clip, 'y', previous));
+  return <AbsoluteFill style={{ opacity: value('opacity'), transform, filter: props.motionBlur ? `blur(${Math.min(6, speed / 2)}px)` : undefined }}>{children}</AbsoluteFill>;
+}
+
 type LayerProps = TimelineInputProps & {
   clip: Clip;
   muted: boolean;
+  trackIndex: number;
   outgoing?: Transition;
   transition?: Transition;
 };
@@ -82,6 +129,19 @@ function reveal(edge: Transition | undefined, local: number): CSSProperties {
       return { clipPath: `inset(0 ${100 * (1 - progress)}% 0 0)` };
     case 'slide':
       return { transform: `translateX(${100 * (1 - progress)}%)` };
+    case 'iris':
+      return { clipPath: `circle(${Math.min(100, progress * 142)}% at 50% 50%)` };
+    case 'wave': {
+      const points = ['0% 100%', '100% 100%'];
+      const edge = 100 * (1 - progress);
+      for (let i = 47; i >= 0; i -= 1) {
+        const x = (i / 47) * 100;
+        const y = edge + 6 * Math.sin((x / 100) * Math.PI * 3 + progress * Math.PI * 2);
+        points.push(`${x}% ${Math.max(0, Math.min(100, y))}%`);
+      }
+      points.push('0% 0%');
+      return { clipPath: `polygon(${points.join(',')})` };
+    }
   }
 }
 

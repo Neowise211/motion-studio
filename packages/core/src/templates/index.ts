@@ -3,11 +3,10 @@
 // under the same id. Add a template by adding both files and one line to each index. Owner: lane F (templates).
 import { background } from './background';
 import { checkbox } from './checkbox';
+import { camera } from './camera';
 import { pointer } from './pointer';
 import { scribble } from './scribble';
 import type { TemplateManifest } from './types';
-import { typeText } from './typeText';
-import { waveform } from './waveform';
 
 export type { TemplateManifest } from './types';
 
@@ -16,6 +15,5 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   scribble,
   pointer,
   checkbox,
-  typeText,
-  waveform,
+  camera,
 });
