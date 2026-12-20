@@ -2,11 +2,13 @@ import {
   type Channel,
   ChannelSchema,
   type Clip,
+  type Command,
   clipEnd,
   MAX_FRAMES,
   newId,
   type Project,
   projectDuration,
+  TRACK_ACCEPTS,
   type Track,
   type Transition,
   TransitionSchema,
@@ -16,6 +18,7 @@ import { playhead, useEditor } from '../state/store';
 import { concat, preview, remove, send, split } from './actions';
 import { addKey, nextMarkerLabel, transitionBatch } from './animation';
 import { ClipView } from './ClipView';
+import { type Clipboard, copyBatch, snapshot } from './clipboard';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
 import { clamp, draft, dropCommand, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
@@ -77,6 +80,7 @@ type Drag = {
   base: Project;
   zoom: number;
   shift: boolean;
+  copy: boolean;
 };
 
 export function Timeline() {
@@ -99,6 +103,8 @@ function Board({ project }: { project: Project }) {
   const rows = useMemo(() => indexTracks(project), [project]);
   const tracks = useMemo(() => ghostTracks.slice().reverse(), [ghostTracks]);
   const { line, clock } = useClock(zoom);
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const corner = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -143,6 +149,33 @@ function Board({ project }: { project: Project }) {
     drag.current = null;
     setFloating(null);
   }, []);
+  const applyCopy = useCallback(
+    async (commands: Command[], label: string) => {
+      if (!commands.length) return;
+      const { ok } = await useEditor.getState().dispatch(commands, label);
+      const editor = useEditor.getState();
+      if (ok && editor.project?.id === project.id)
+        editor.select(commands.flatMap((c) => (c.op === 'clip.add' ? [c.clip.id] : [])));
+    },
+    [project.id],
+  );
+  const shortcut = useCallback(
+    (key: string) => {
+      if (key === 'v' && clipboard) {
+        void applyCopy(copyBatch(project, clipboard, playhead.frame), 'Paste clips');
+      } else if ((key === 'c' || key === 'd') && selection.length) {
+        const source = snapshot(
+          project,
+          selection.flatMap((id) => project.clips[id] ?? []),
+        );
+        if (key === 'c') setClipboard(source);
+        else void applyCopy(copyBatch(project, source), 'Duplicate clips');
+      } else return false;
+      menu.current?.hidePopover();
+      return true;
+    },
+    [applyCopy, clipboard, project, selection],
+  );
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -151,15 +184,18 @@ function Board({ project }: { project: Project }) {
       }
       if (
         e.defaultPrevented ||
-        e.ctrlKey ||
-        e.metaKey ||
         e.altKey ||
         drag.current ||
         e.isComposing ||
-        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true]'))
+        (e.target instanceof HTMLElement &&
+          e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])'))
       )
         return;
       if (e.repeat && !e.key.startsWith('Arrow')) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (!e.shiftKey && shortcut(e.key.toLowerCase())) e.preventDefault();
+        return;
+      }
       if (e.key === ' ') {
         if (e.target instanceof HTMLElement && e.target.closest('button')) return;
         playhead.toggle();
@@ -205,25 +241,21 @@ function Board({ project }: { project: Project }) {
       window.removeEventListener('keydown', key);
       window.removeEventListener('blur', cancel);
     };
-  }, [cancel, channel, kind, project, rows, selection]);
+  }, [cancel, channel, kind, project, rows, selection, shortcut]);
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current || !(e.target instanceof HTMLElement)) return;
     const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
     const clip = id && project.clips[id];
     if (!clip) return;
-    if (e.altKey) {
-      if (!project.tracks.find((t) => t.id === clip.trackId)?.locked)
-        send(addKey(clip, channel, playhead.frame), 'Set key');
-      return;
-    }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       clip,
       pointer: e.pointerId,
-      mode: (e.target.dataset.edge as Mode) || 'move',
+      copy: e.altKey,
+      mode: e.altKey ? 'move' : (e.target.dataset.edge as Mode) || 'move',
       x: e.clientX + e.currentTarget.scrollLeft,
       y: e.clientY,
-      targets: edges(project, id),
+      targets: edges(project, e.altKey ? '' : id),
       base: project,
       zoom,
       shift: e.shiftKey,
@@ -241,6 +273,11 @@ function Board({ project }: { project: Project }) {
     const c = d.clip;
     if (Math.hypot(dx, e.clientY - d.y) < 3) {
       setFloating(null);
+      if (finish && d.copy) {
+        if (!project.tracks.find((t) => t.id === c.trackId)?.locked)
+          send(addKey(c, channel, playhead.frame), 'Set key');
+        return;
+      }
       if (finish)
         useEditor
           .getState()
@@ -259,17 +296,37 @@ function Board({ project }: { project: Project }) {
     });
     const trackId = row?.dataset.track;
     const next = draft(project, c, d.mode, trackId ?? c.trackId, dx, zoom, d.targets, playhead.frame);
-    const valid =
-      !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next, d.mode);
+    const destination = project.tracks.find((t) => t.id === trackId);
+    const valid = d.copy
+      ? !!destination && !destination.locked && TRACK_ACCEPTS[destination.kind].includes(c.kind)
+      : !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next, d.mode);
     if (!finish) {
       setFloating({ clip: next, valid });
       return;
     }
     if (!valid || (next.start === c.start && next.length === c.length && next.trackId === c.trackId)) return;
+    if (d.copy) {
+      const source = snapshot(project, [{ ...c, trackId: next.trackId }]);
+      void applyCopy(copyBatch(project, source, next.start), 'Duplicate clip');
+      return;
+    }
     send([dropCommand(next, d.mode)], d.mode === 'move' ? 'Move clip' : 'Trim clip');
   }
   return (
     <div className="tl">
+      <div ref={menu} popover="auto" className="tl-menu">
+        {Object.entries({ d: 'Duplicate', c: 'Copy', v: 'Paste at playhead' }).map(([key, label]) => (
+          <button
+            type="button"
+            key={key}
+            disabled={key === 'v' ? !clipboard : !selected.length}
+            onClick={() => shortcut(key)}
+          >
+            {label}
+            <kbd>⌘/Ctrl {key.toUpperCase()}</kbd>
+          </button>
+        ))}
+      </div>
       <div className="tl-tools">
         <output ref={clock} aria-live="off" />
         <button type="button" disabled={!selected.length} onClick={split} title="Split at playhead (S)">
@@ -325,8 +382,21 @@ function Board({ project }: { project: Project }) {
         </label>
       </div>
       <div
+        role="application"
+        aria-label="Timeline tracks"
         className="tl-scroll"
         ref={scroll}
+        onContextMenu={(e) => {
+          if (!(e.target instanceof HTMLElement) || !e.target.closest('.tl-lane')) return;
+          e.preventDefault();
+          const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
+          if (id && !selection.includes(id)) useEditor.getState().select([id]);
+          const el = menu.current;
+          if (!el) return;
+          el.showPopover();
+          el.style.left = `${Math.max(0, Math.min(e.clientX, window.innerWidth - el.offsetWidth - 6))}px`;
+          el.style.top = `${Math.max(0, Math.min(e.clientY, window.innerHeight - el.offsetHeight - 6))}px`;
+        }}
         onPointerDown={begin}
         onPointerMove={(e) => update(e, false)}
         onPointerUp={(e) => update(e, true)}
