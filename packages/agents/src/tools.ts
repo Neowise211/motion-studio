@@ -51,12 +51,15 @@ export type PublicSnapshot = Omit<Project, 'components'> & {
     fields: unknown;
     defaultDurationInFrames: number;
   }[];
+  /** The extensible template library; use component {type:"template",id}. */
+  templates: (PublicSnapshot['builtins'][number] & { category: string })[];
 };
 
 export type ToolOutputs = {
   timeline_read: PublicSnapshot;
   components_list: {
     builtins: PublicSnapshot['builtins'];
+    templates: PublicSnapshot['templates'];
     generated: { id: string; name: string; fields: unknown }[];
   };
   motion_read: { id: string; name: string; source: string; fields: unknown };
@@ -72,7 +75,7 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   timeline_read:
     'Read the project: tracks, clips (frames at 30 fps), assets, markers, transitions, revision. Call this first; pass its revision as expectedRevision.',
   components_list:
-    'List built-in motion templates and generated components with the props (fields) each accepts.',
+    'List built-in motion templates, the template library (component {type:"template",id}) and generated components with the props (fields) each accepts.',
   motion_read: 'Read the TSX source and fields of a generated motion component.',
   edit_propose:
     'Propose an ordered batch of commands (clip.add, clip.trim, clip.split, clip.move, clips.concat, clip.props, motion.define, key.set, transition.set, ...) with a short rationale. The user previews and applies it. Errors name the failing command index.',

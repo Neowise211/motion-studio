@@ -13,6 +13,7 @@ import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } f
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
 import type { TimelineInputProps } from './index';
+import { TEMPLATES } from './templates';
 
 export function timelineMetadata(project: Project) {
   const { width, height, fps } = project;
@@ -159,8 +160,14 @@ function Content({
           <GeneratedClip {...input} compiled={definition.compiled} assetUrls={assetUrls} clipId={clip.id} />
         );
     } else {
-      const Component = BUILTINS[clip.component.id]?.component;
-      if (Component) return <Component {...input} />;
+      const { type, id } = clip.component;
+      const Component =
+        type === 'builtin'
+          ? BUILTINS[id]?.component
+          : Object.hasOwn(TEMPLATES, id)
+            ? TEMPLATES[id]?.component
+            : undefined;
+      if (Component) return <Component {...input} assetUrls={assetUrls} />;
     }
     return <Placeholder label={`Missing component · ${clip.component.id}`} />;
   }

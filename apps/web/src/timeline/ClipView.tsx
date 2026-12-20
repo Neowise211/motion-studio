@@ -1,14 +1,11 @@
-import { BUILTIN_CATALOG, type Clip, type Project } from '@motion-studio/core';
+import { type Clip, componentName, type Project } from '@motion-studio/core';
 import { memo } from 'react';
 import { useEditor } from '../state/store';
 
 function description(c: Clip, p: Project) {
   if (c.kind === 'caption') return c.text;
   if (c.kind !== 'motion') return p.assets[c.assetId]?.name ?? c.assetId;
-  const name =
-    c.component.type === 'builtin'
-      ? BUILTIN_CATALOG[c.component.id].name
-      : p.components[c.component.id]?.name;
+  const name = componentName(p, c.component);
   return [name ?? c.component.id, ...Object.entries(c.props).map(([k, v]) => `${k} ${String(v)}`)].join(
     ' · ',
   );

@@ -12,6 +12,10 @@ export const SafeNameSchema = z
   );
 
 const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+/** Value of an `image` field: '' or an asset id. */
+export const ImageRefSchema = z
+  .string()
+  .regex(/^(?:|[a-z]{2,5}_[A-Za-z0-9-]{1,64})$/, 'use an asset id or empty');
 
 export const FieldSchema = z.discriminatedUnion('type', [
   z
@@ -35,6 +39,8 @@ export const FieldSchema = z.discriminatedUnion('type', [
     })
     .refine((f) => f.min <= f.default && f.default <= f.max, 'default must be within [min, max]'),
   z.strictObject({ type: z.literal('boolean'), label: z.string().max(64).optional(), default: z.boolean() }),
+  /** An image asset of the project, by id (`ast_...`), or '' for none. Validation checks that it resolves. */
+  z.strictObject({ type: z.literal('image'), label: z.string().max(64).optional(), default: z.literal('') }),
   z
     .strictObject({
       type: z.literal('enum'),
@@ -74,6 +80,9 @@ export function schemaFor(fields: Fields): z.ZodType<Props> {
         break;
       case 'enum':
         shape[name] = z.enum(f.values as [string, ...string[]]);
+        break;
+      case 'image':
+        shape[name] = ImageRefSchema;
         break;
     }
   }

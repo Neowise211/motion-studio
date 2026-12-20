@@ -1,4 +1,4 @@
-import { BUILTIN_CATALOG, type Fields, fieldsFor, type MotionClip, type Props } from '@motion-studio/core';
+import { componentName, type Fields, fieldsFor, type MotionClip, type Props } from '@motion-studio/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
 import { FieldsForm } from './FieldsForm';
@@ -11,6 +11,10 @@ function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: F
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { id } = clip;
   const componentId = clip.component.id;
+  const assets = useEditor((s) => s.project?.assets);
+  const images = Object.values(assets ?? {})
+    .filter((asset) => asset.kind === 'image')
+    .map(({ id, name }) => ({ id, name }));
   // Keep typing local until the writer confirms it. Flush on deselection, but never into a different project.
   const send = useCallback(
     async (patch: Props) => {
@@ -41,6 +45,7 @@ function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: F
   useEffect(() => flush, [flush]);
   return (
     <FieldsForm
+      images={images}
       fields={fields}
       values={{ ...clip.props, ...draft }}
       onChange={(patch) => {
@@ -66,9 +71,7 @@ export function Inspector() {
   const fields = clip.kind === 'motion' ? fieldsFor(project, clip.component) : undefined;
   const name =
     clip.kind === 'motion'
-      ? clip.component.type === 'builtin'
-        ? BUILTIN_CATALOG[clip.component.id].name
-        : project.components[clip.component.id]?.name
+      ? componentName(project, clip.component)
       : clip.kind === 'caption'
         ? 'Caption'
         : project.assets[clip.assetId]?.name;

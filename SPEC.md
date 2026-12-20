@@ -63,6 +63,7 @@ Milestones 1 to 6 are merged with green CI and an accepted cross-model review, a
 | Errors and codes                                                       | `packages/core/src/errors.ts`                            |
 | Writer: `simulate`, `commit`, `undo`, `redo`, `createProject`          | `packages/core/src/writer.ts` (signatures), `history.ts` |
 | Built-in catalog (fields of the 5 templates)                           | `packages/core/src/catalog.ts`                           |
+| Template library: `TemplateManifest`, `TEMPLATE_CATALOG`, `TEMPLATES` (ADR-013) | `packages/core/src/templates/{index,types}.ts`, `packages/motion/src/templates/index.ts` |
 | Scene tree, limits                                                     | `packages/core/src/scene.ts`                             |
 | Proposals                                                              | `packages/core/src/proposals.ts`                         |
 | HTTP routes, SSE events                                                | `packages/core/src/api.ts`                               |
@@ -105,7 +106,7 @@ Paths are exclusive. A lane owns its colocated `*.test.ts(x)` and CSS. Shared fi
 | C server | `apps/server/src/{app,main,index}.ts`, `apps/server/src/{projects,assets,http}/**` | M2 persistence, routes, Host and Origin guard, SSE, assets (calls `prepareBatch` from `prepare.ts` before `commit`) |
 | D timeline    | `apps/web/src/timeline/**`                                                                                                                            | M2 timeline UI (gestures, snapping, concat); M5 keyframe, transition and marker UI, shortcuts    |
 | E playback    | `packages/motion/src/**` except `builtins/` and `generated/`, `apps/web/src/player/**`, `apps/server/src/render/**`                                   | M2 Player and `TimelineComposition`; M7 export and still                                         |
-| F templates   | `packages/core/src/catalog.ts`, `packages/motion/src/builtins/**`, `apps/web/src/{inspector,library}/**`                                              | M3                                                                                               |
+| F templates   | `packages/core/src/catalog.ts`, `packages/core/src/templates/**`, `packages/motion/src/{builtins,templates}/**`, `apps/web/src/{inspector,library}/**` | M3; template library (ADR-013)                                                                   |
 | G generation | `packages/sandbox/**`, `packages/motion/src/generated/**`, `packages/core/src/scene.ts`, `apps/server/src/prepare.ts` | M4 |
 | H BYOA        | `packages/agents/**`, `apps/server/src/{agents,mcp,proposals}/**`, `apps/web/src/chat/**`                                                             | M6                                                                                               |
 
