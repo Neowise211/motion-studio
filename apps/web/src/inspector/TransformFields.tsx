@@ -8,6 +8,7 @@ import {
 } from '@motion-studio/core';
 import { useId, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
+import { CameraRigBar } from './CameraRigBar';
 import { NumericInput } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
 
@@ -26,6 +27,7 @@ export function TransformFields({ clip }: { clip: Clip }) {
       <h3 className="motion-transform">
         Transform <small>{inside ? `Source ${at} f` : 'Outside clip'}</small>
       </h3>
+      <CameraRigBar clip={clip} />
       <div className="motion-channels">
         {ChannelSchema.options.map((channel) => {
           const label = channel === 'rotate' ? 'rotation' : channel;

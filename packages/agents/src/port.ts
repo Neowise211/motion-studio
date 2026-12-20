@@ -1,5 +1,6 @@
 import {
   BUILTIN_CATALOG,
+  buildCameraRigCommands,
   fieldsFor,
   type Project,
   type Proposal,
@@ -215,6 +216,11 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
       return proposal;
     }
     const project = await store.get(projectId);
+    if (name === 'camera_rig_plan') {
+      const { projectId: _projectId, ...opts } = ToolInputSchemas.camera_rig_plan.parse(input);
+      const { commands, cameraTrackId, clipId, summary } = buildCameraRigCommands(project, opts);
+      return { commands, cameraTrackId, clipId, summary };
+    }
     if (name === 'motion_read') {
       const component = project.components[ToolInputSchemas.motion_read.parse(input).componentId];
       if (!component) throw new Error('Unknown component.');

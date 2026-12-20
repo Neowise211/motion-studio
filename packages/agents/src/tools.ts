@@ -3,8 +3,14 @@
 // There is deliberately no edit_apply, edit_undo or export tool for agents. Owner: lane H.
 import {
   type Asset,
+  CameraRigPresetSchema,
+  type Command,
   CommandSchema,
+  FrameSchema,
   IdSchema,
+  LengthSchema,
+  MAX_FRAMES,
+  PanDirectionSchema,
   type Project,
   type Proposal,
   ProposalCommandSchema,
@@ -26,6 +32,7 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  'camera_rig_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +89,18 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Read-only planner emitting validated top-layer camera rig commands ready for edit_propose. */
+  camera_rig_plan: z.strictObject({
+    projectId: IdSchema,
+    preset: CameraRigPresetSchema,
+    start: FrameSchema,
+    length: LengthSchema,
+    targetX: z.number().finite().min(-10000).max(10000).optional(),
+    targetY: z.number().finite().min(-10000).max(10000).optional(),
+    zoomScale: z.number().finite().min(1.01).max(4).optional(),
+    holdFrames: z.number().int().min(0).max(MAX_FRAMES).optional(),
+    direction: PanDirectionSchema.optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +188,12 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  camera_rig_plan: {
+    commands: Command[];
+    cameraTrackId: string;
+    clipId: string;
+    summary: string;
+  };
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +218,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  camera_rig_plan:
+    'Read-only camera rig choreographer. Given {projectId, preset, start, length, targetX?, targetY?, zoomScale?, holdFrames?, direction?}, returns {commands, cameraTrackId, clipId, summary} placing a camera clip on the top overlay track (creating one if needed) so it moves every layer below it. Presets: focusZoom, kenBurns, punchZoom, subtleDrift, panReveal. Pass the returned commands straight into edit_propose.',
 };
 
 export { CommandSchema };
