@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,6 +47,7 @@ async function setup(extra: { delay?: number } = {}) {
               { id: 'dall-e-3' },
               { id: 'sd-xl' },
               { id: 'grok-imagine' },
+              { id: `flux-${KEY}` },
             ],
           });
         if (req.url === '/files/a.png') {
@@ -65,6 +66,11 @@ async function setup(extra: { delay?: number } = {}) {
                 },
               ],
             });
+          if (prompt === 'huge') {
+            const big = Buffer.alloc(26 * 1024 * 1024);
+            png.copy(big);
+            return json(200, { data: [{ b64_json: big.toString('base64') }] });
+          }
           if (prompt === 'text')
             return json(200, { data: [{ b64_json: Buffer.from('not an image').toString('base64') }] });
           return json(200, { data: [{ b64_json: png.toString('base64') }] });
@@ -284,4 +290,105 @@ it('rejects agent asset.register for media that was not stored, and tool errors 
     },
   });
   expect(edits.statusCode).toBeGreaterThanOrEqual(400);
+});
+
+it('rejects base64 images over 25 MiB before storing them', async () => {
+  const { project } = await setup();
+  const response = await generate(project.id, { prompt: 'huge' });
+  expect(response.statusCode).toBe(502);
+  expect(response.json().error.message).toContain('25 MiB');
+  const after = (await currentApp().inject(`/api/projects/${project.id}`)).json().project;
+  expect(after.revision).toBe(project.revision);
+  await expect(readdir(join(dir, 'projects', project.id, 'media'))).rejects.toThrow();
+});
+
+it('refuses to overwrite a malformed config.json and keeps it byte for byte', async () => {
+  await setup();
+  const broken = '{"openai": {"baseURL": "x", ';
+  await writeFile(join(dir, 'config.json'), broken, { mode: 0o600 });
+  const put = await currentApp().inject({
+    method: 'PUT',
+    url: '/api/settings',
+    payload: { imageModel: 'flux-dev' },
+  });
+  expect(put.statusCode).toBe(409);
+  expect(put.json().error.message).toContain('config.json');
+  expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe(broken);
+  const eleven = await currentApp().inject({
+    method: 'PUT',
+    url: '/api/settings/elevenlabs',
+    payload: { apiKey: 'k' },
+  });
+  expect(eleven.statusCode).toBe(409);
+  expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe(broken);
+  expect((await readdir(dir)).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+});
+
+it('does not save an image model that contains the API key', async () => {
+  await setup();
+  const put = await currentApp().inject({
+    method: 'PUT',
+    url: '/api/settings',
+    payload: { imageModel: `x-${KEY}` },
+  });
+  expect(put.statusCode).toBe(422);
+  expect(put.body).not.toContain(KEY);
+});
+
+async function pendingImage() {
+  const { project } = await setup();
+  const out = (await tool('image_generate', { projectId: project.id, prompt: 'Pending' })).structuredContent;
+  const propose = (command: object) =>
+    tool('edit_propose', {
+      projectId: project.id,
+      requestId: newId('req'),
+      expectedRevision: project.revision,
+      rationale: 'Add',
+      commands: [command],
+    });
+  return { project, out, propose };
+}
+const asset = (id: string, project: string) => `/api/projects/${project}/proposals/${id}/assets`;
+
+it('serves a pending proposal image to the Player until it is applied, rejected or stale', async () => {
+  const { project, out, propose } = await pendingImage();
+  const first = (await propose(out.command)).structuredContent.proposal.id;
+  const url = `${asset(first, project.id)}/${out.asset.id}`;
+  const ok = await currentApp().inject(url);
+  expect(ok.statusCode).toBe(200);
+  expect(ok.headers['content-type']).toBe('image/png');
+  expect(ok.rawPayload.equals(png)).toBe(true);
+  expect((await currentApp().inject(`${asset(first, project.id)}/ast_unknown`)).statusCode).toBe(404);
+  // The committed asset route still 404s before apply, so only the scoped URL can show it.
+  expect((await currentApp().inject(`/api/projects/${project.id}/assets/${out.asset.id}`)).statusCode).toBe(
+    404,
+  );
+  await currentApp().inject({ method: 'POST', url: `/api/projects/${project.id}/proposals/${first}/reject` });
+  expect((await currentApp().inject(url)).statusCode).toBe(404);
+
+  const second = (await propose(out.command)).structuredContent.proposal.id;
+  expect((await currentApp().inject(`${asset(second, project.id)}/${out.asset.id}`)).statusCode).toBe(200);
+  await currentApp().inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/edits`,
+    payload: {
+      projectId: project.id,
+      expectedRevision: project.revision,
+      requestId: newId('req'),
+      commands: [{ op: 'project.rename', name: 'Moved on' }],
+    },
+  });
+  expect((await currentApp().inject(`${asset(second, project.id)}/${out.asset.id}`)).statusCode).toBe(404);
+});
+
+it('rejects an asset.register whose mime or dimensions differ from the stored file', async () => {
+  const { out, propose } = await pendingImage();
+  for (const patch of [{ mime: 'audio/mpeg' }, { mime: 'image/jpeg' }, { width: 64 }, { height: 2 }]) {
+    const result = await propose({ op: 'asset.register', asset: { ...out.asset, ...patch } });
+    expect(result.structuredContent.ok, JSON.stringify(patch)).toBe(false);
+    expect(result.structuredContent.error.commandIndex).toBe(0);
+  }
+  const { width: _w, ...noWidth } = out.asset;
+  expect((await propose({ op: 'asset.register', asset: noWidth })).structuredContent.ok).toBe(false);
+  expect((await propose(out.command)).structuredContent.ok).toBe(true);
 });

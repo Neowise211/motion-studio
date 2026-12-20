@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { join } from 'node:path';
 import { type ProviderId, projectTools, type ToolOutputs } from '@motion-studio/agents';
 import {
@@ -16,6 +16,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { RouteModule, ServerContext } from '../context';
 import { generateImage } from '../image-gen/generate';
+import { verifyStoredImage } from '../image-gen/verify';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
 
@@ -142,18 +143,8 @@ class Proposals {
       // `asset.register` is accepted only for media this project already stored (see `image_generate`).
       for (const [commandIndex, command] of commands.entries()) {
         if (command.op !== 'asset.register') continue;
-        const known = await stat(join(this.ctx.dataDir, 'projects', projectId, 'media', command.asset.sha256))
-          .then((s) => s.isFile())
-          .catch(() => false);
-        if (!known)
-          return {
-            ok: false,
-            error: {
-              code: 'INVALID_INPUT',
-              message: 'asset.register needs an image stored by image_generate.',
-              commandIndex,
-            },
-          };
+        const problem = await verifyStoredImage(this.ctx.dataDir, projectId, command.asset);
+        if (problem) return { ok: false, error: { code: 'INVALID_INPUT', message: problem, commandIndex } };
       }
       const prepared = await this.ctx.prepare(commands);
       if (!prepared.ok) return prepared;
@@ -313,6 +304,31 @@ export const registerProposals: RouteModule = async (app, ctx) => {
         canRedo: !!after.future.length,
       };
     }),
+  );
+  // Read-only media of an image that only a pending proposal registers (`image_generate`), for the Player. It
+  // works only while the proposal is pending at the project's current revision, and serves just the bytes of
+  // an asset.register command that matches the stored file, so apply, reject or a newer revision ends access.
+  app.get<{ Params: Params & { assetId: string } }>(
+    `${path}/:proposalId/assets/:assetId`,
+    async (req, reply) => {
+      const { projectId, proposalId, assetId } = req.params;
+      const state = await ctx.store.get(projectId);
+      const p = service.read(projectId, proposalId);
+      if (!state || p?.status !== 'pending' || p.baseRevision !== state.project.revision)
+        return failure(reply, 404, 'NOT_FOUND', 'Unknown or inactive proposal.');
+      const command = p.commands.find((c) => c.op === 'asset.register' && c.asset.id === assetId);
+      if (
+        command?.op !== 'asset.register' ||
+        (await verifyStoredImage(ctx.dataDir, projectId, command.asset))
+      )
+        return failure(reply, 404, 'NOT_FOUND', 'Asset not found.');
+      return reply
+        .type(command.asset.mime)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', "default-src 'none'; sandbox")
+        .header('Cache-Control', 'no-store')
+        .send(createReadStream(join(ctx.dataDir, 'projects', projectId, 'media', command.asset.sha256)));
+    },
   );
   for (const action of ['candidate', 'apply', 'reject']) {
     app.route<{ Params: Params }>({

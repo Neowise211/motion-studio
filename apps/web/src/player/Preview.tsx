@@ -3,12 +3,15 @@ import { TimelineComposition, timelineMetadata } from '@motion-studio/motion';
 import { type CallbackListener, Player, type PlayerRef } from '@remotion/player';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
+import { assetUrlsFor } from './assetUrls';
 import './Preview.css';
 
 export function Preview() {
   const project = useEditor((s) => s.previewProject ?? s.project);
+  const committed = useEditor((s) => s.project);
+  const proposalId = useEditor((s) => (s.previewProject ? (s.previewProposal?.id ?? null) : null));
   return project ? (
-    <Transport key={project.id} project={project} />
+    <Transport key={project.id} project={project} committed={committed} proposalId={proposalId} />
   ) : (
     <div className="slot-placeholder">No project loaded</div>
   );
@@ -21,18 +24,24 @@ function timecode(frame: number, fps: number) {
     .join(':');
 }
 
-function Transport({ project }: { project: Project }) {
+function Transport({
+  project,
+  committed,
+  proposalId,
+}: {
+  project: Project;
+  committed: Project | null;
+  proposalId: string | null;
+}) {
   const ref = useRef<PlayerRef>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const [playing, setPlaying] = useState(false);
   const inputProps = useMemo(
     () => ({
       project,
-      assetUrls: Object.fromEntries(
-        Object.keys(project.assets).map((id) => [id, `/api/projects/${project.id}/assets/${id}`]),
-      ),
+      assetUrls: assetUrlsFor(project, committed, proposalId),
     }),
-    [project],
+    [project, committed, proposalId],
   );
   const { width, height, fps, durationInFrames } = useMemo(() => timelineMetadata(project), [project]);
 

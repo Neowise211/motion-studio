@@ -6,8 +6,9 @@ import { z } from 'zod';
 import type { RouteModule } from '../context';
 import { unwrap } from '../http/errors';
 import { failure } from '../proposals';
-import { GenerateBody, generateImage, ImageGenError, listImageModels } from './generate';
-import { readImageEndpoint, readImageModel, writeConfigValue } from './settings';
+import { setConfigValue } from '../settings/config';
+import { containsKey, GenerateBody, generateImage, ImageGenError, listImageModels } from './generate';
+import { readImageEndpoint, readImageModel } from './settings';
 
 export { ImageGenError } from './generate';
 
@@ -15,18 +16,24 @@ const code = (status: number) =>
   status === 404 ? 'NOT_FOUND' : status >= 500 ? 'INTERNAL' : 'INVALID_INPUT';
 
 export const registerImageGen: RouteModule = async (app, ctx) => {
-  const status = async () => ({
-    imageModel: (await readImageModel(ctx)) ?? null,
-    endpointConfigured: Boolean(await readImageEndpoint(ctx)),
-  });
+  const status = async () => {
+    const endpoint = await readImageEndpoint(ctx);
+    const model = await readImageModel(ctx);
+    return {
+      imageModel: model && !containsKey(endpoint, model) ? model : null,
+      endpointConfigured: Boolean(endpoint),
+    };
+  };
   app.get('/api/settings', status);
   app.put('/api/settings', async (request, reply) => {
     const parsed = z
       .strictObject({ imageModel: z.string().trim().max(200).nullable().optional() })
       .safeParse(request.body);
     if (!parsed.success) return failure(reply, 422, 'INVALID_INPUT', 'Invalid settings.');
+    if (parsed.data.imageModel && containsKey(await readImageEndpoint(ctx), parsed.data.imageModel))
+      return failure(reply, 422, 'INVALID_INPUT', 'Invalid image model.');
     if (parsed.data.imageModel !== undefined)
-      await writeConfigValue(ctx.dataDir, 'imageModel', parsed.data.imageModel || undefined);
+      await setConfigValue(ctx.dataDir, 'imageModel', parsed.data.imageModel || undefined);
     return status();
   });
   app.get('/api/settings/image-models', async (_request, reply) => {

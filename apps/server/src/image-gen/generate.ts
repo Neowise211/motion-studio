@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { storeMedia } from '../assets/upload';
 import type { ServerContext } from '../context';
 import { type ImageEndpoint, readImageEndpoint } from './settings';
+import { sniffImage } from './verify';
 
 export const IMAGE_SIZES = ['1024x1024', '1024x1536', '1536x1024', 'auto'];
 export const GenerateBody = z.strictObject({
@@ -18,7 +19,8 @@ export type GenerateInput = z.input<typeof GenerateBody>;
 
 export const GENERATION_TIMEOUT_MS = 120_000;
 export const MAX_CONCURRENT = 2;
-const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_JSON_BYTES = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 64 * 1024;
 const DEFAULT_MODEL = 'gpt-image-1';
 
 /** An error with an HTTP status and a message that is safe to show (never contains the key). */
@@ -47,27 +49,29 @@ const headers = (endpoint: ImageEndpoint) => ({
   accept: 'application/json',
   ...(endpoint.apiKey ? { authorization: `Bearer ${endpoint.apiKey}` } : {}),
 });
+/** True when `text` contains the configured API key. */
+export const containsKey = (endpoint: ImageEndpoint | undefined, text: string) =>
+  !!endpoint?.apiKey && text.includes(endpoint.apiKey);
 export const apiUrl = (endpoint: ImageEndpoint, path: string) =>
   `${endpoint.baseURL.replace(/\/+$/, '')}${path}`;
 
-/** The detected format of image bytes, or undefined. */
-export function sniffImage(
-  bytes: Buffer,
-): { mime: string; ext: string; width?: number; height?: number } | undefined {
-  if (
-    bytes.length > 24 &&
-    bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  )
-    return { mime: 'image/png', ext: 'png', width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
-    return { mime: 'image/jpeg', ext: 'jpg' };
-  if (
-    bytes.length > 12 &&
-    bytes.toString('latin1', 0, 4) === 'RIFF' &&
-    bytes.toString('latin1', 8, 12) === 'WEBP'
-  )
-    return { mime: 'image/webp', ext: 'webp' };
-  return undefined;
+/** Read at most `max` bytes of a response body. Rejects on a larger Content-Length or when the stream crosses it. */
+async function readBounded(response: Response, max: number, tooLarge: string): Promise<Buffer> {
+  if (Number(response.headers.get('content-length')) > max) throw new ImageGenError(tooLarge, 502);
+  if (!response.body) return Buffer.alloc(0);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.length;
+      if (size > max) throw new ImageGenError(tooLarge, 502);
+      chunks.push(Buffer.from(chunk));
+    }
+  } catch (error) {
+    if (error instanceof ImageGenError) throw error;
+    throw new ImageGenError('The image endpoint response could not be read.', 502);
+  }
+  return Buffer.concat(chunks);
 }
 
 async function fetchImageUrl(url: string): Promise<Buffer> {
@@ -80,21 +84,7 @@ async function fetchImageUrl(url: string): Promise<Buffer> {
     throw new ImageGenError('Could not download the generated image.', 502);
   }
   if (!response.ok || !response.body) throw new ImageGenError('Could not download the generated image.', 502);
-  if (Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES)
-    throw new ImageGenError('The generated image is too large.', 502);
-  const chunks: Buffer[] = [];
-  let size = 0;
-  try {
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.length;
-      if (size > MAX_IMAGE_BYTES) throw new ImageGenError('The generated image is too large.', 502);
-      chunks.push(Buffer.from(chunk));
-    }
-  } catch (error) {
-    if (error instanceof ImageGenError) throw error;
-    throw new ImageGenError('Could not download the generated image.', 502);
-  }
-  return Buffer.concat(chunks);
+  return readBounded(response, MAX_IMAGE_BYTES, 'The generated image is larger than 25 MiB.');
 }
 
 async function requestImage(
@@ -126,12 +116,23 @@ async function requestImage(
   if (!response.ok) throw mapStatus(response.status);
   let data: { data?: { b64_json?: unknown; url?: unknown }[] };
   try {
-    data = (await response.json()) as typeof data;
-  } catch {
+    // base64 inflates by 4/3; allow the JSON envelope on top.
+    const text = await readBounded(response, MAX_JSON_BYTES, 'The generated image is larger than 25 MiB.');
+    data = JSON.parse(text.toString('utf8')) as typeof data;
+  } catch (error) {
+    if (error instanceof ImageGenError) throw error;
     throw new ImageGenError('The image endpoint returned an invalid response.', 502);
   }
   const item = Array.isArray(data.data) ? data.data[0] : undefined;
-  if (typeof item?.b64_json === 'string' && item.b64_json) return Buffer.from(item.b64_json, 'base64');
+  if (typeof item?.b64_json === 'string' && item.b64_json) {
+    // Check the encoded length first so an oversized string is never decoded.
+    if (item.b64_json.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4)
+      throw new ImageGenError('The generated image is larger than 25 MiB.', 502);
+    const bytes = Buffer.from(item.b64_json, 'base64');
+    if (bytes.length > MAX_IMAGE_BYTES)
+      throw new ImageGenError('The generated image is larger than 25 MiB.', 502);
+    return bytes;
+  }
   if (typeof item?.url === 'string' && item.url) return fetchImageUrl(item.url);
   throw new ImageGenError('The image endpoint returned no image.', 502);
 }
@@ -208,9 +209,23 @@ export async function listImageModels(
     throw new ImageGenError('The image endpoint is unreachable.', 502);
   }
   if (!response.ok) throw mapStatus(response.status);
-  const data = (await response.json().catch(() => ({}))) as { data?: { id?: unknown }[] };
+  let data: { data?: { id?: unknown }[] } = {};
+  try {
+    data = JSON.parse(
+      (await readBounded(response, 2 * 1024 * 1024, 'The model list is too large.')).toString('utf8'),
+    );
+  } catch (error) {
+    if (error instanceof ImageGenError) throw error;
+  }
   const ids = (Array.isArray(data.data) ? data.data : [])
     .map((m) => m?.id)
-    .filter((id): id is string => typeof id === 'string' && /image|imagine|dall-e|flux|sd/i.test(id));
+    .filter(
+      (id): id is string =>
+        typeof id === 'string' &&
+        id.length <= 200 &&
+        /image|imagine|dall-e|flux|sd/i.test(id) &&
+        // A provider must not be able to echo our credential back to the browser through a model id.
+        !containsKey(endpoint, id),
+    );
   return { models: [...new Set(ids)].sort(), configured: true };
 }
