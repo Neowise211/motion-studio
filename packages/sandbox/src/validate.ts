@@ -21,8 +21,10 @@ const unit = (v: unknown, suffix: RegExp) => {
 };
 const scalar: Rule = (v) => unit(v, /$/);
 const length: Rule = (v) => unit(v, /px$|%$/);
+// A single number (px) stays valid, as it was before the multi-value grammar (#40).
 const lengths = (v: unknown, max = 4) =>
-  typeof v === 'string' && v.trim().split(/\s+/).length <= max && v.trim().split(/\s+/).every(length);
+  number(v) ||
+  (typeof v === 'string' && v.trim().split(/\s+/).length <= max && v.trim().split(/\s+/).every(length));
 const opacity: Rule = (v) => scalar(v) && Number(v) >= 0 && Number(v) <= 1;
 const oneOf =
   (options: string): Rule =>
