@@ -113,7 +113,20 @@ export const typeText: TemplateManifest = {
   name: 'Type Text',
   description: 'Frame-driven typing, word reveal, fade, or static text with highlights.',
   category: 'Text',
-  tags: ['text', 'typing', 'typewriter', 'headline', 'highlight', 'caption'],
+  tags: [
+    'text',
+    'typing',
+    'typewriter',
+    'headline',
+    'highlight',
+    'caption',
+    'kinetic',
+    'typography',
+    'stagger',
+    'enter',
+    'exit',
+    'emphasis',
+  ],
   examples: [
     {
       title: 'Typed headline with a highlighted word',
@@ -123,6 +136,7 @@ export const typeText: TemplateManifest = {
       title: 'Words fading in one by one',
       props: { mode: 'words', stagger: 6, text: 'Simple. Fast. Yours.' },
     },
+    ...textMotionExamples,
   ],
   defaultDurationInFrames: 120,
   fields: {
@@ -295,6 +309,4 @@ export const typeText: TemplateManifest = {
     ...annotateFields,
     ...textMotionFields,
   },
-  tags: ['text', 'kinetic', 'typography', 'stagger', 'enter', 'exit', 'emphasis'],
-  examples: textMotionExamples,
 };
