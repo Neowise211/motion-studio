@@ -22,6 +22,7 @@ import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
 import { waveform } from './waveform';
 
+export { fillTemplateProps } from './compat';
 export type { TemplateExample, TemplateManifest } from './types';
 
 export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze({

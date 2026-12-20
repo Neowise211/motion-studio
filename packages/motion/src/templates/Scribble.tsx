@@ -1,4 +1,5 @@
 import type { MotionComponentProps } from '../index';
+import { CURSOR_SHAPES, type CursorShape } from './Pointer';
 
 type Pt = [number, number];
 
@@ -42,7 +43,7 @@ function along(a: Pt, b: Pt, steps: number): Pt[] {
   return out;
 }
 
-export type ScribbleShape = 'ellipse' | 'underline' | 'box' | 'arrow';
+export type ScribbleShape = 'ellipse' | 'ellipseLoose' | 'underline' | 'box' | 'arrow';
 
 /** SVG path data (centred on 0,0) of the scribble. Pure: depends only on its arguments. */
 export function scribblePath(
@@ -69,6 +70,22 @@ export function scribblePath(
       // The second lap drifts outward, so the overshoot does not retrace the start.
       const drift = 1 + (turns - 1) * 0.35 * t + jit(0.08) * (i === 0 ? 0.3 : 1);
       pts.push([Math.cos(a) * hw * drift + jit(unit * 0.04), Math.sin(a) * hh * drift + jit(unit * 0.04)]);
+    }
+    return smooth(pts);
+  }
+  if (shape === 'ellipseLoose') {
+    // A quick loop by hand: an egg-ish orbit that starts inside, ends outside and crosses past its start.
+    const turns = 1.12 + Math.max(0, loops - 1) * 0.3;
+    const n = 36;
+    const start = -2.5 + jit(0.4);
+    const squash = 0.08 + rnd() * 0.06;
+    const phase = rnd() * Math.PI * 2;
+    const pts: Pt[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const a = start + t * turns * Math.PI * 2;
+      const r = 0.9 + 0.2 * t + squash * Math.sin(a * 2 + phase) + jit(0.05);
+      pts.push([Math.cos(a) * hw * r + jit(unit * 0.03), Math.sin(a) * hh * r + jit(unit * 0.03)]);
     }
     return smooth(pts);
   }
@@ -121,6 +138,110 @@ export function scribblePath(
   return `${smooth(shaft)}L${r2(w1[0])} ${r2(w1[1])}M${r2(tip[0])} ${r2(tip[1])}L${r2(w2[0])} ${r2(w2[1])}`;
 }
 
+/** Point on path data made of absolute M, C and L commands (what `scribblePath` emits) at a fraction of its length. */
+export function pathPointAt(d: string, fraction: number): { x: number; y: number; angle: number } {
+  const pts: { x: number; y: number; jump: boolean }[] = [];
+  const tokens = d.match(/[MCL]|-?\d*\.?\d+/g) ?? [];
+  let i = 0;
+  let cmd = '';
+  let cx = 0;
+  let cy = 0;
+  const num = () => Number(tokens[i++]);
+  while (i < tokens.length) {
+    const t = tokens[i] as string;
+    if (t === 'M' || t === 'C' || t === 'L') {
+      cmd = t;
+      i++;
+    }
+    if (cmd === 'M') {
+      cx = num();
+      cy = num();
+      pts.push({ x: cx, y: cy, jump: true });
+    } else if (cmd === 'L') {
+      cx = num();
+      cy = num();
+      pts.push({ x: cx, y: cy, jump: false });
+    } else if (cmd === 'C') {
+      const [x1, y1, x2, y2, x3, y3] = [num(), num(), num(), num(), num(), num()] as number[] as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      for (let k = 1; k <= 10; k++) {
+        const t2 = k / 10;
+        const u = 1 - t2;
+        pts.push({
+          x: u ** 3 * cx + 3 * u * u * t2 * x1 + 3 * u * t2 * t2 * x2 + t2 ** 3 * x3,
+          y: u ** 3 * cy + 3 * u * u * t2 * y1 + 3 * u * t2 * t2 * y2 + t2 ** 3 * y3,
+          jump: false,
+        });
+      }
+      cx = x3;
+      cy = y3;
+    } else break;
+  }
+  const first = pts[0];
+  if (!first) return { x: 0, y: 0, angle: 0 };
+  let total = 0;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1] as { x: number; y: number };
+    const b = pts[k] as { x: number; y: number; jump: boolean };
+    if (!b.jump) total += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const target = clamp01(fraction) * total;
+  let run = 0;
+  let last = { x: first.x, y: first.y, angle: 0 };
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1] as { x: number; y: number };
+    const b = pts[k] as { x: number; y: number; jump: boolean };
+    if (b.jump) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    if (len > 0 && run + len >= target) {
+      const f = (target - run) / len;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, angle };
+    }
+    run += len;
+    last = { x: b.x, y: b.y, angle };
+  }
+  return last;
+}
+
+export const CURSOR_FADE_FRAMES = 6;
+export const WIGGLE_FRAMES = 24;
+
+/** Cursor pose along the stroke: position, tilt in degrees and opacity. Null when there is no cursor to draw. */
+export function scribbleCursor(
+  d: string,
+  rotationDeg: number,
+  frame: number,
+  drawStart: number,
+  drawFrames: number,
+  reveal: { from: number; to: number },
+  after: string,
+): { x: number; y: number; tilt: number; opacity: number } | null {
+  if (reveal.to <= 0 || reveal.from > 0.0005) return null;
+  const tip = pathPointAt(d, reveal.to);
+  const rad = (rotationDeg * Math.PI) / 180;
+  const x = tip.x * Math.cos(rad) - tip.y * Math.sin(rad);
+  const y = tip.x * Math.sin(rad) + tip.y * Math.cos(rad);
+  // Lean into the direction of travel a little: horizontal strokes lean right, upward strokes lean less.
+  const heading = ((tip.angle + rad) * 180) / Math.PI;
+  const lean = Math.sin((heading * Math.PI) / 180) * 12;
+  const doneAt = drawStart + Math.max(1, drawFrames);
+  const since = frame - doneAt;
+  let tilt = lean;
+  let opacity = clamp01((frame - drawStart + 1) / CURSOR_FADE_FRAMES);
+  if (since >= 0) {
+    if (after === 'hide') opacity = 1 - clamp01(since / CURSOR_FADE_FRAMES);
+    if (after === 'wiggle') tilt += Math.sin(since * 0.9) * 14 * Math.max(0, 1 - since / WIGGLE_FRAMES);
+  }
+  return { x, y, tilt, opacity };
+}
+
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -139,7 +260,9 @@ export function scribbleReveal(
 
 export function Scribble({ frame, width, height, props }: MotionComponentProps) {
   const shape = (
-    ['ellipse', 'underline', 'box', 'arrow'].includes(String(props.shape)) ? props.shape : 'ellipse'
+    ['ellipse', 'ellipseLoose', 'underline', 'box', 'arrow'].includes(String(props.shape))
+      ? props.shape
+      : 'ellipse'
   ) as ScribbleShape;
   const w = Number(props.width);
   const h = Number(props.height);
@@ -152,6 +275,23 @@ export function Scribble({ frame, width, height, props }: MotionComponentProps) 
     Number(props.eraseStart),
     Number(props.eraseFrames),
   );
+  const cursorName = ['pencil', 'marker', 'hand'].includes(String(props.cursor))
+    ? String(props.cursor)
+    : 'none';
+  const cursorShape = (CURSOR_SHAPES[cursorName] ?? CURSOR_SHAPES.pencil) as CursorShape;
+  const cursorSize = Number(props.cursorSize ?? 56);
+  const cursor =
+    cursorName === 'none'
+      ? null
+      : scribbleCursor(
+          d,
+          Number(props.rotation),
+          frame,
+          Number(props.drawStart),
+          Number(props.drawFrames),
+          { from, to },
+          String(props.cursorAfter ?? 'hide'),
+        );
   const visible = to - from > 0.0005;
   const pad = strokeWidth * 2 + Math.max(w, h) * 0.3;
   const size = Math.max(w, h) + pad * 2;
@@ -189,6 +329,25 @@ export function Scribble({ frame, width, height, props }: MotionComponentProps) 
             opacity={visible ? 1 : 0}
           />
         </g>
+        {cursor && cursorName !== 'none' && (
+          <g
+            data-testid="scribble-cursor"
+            opacity={cursor.opacity}
+            transform={`translate(${r2(cursor.x)} ${r2(cursor.y)}) rotate(${r2(cursor.tilt)}) scale(${cursorSize / 24}) translate(${-cursorShape.hot[0]} ${-cursorShape.hot[1]})`}
+          >
+            {cursorShape.d.map((p) => (
+              <path
+                key={p}
+                d={p}
+                fill={cursorName === 'marker' ? String(props.color) : '#ffffff'}
+                stroke="#111111"
+                strokeWidth={1.4}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            ))}
+          </g>
+        )}
       </svg>
     </div>
   );

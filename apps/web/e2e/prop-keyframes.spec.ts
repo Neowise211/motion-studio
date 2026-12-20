@@ -52,10 +52,10 @@ for (const sample of [
     await page.goto(`/?project=${project.id}`);
     await expect(page.getByTestId('project-summary')).toContainText('1 clip');
     const seek = page.getByLabel('Seek timeline');
-    const amplitude = page.getByRole('spinbutton', { name: 'amplitude', exact: true });
+    const amplitude = page.getByRole('spinbutton', { name: 'Amplitude', exact: true });
     await seek.press('Home');
     await page.locator('[data-clip]').first().click();
-    await expect(page.getByRole('button', { name: 'Remove amplitude keyframe' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove Amplitude keyframe' })).toBeVisible();
     await amplitude.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${root}evidence/prop-keys-frame0-${sample.name}.png` });
     for (let i = 0; i < 45; i++) await seek.press('ArrowRight');

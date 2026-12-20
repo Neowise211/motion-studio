@@ -4,6 +4,7 @@ import {
   channelValueAt,
   clipContains,
   fieldsFor,
+  fillTemplateProps,
   type Project,
   projectDuration,
   propsAt,
@@ -380,17 +381,23 @@ function Content({
         );
     } else {
       const { type, id } = clip.component;
-      const Component =
-        type === 'builtin'
-          ? BUILTINS[id]?.component
-          : Object.hasOwn(TEMPLATES, id)
-            ? TEMPLATES[id]?.component
-            : undefined;
+      const definition =
+        type === 'builtin' ? BUILTINS[id] : Object.hasOwn(TEMPLATES, id) ? TEMPLATES[id] : undefined;
+      const Component = definition?.component;
       // Templates only draw image assets (through Img); an audio or video id must not reach Img, which would
       // retry and cancel the render, so they get an image-only map and show their placeholder instead.
-      if (Component)
+      // Clips saved before a field existed get its compatible default (see `fillTemplateProps`), never undefined.
+      if (Component && definition)
         return (
-          <Component {...input} assetUrls={type === 'template' ? imageUrls(project, assetUrls) : assetUrls} />
+          <Component
+            {...input}
+            props={
+              definition.fields
+                ? fillTemplateProps(type === 'template' ? id : '', definition.fields, input.props)
+                : input.props
+            }
+            assetUrls={type === 'template' ? imageUrls(project, assetUrls) : assetUrls}
+          />
         );
     }
     return <Placeholder label={`Missing component · ${clip.component.id}`} />;
