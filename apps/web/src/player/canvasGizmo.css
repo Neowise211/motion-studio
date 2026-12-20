@@ -1,0 +1,168 @@
+/* Scoped styles for the interactive Preview canvas transform gizmo (N16). */
+.ms-preview-stage {
+  position: relative;
+}
+
+.ms-gizmo-overlay {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ms-gizmo-stage {
+  position: absolute;
+  pointer-events: none;
+}
+
+.ms-gizmo-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ms-gizmo-outline {
+  fill: rgba(150, 165, 255, 0.04);
+  stroke: rgba(150, 165, 255, 0.85);
+  cursor: move;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.ms-gizmo-outline:hover,
+.ms-gizmo-stage[data-dragging="move"] .ms-gizmo-outline {
+  fill: rgba(150, 165, 255, 0.1);
+  stroke: var(--accent, #96a5ff);
+}
+
+.ms-gizmo-center-line {
+  stroke: rgba(242, 242, 245, 0.85);
+  pointer-events: none;
+}
+
+.ms-gizmo-stem {
+  stroke: rgba(150, 165, 255, 0.9);
+  pointer-events: none;
+}
+
+.ms-gizmo-handle-visual {
+  fill: #151722;
+  stroke: var(--accent, #96a5ff);
+  pointer-events: none;
+}
+
+.ms-gizmo-rotate-visual {
+  fill: #151722;
+  stroke: #22d3ee;
+  pointer-events: none;
+}
+
+.ms-gizmo-hit {
+  fill: transparent;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.ms-gizmo-hit-scale-nwse {
+  cursor: nwse-resize;
+}
+
+.ms-gizmo-hit-scale-nesw {
+  cursor: nesw-resize;
+}
+
+.ms-gizmo-hit-rotate {
+  cursor: grab;
+}
+
+.ms-gizmo-stage[data-dragging="rotate"] .ms-gizmo-hit-rotate {
+  cursor: grabbing;
+}
+
+.ms-gizmo-guide {
+  fill: none;
+  pointer-events: none;
+}
+
+.ms-gizmo-guide-center {
+  stroke: #f472b6;
+}
+
+.ms-gizmo-guide-other {
+  stroke: #22d3ee;
+}
+
+.ms-gizmo-guide-label {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font:
+    600 10px / 1.4 ui-monospace,
+    monospace;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.ms-gizmo-guide-label-center {
+  background: rgba(244, 114, 182, 0.92);
+  color: #180812;
+}
+
+.ms-gizmo-guide-label-other {
+  background: rgba(34, 211, 238, 0.92);
+  color: #062126;
+}
+
+.ms-gizmo-hud {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(150, 165, 255, 0.45);
+  background: rgba(16, 17, 20, 0.88);
+  color: var(--text, #f2f2f5);
+  font:
+    600 11px / 1.3 ui-monospace,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, 10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.ms-gizmo-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 17, 20, 0.72);
+  color: var(--text, #f2f2f5);
+  font:
+    600 11px / 1.4 system-ui,
+    -apple-system,
+    sans-serif;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.ms-gizmo-toggle:hover {
+  border-color: var(--accent, #96a5ff);
+}
+
+.ms-gizmo-toggle[aria-pressed="false"] {
+  color: var(--muted, #a1a5b1);
+}
+
+.ms-gizmo-toggle:focus-visible {
+  outline: 2px solid var(--accent, #96a5ff);
+  outline-offset: 2px;
+}
