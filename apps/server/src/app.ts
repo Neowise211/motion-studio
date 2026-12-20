@@ -12,6 +12,7 @@ import { events } from './http/events';
 import { registerImageGen } from './image-gen';
 import { registerMcp } from './mcp';
 import { prepareBatch } from './prepare';
+import { registerAnalytics } from './projects/analyticsRoute';
 import { registerProjects } from './projects/routes';
 import { DiskStore } from './projects/store';
 import { registerProposals } from './proposals';
@@ -79,6 +80,7 @@ export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
   };
   app.get('/api/health', async () => ({ ok: true, name: 'motion-studio' }));
   registerProjects(app, store);
+  registerAnalytics(app, ctx);
   stream.register(store);
   registerAssets(app, store);
   // Lane H
