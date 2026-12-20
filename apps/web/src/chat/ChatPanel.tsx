@@ -278,7 +278,7 @@ function Chat({ projectId }: { projectId: string }) {
           void send(draft);
         }}
       >
-        <small>Pending proposals expire on server restart.</small>
+        <small>Pending proposals are kept across server restarts.</small>
         <textarea
           aria-label="Message"
           rows={2}

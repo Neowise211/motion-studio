@@ -107,6 +107,6 @@ final decision. Status: **accepted** unless marked otherwise. To change a decisi
 - F-1 Worker plus frame barrier for QuickJS, if measurements show jank (ADR-005).
 - F-2 UI session capability separate from Origin checks (ADR-007).
 - F-3 "Adjust" a pending proposal (ADR-006).
-- F-4 Persist pending proposals across restarts.
+- F-4 Persist pending proposals across restarts. **Done:** `<dataDir>/projects/<id>/proposals.json` (atomic, mode 600, proposal records only, no transcripts), reloaded on start; pending ones whose revision moved become stale; at most 50 kept per project, oldest non-pending pruned first.
 - F-5 Rebase a stale proposal automatically when it touches disjoint clips.
 - F-6 WebM export, SRT captions.

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { type ProviderId, projectTools, type ToolOutputs } from '@motion-studio/agents';
 import {
   ApplyProposalBodySchema,
@@ -11,6 +12,7 @@ import {
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { retainFinished } from '../agents/retention';
 import type { RouteModule, ServerContext } from '../context';
+import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
 
 export function failure(reply: FastifyReply, status: number, code: EditError['code'], message: string) {
@@ -27,7 +29,32 @@ class Proposals {
   readonly items = new Map<string, Proposal>();
   private readonly finished = retainFinished(this.items);
   readonly applying = new Set<string>();
-  constructor(readonly ctx: ServerContext) {}
+  readonly disk?: ProposalDisk;
+  constructor(readonly ctx: ServerContext) {
+    // Test doubles of the context may have no data directory: then proposals stay in memory.
+    if (typeof ctx.dataDir === 'string') this.disk = new ProposalDisk(join(ctx.dataDir, 'projects'));
+  }
+  /** Reload saved proposals. Pending ones whose project moved on (or vanished) become stale. */
+  async load() {
+    for (const p of (await this.disk?.loadAll()) ?? []) {
+      if (this.items.has(p.id)) continue;
+      this.items.set(p.id, p);
+    }
+    for (const p of [...this.items.values()]) {
+      if (p.status !== 'pending') continue;
+      const state = await this.ctx.store.get(p.projectId);
+      if (!state) this.items.delete(p.id);
+      else if (state.project.revision !== p.baseRevision)
+        this.update(p, 'stale', staleRevision(p.baseRevision, state.project.revision));
+    }
+  }
+  private persist(projectId: string) {
+    const list = prune([...this.items.values()].filter((p) => p.projectId === projectId));
+    const keep = new Set(list.map((p) => p.id));
+    for (const p of [...this.items.values()])
+      if (p.projectId === projectId && !keep.has(p.id)) this.items.delete(p.id);
+    void this.disk?.save(projectId, list);
+  }
   read(projectId: string, id: string) {
     const p = this.items.get(id);
     return p?.projectId === projectId ? p : undefined;
@@ -36,6 +63,7 @@ class Proposals {
     const proposal = { ...p, status, error };
     this.items.set(p.id, proposal);
     if (status !== 'pending') this.finished(p.id);
+    this.persist(p.projectId);
     this.ctx.publish(p.projectId, { type: 'proposal', proposal });
     return proposal;
   }
@@ -124,8 +152,9 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
 }
 
 type Params = { projectId: string; proposalId: string };
-export const registerProposals: RouteModule = (app, ctx) => {
+export const registerProposals: RouteModule = async (app, ctx) => {
   const service = registry(ctx);
+  await service.load();
   const unsubscribe = ctx.store.onChange((projectId, receipt) => {
     for (const p of service.items.values()) {
       if (p.projectId !== projectId || p.status !== 'pending' || p.baseRevision >= receipt.revision) continue;
@@ -134,7 +163,10 @@ export const registerProposals: RouteModule = (app, ctx) => {
       else service.update(p, 'stale', staleRevision(p.baseRevision, receipt.revision));
     }
   });
-  app.addHook('onClose', async () => unsubscribe());
+  app.addHook('onClose', async () => {
+    unsubscribe();
+    await service.disk?.flush();
+  });
   const path = '/api/projects/:projectId/proposals';
   app.post<{ Params: Params }>(path, async (req, reply) => {
     const result = await service.create(req.body, req.params.projectId, new AbortController().signal);
