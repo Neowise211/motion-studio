@@ -28,6 +28,8 @@ for (const sample of [
     await expect(page.getByTestId('project-summary')).toContainText('3 clips');
     const text = page.getByRole('region', { name: 'Text templates' });
     await text.getByRole('button', { name: /Type Text/ }).click();
+    await page.getByLabel('Seek timeline').press('Home');
+    await page.screenshot({ path: `${root}evidence/typeText-frame0-export.png` });
     await expect(page.getByTestId('project-summary')).toContainText('4 clips');
     await page.screenshot({ path: `${root}evidence/typeText-${sample.name}.png` });
     await text.getByRole('button', { name: /Type Text/ }).click();

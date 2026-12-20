@@ -1,13 +1,16 @@
 // Bundled open-licence fonts (OFL), served from the bundle itself: no network access in the editor or in export.
 // The CSS files come from @fontsource packages; webpack (Remotion bundler) and Vite emit the woff2 files as assets.
 // CSS is loaded only in browser bundles. Keeping it out of the Node server import graph lets the export server start.
-if (typeof document !== 'undefined') {
-  void import('@fontsource-variable/figtree/wght.css');
-  void import('@fontsource-variable/inter/wght.css');
-  void import('@fontsource-variable/plus-jakarta-sans/wght.css');
-  void import('@fontsource/lato/400.css');
-  void import('@fontsource/lato/700.css');
-}
+export const cssReady =
+  typeof document === 'undefined'
+    ? Promise.resolve()
+    : Promise.all([
+        import('@fontsource-variable/figtree/wght.css'),
+        import('@fontsource-variable/inter/wght.css'),
+        import('@fontsource-variable/plus-jakarta-sans/wght.css'),
+        import('@fontsource/lato/400.css'),
+        import('@fontsource/lato/700.css'),
+      ]);
 
 import { useLayoutEffect, useState } from 'react';
 import { cancelRender, continueRender, delayRender } from 'remotion';
@@ -30,16 +33,27 @@ function canLoad() {
   return typeof document !== 'undefined' && Boolean(document.fonts);
 }
 
-const loading = new Map<string, Promise<unknown>>();
+const loading = new Map<string, Promise<void>>();
 const done = new Set<string>();
 
-function loadFont(stack: string, weight: number): Promise<unknown> {
+export async function loadFont(
+  stack: string,
+  weight: number,
+  stylesheetReady: Promise<unknown> = cssReady,
+): Promise<void> {
   const spec = `${weight} 32px ${stack}`;
   let promise = loading.get(spec);
   if (!promise) {
     promise = !canLoad()
       ? Promise.resolve()
-      : document.fonts.load(spec, 'Aa').then(() => {
+      : stylesheetReady.then(async () => {
+          await document.fonts.load(spec, 'Aa');
+          if (!document.fonts.check(spec, 'Aa')) {
+            await document.fonts.load(spec, 'Aa');
+            if (!document.fonts.check(spec, 'Aa')) {
+              throw new Error(`Bundled font failed to load: ${spec}`);
+            }
+          }
           done.add(spec);
         });
     loading.set(spec, promise);
