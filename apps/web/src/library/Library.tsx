@@ -16,6 +16,7 @@ import {
 } from '@motion-studio/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
+import { AssetBin } from './AssetBin';
 import { GenerateAudio } from './GenerateAudio';
 import { GenerateImage } from './GenerateImage';
 import { importAsset } from './importAsset';
@@ -282,6 +283,7 @@ export function Library() {
   const assets = project ? Object.values(project.assets) : [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState<'templates' | 'assets'>('templates');
   const dragging = useRef<(() => void) | null>(null);
   const run = useCallback((action: () => Promise<void>) => {
     setError('');
@@ -340,8 +342,33 @@ export function Library() {
     }
   }
 
+  const tabs = (
+    <div className="library-tabs" role="tablist" aria-label="Library view">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'templates'}
+        onClick={() => setTab('templates')}
+      >
+        Templates
+      </button>
+      <button type="button" role="tab" aria-selected={tab === 'assets'} onClick={() => setTab('assets')}>
+        Assets
+      </button>
+    </div>
+  );
+  if (tab === 'assets') {
+    return (
+      <div className="motion-library">
+        {tabs}
+        <AssetBin />
+      </div>
+    );
+  }
+
   return (
     <div className="motion-library">
+      {tabs}
       <input
         type="file"
         hidden
