@@ -1,4 +1,5 @@
 import type { Fields } from '../fields';
+import { textMotionExamples, textMotionFields } from './textMotion';
 import type { TemplateManifest } from './types';
 
 /** Fields shared by templates that can draw a hand-drawn stroke around phrases of their text. */
@@ -112,7 +113,20 @@ export const typeText: TemplateManifest = {
   name: 'Type Text',
   description: 'Frame-driven typing, word reveal, fade, or static text with highlights.',
   category: 'Text',
-  tags: ['text', 'typing', 'typewriter', 'headline', 'highlight', 'caption'],
+  tags: [
+    'text',
+    'typing',
+    'typewriter',
+    'headline',
+    'highlight',
+    'caption',
+    'kinetic',
+    'typography',
+    'stagger',
+    'enter',
+    'exit',
+    'emphasis',
+  ],
   examples: [
     {
       title: 'Typed headline with a highlighted word',
@@ -122,6 +136,7 @@ export const typeText: TemplateManifest = {
       title: 'Words fading in one by one',
       props: { mode: 'words', stagger: 6, text: 'Simple. Fast. Yours.' },
     },
+    ...textMotionExamples,
   ],
   defaultDurationInFrames: 120,
   fields: {
@@ -292,5 +307,6 @@ export const typeText: TemplateManifest = {
       description: 'Leave the background empty so clips underneath show through.',
     },
     ...annotateFields,
+    ...textMotionFields,
   },
 };
