@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
 import { createApp } from '../app';
+import { attachmentsFor, isAttachmentName } from './attachments';
 
 /** A solid-colour PNG of the given size, built without image libraries. */
 function png(width: number, height: number) {
@@ -169,6 +170,46 @@ it('lists attachments in the OpenAI-compatible prompt and sends the image back a
     await app.close();
     server.closeAllConnections();
     server.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  ['_ref.png', '_ref.png'],
+  ['__init__.png', '__init__.png'],
+  ['.hidden.png', 'hidden.png'],
+  ['my reference frame.png', 'my-reference-frame.png'],
+  ['shot.v2.final.png', 'shot.v2.final.png'],
+  ['日本語のスクリーンショット.png', 'image.png'],
+  ['café_éclair.png', 'caf-_-clair.png'],
+  ['---.png', 'image.png'],
+  ['C:\\Users\\me\\Desktop\\a b.png', 'a-b.png'],
+])('saves %j as a name attachment_read accepts', async (raw, expected) => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-names-'));
+  try {
+    const store = attachmentsFor(dataDir);
+    const saved = await store.save('prj_names', raw, png(8, 8));
+    expect(saved.name).toBe(expected);
+    expect(isAttachmentName(saved.name)).toBe(true);
+    // The name the saver returns (and the prompt lists) is the name the reader accepts.
+    expect((await store.info('prj_names', [saved.name])).map((i) => i.name)).toEqual([saved.name]);
+    expect((await store.read('prj_names', saved.name)).name).toBe(saved.name);
+    // A second upload with the same name gets a distinct name that also reads back.
+    const again = await store.save('prj_names', raw, png(8, 8));
+    expect(again.name).not.toBe(saved.name);
+    expect((await store.read('prj_names', again.name)).name).toBe(again.name);
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+it('rejects traversal and non-canonical names in the reader', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'ms-names-'));
+  try {
+    const store = attachmentsFor(dataDir);
+    for (const name of ['../x.png', '.png', '.hidden.png', 'a/b.png', 'a b.png', 'x.txt', '日本.png'])
+      await expect(store.read('prj_names', name)).rejects.toThrow(/Unknown attachment/);
+  } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
 });

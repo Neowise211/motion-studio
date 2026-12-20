@@ -29,17 +29,24 @@ function sniff(bytes: Buffer): string | undefined {
   if (bytes.subarray(0, 3).toString('latin1') === 'GIF') return 'image/gif';
 }
 
-/** A safe file name: letters, digits, dot, dash, underscore; never a path. */
+// One grammar for saving and reading, so every name the saver returns (and the prompt lists) can be read back:
+// a first character from FIRST, then up to 110 characters from REST, then an image extension.
+const FIRST = 'A-Za-z0-9_';
+const REST = 'A-Za-z0-9._-';
+const EXTENSIONS = ['png', 'jpg', 'webp', 'gif'];
+const VALID_NAME = new RegExp(`^[${FIRST}][${REST}]{0,110}\\.(${EXTENSIONS.join('|')})$`);
+export const isAttachmentName = (name: string) => VALID_NAME.test(name);
+
+/** A safe file name in the grammar above: no path, no spaces or unicode; unusable names become "image". */
 export function safeName(raw: string, ext: string): string {
   const base = raw
     .replace(/^.*[\\/]/, '')
     .replace(/\.[A-Za-z0-9]{1,5}$/, '')
-    .replace(/[^A-Za-z0-9._-]+/g, '-')
-    .replace(/^[.-]+/, '')
+    .replace(new RegExp(`[^${REST}]+`, 'g'), '-')
+    .replace(new RegExp(`^[^${FIRST}]+`), '')
     .slice(0, 60);
   return `${base || 'image'}.${ext}`;
 }
-const VALID_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,110}\.(png|jpg|webp|gif)$/;
 
 function scale(input: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -103,6 +110,8 @@ export class Attachments {
     const first = safeName(rawName, ext);
     let name = first;
     for (let n = 2; existing.has(name); n++) name = first.replace(/(\.[a-z]+)$/, `-${n}$1`);
+    if (!isAttachmentName(name))
+      throw new ToolError('Could not name this image. Rename the file and try again.');
     await writeFile(join(dir, name), bytes, { mode: 0o600, flag: 'wx' });
     return { name, size: bytes.length };
   }
@@ -110,7 +119,7 @@ export class Attachments {
   async info(projectId: string, names: readonly string[]): Promise<{ name: string; size: number }[]> {
     const out: { name: string; size: number }[] = [];
     for (const name of new Set(names)) {
-      if (!VALID_NAME.test(name)) continue;
+      if (!isAttachmentName(name)) continue;
       try {
         out.push({ name, size: (await stat(join(this.dir(projectId), name))).size });
       } catch {
@@ -121,7 +130,7 @@ export class Attachments {
   }
 
   async read(projectId: string, name: string): Promise<ToolOutputs['attachment_read']> {
-    if (!VALID_NAME.test(name)) throw new ToolError('Unknown attachment name. Use a name from the prompt.');
+    if (!isAttachmentName(name)) throw new ToolError('Unknown attachment name. Use a name from the prompt.');
     let bytes: Buffer;
     try {
       bytes = await readFile(join(this.dir(projectId), name));
