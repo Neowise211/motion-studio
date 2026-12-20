@@ -127,6 +127,7 @@ export const typeText: TemplateManifest = {
     'enter',
     'exit',
     'emphasis',
+    ...wordFxTags,
   ],
   examples: [
     {
