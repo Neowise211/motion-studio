@@ -8,6 +8,7 @@ import {
 } from '@motion-studio/core';
 import { useId, useSyncExternalStore } from 'react';
 import { playhead, useEditor } from '../state/store';
+import { BeatSyncPanel } from './BeatSyncPanel';
 import { NumericInput } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
 
@@ -84,6 +85,7 @@ export function TransformFields({ clip }: { clip: Clip }) {
           );
         })}
       </div>
+      <BeatSyncPanel clip={clip} />
     </>
   );
 }

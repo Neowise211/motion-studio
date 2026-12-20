@@ -2,7 +2,10 @@ import {
   type AgentInfo,
   type Asset,
   type Batch,
+  type BeatPulseChannel,
+  type BeatPulsePreset,
   type ChatBodySchema,
+  type Command,
   type CreateProjectBodySchema,
   ErrorResponseSchema,
   type Project,
@@ -168,3 +171,36 @@ export function subscribe(id: string, receive: (event: ServerEvent) => void, syn
 
 export const assetBeats = (id: string, assetId: string) =>
   json<{ bpm: number; beats: number[]; onsets: number[] }>(`${assetUrl(id, assetId)}/beats`);
+
+export type AudioSyncPlanRequest = {
+  audioAssetId: string;
+  clipIds: string[];
+  mode: 'pulse' | 'snap' | 'markers';
+  preset?: BeatPulsePreset;
+  intensity?: number;
+  everyNthBeat?: number;
+  channel?: BeatPulseChannel;
+  maxShiftFrames?: number;
+  snapEnd?: boolean;
+  beatsPerBar?: number;
+};
+
+export type AudioSyncPlanResponse = {
+  bpm: number;
+  beats: number[];
+  beatSeconds: number[];
+  commands: Command[];
+  summary: {
+    mode: 'pulse' | 'snap' | 'markers';
+    audioAssetId: string;
+    bpm: number;
+    beatCount: number;
+    commandCount: number;
+    clipCount: number;
+    exceedsBatchLimit: boolean;
+    description: string;
+  };
+};
+
+export const audioSyncPlan = (id: string, body: AudioSyncPlanRequest) =>
+  json<AudioSyncPlanResponse>(`${projectPath(id)}/audio-sync/plan`, body);

@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { invalid, missing, unwrap } from '../http/errors';
 import type { DiskStore } from '../projects/store';
+import { registerBeatSync } from './beatSyncRoute';
 import { analyzeBeats } from './beats';
 import { ensurePeaks } from './peaks';
 import { MAX_UPLOAD, storeMedia } from './upload';
@@ -22,6 +23,7 @@ function byteRange(header: string, size: number) {
 }
 
 export function registerAssets(app: FastifyInstance, store: DiskStore) {
+  registerBeatSync(app, store);
   app.register(async (uploads) => {
     // This scope owns only the binary route. Never buffer JSON/text here at the media limit.
     uploads.removeAllContentTypeParsers();
