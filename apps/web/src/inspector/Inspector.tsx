@@ -13,6 +13,7 @@ import { playhead, useEditor } from '../state/store';
 import { AudioFields } from './AudioFields';
 import { FieldsForm, type NumberKeying } from './FieldsForm';
 import { KeyButtons } from './KeyButtons';
+import { MultiClipInspector } from './MultiClipInspector';
 import { TransformFields } from './TransformFields';
 import './inspector.css';
 
@@ -127,6 +128,7 @@ function MotionFields({ clip, fields, projectId }: { clip: MotionClip; fields: F
 export function Inspector() {
   const project = useEditor((s) => s.project);
   const selection = useEditor((s) => s.selection);
+  if (project && selection.length > 1) return <MultiClipInspector project={project} selection={selection} />;
   const clip = selection.length === 1 && selection[0] ? project?.clips[selection[0]] : undefined;
   if (!project || !clip)
     return <div className="motion-inspector">Select one clip to edit its properties.</div>;

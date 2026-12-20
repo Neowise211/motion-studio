@@ -1,5 +1,6 @@
 // Public API of @motion-studio/core. Owner: the lead (lanes add exports by asking in their PR).
 export * from './api';
+export * from './batchAlign';
 export * from './catalog';
 export * from './commands';
 export * from './errors';
