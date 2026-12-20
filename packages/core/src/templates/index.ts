@@ -8,6 +8,8 @@ import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
 import { cropMarks } from './cropMarks';
+import { dataChart } from './dataChart';
+import { deviceMockup } from './deviceMockup';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
@@ -17,6 +19,8 @@ import { posterArt } from './posterArt';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
+import { stage3d } from './stage3d';
+import { textOnPath } from './textOnPath';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { uiPanel } from './uiPanel';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  stage3d,
+  textOnPath,
+  dataChart,
+  deviceMockup,
 });

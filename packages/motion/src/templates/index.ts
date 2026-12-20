@@ -10,21 +10,24 @@ import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
+import { DataChart } from './DataChart';
+import { DeviceMockup } from './DeviceMockup';
+import { Halftone } from './Halftone';
 import { Icon } from './Icon';
+import { ImageCard } from './ImageCard';
+import { Pill } from './Pill';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { Stage3d } from './Stage3d';
+import { TextOnPath } from './TextOnPath';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
 
 export { FONT_FAMILIES } from './fonts';
-
-import { Halftone } from './Halftone';
-import { ImageCard } from './ImageCard';
-import { Pill } from './Pill';
 
 function define(id: string, component: ComponentType<MotionComponentProps>): TemplateDefinition {
   const manifest = TEMPLATE_CATALOG[id];
@@ -52,4 +55,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  stage3d: define('stage3d', Stage3d),
+  textOnPath: define('textOnPath', TextOnPath),
+  dataChart: define('dataChart', DataChart),
+  deviceMockup: define('deviceMockup', DeviceMockup),
 });
