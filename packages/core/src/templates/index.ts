@@ -7,13 +7,17 @@ import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
+import { countdownTimer } from './countdownTimer';
 import { cropMarks } from './cropMarks';
+import { featureGrid } from './featureGrid';
 import { halftone } from './halftone';
 import { icon } from './icon';
 import { imageCard } from './imageCard';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { posterArt } from './posterArt';
+import { pricingCard } from './pricingCard';
+import { quoteReel } from './quoteReel';
 import { scribble } from './scribble';
 import { shape } from './shape';
 import { speakingIndicator } from './speakingIndicator';
@@ -45,4 +49,8 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   shape,
   icon,
   uiPanel,
+  featureGrid,
+  pricingCard,
+  countdownTimer,
+  quoteReel,
 });
