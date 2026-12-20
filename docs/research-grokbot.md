@@ -47,7 +47,7 @@ The other repos in the post: Excalidraw (MIT), ComfyUI (GPL-3.0), anime.js (MIT)
 - **Preview:** one Remotion Player plays a TimelineComposition in which each clip is a `<Sequence>`, with transforms, keyframes and motion clips from the registry.
 - **Keyframes:** clip-local frames, with named or cubic-bezier easing.
 - **BYOA adapter:** one AgentAdapter interface:
-  - builtin/BYOK through the Vercel AI SDK, OpenAI-compatible (this includes Julian's NUC CLIProxyAPI);
+  - builtin/BYOK through the Vercel AI SDK, OpenAI-compatible (this includes a self-hosted OpenAI-compatible proxy);
   - local CLIs (Codex CLI `codex exec --json`, Claude Code `claude -p --output-format stream-json`) started with the editor's MCP config;
   - an MCP server;
   - a custom HTTP agent.
