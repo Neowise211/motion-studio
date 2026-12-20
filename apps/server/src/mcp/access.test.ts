@@ -85,6 +85,7 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'guide_read',
       'image_generate',
       'motion_read',
+      'project_autofix_plan',
       'proposal_read',
       'timeline_read',
       'timeline_summary',
@@ -92,6 +93,24 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
     expect(JSON.stringify(tools.find((t) => t.name === 'edit_propose')?.inputSchema)).toContain(
       'prefixItems',
     );
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: 'Autofix MCP', preset: '16:9' },
+    });
+    const { project } = created.json() as { project: { id: string; revision: number } };
+    const planRes = await client.callTool({
+      name: 'project_autofix_plan',
+      arguments: { projectId: project.id },
+    });
+    expect(planRes.isError).not.toBe(true);
+    expect(planRes.structuredContent).toEqual({
+      commands: [],
+      fixes: [],
+      summary: 'No quality issues found; project looks clean.',
+    });
+    const after = await app.inject({ method: 'GET', url: `/api/projects/${project.id}` });
+    expect((after.json() as { project: { revision: number } }).project.revision).toBe(project.revision);
   } finally {
     await client.close();
     await app.close();
