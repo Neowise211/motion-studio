@@ -93,6 +93,48 @@ it('streams only the requested asset bytes and expires the URL after rendering',
   expect((await fetch(assetUrl)).status).toBe(404);
 });
 
+it('returns the sandbox scene diagnostic for a failed frame render', async () => {
+  vi.spyOn(RenderEngine.prototype, 'still').mockRejectedValue(
+    new Error('Generated clip clip_1 at frame 0 failed. Scene failed in the sandbox.'),
+  );
+  const response = await post('/frame', { frame: 0 });
+  expect(response.statusCode).toBe(422);
+  expect(response.json()).toEqual({
+    error: { code: 'INVALID_INPUT', message: 'Scene failed in the sandbox.' },
+  });
+});
+
+it('preserves the full multiline scene diagnostic in frame and export errors', async () => {
+  const message = 'Asset lookup failed. Missing data\nChoose an asset';
+  const failure = new Error(`Generated clip clip_A-1 at frame 0 failed. ${message}`);
+  vi.spyOn(RenderEngine.prototype, 'still').mockRejectedValue(failure);
+  vi.spyOn(RenderEngine.prototype, 'video').mockRejectedValue(failure);
+
+  const response = await post('/frame', { frame: 0 });
+  expect(response.statusCode).toBe(422);
+  expect(response.json()).toEqual({ error: { code: 'INVALID_INPUT', message } });
+
+  const { jobId } = (
+    await post('/exports', { expectedRevision: revision, requestId: 'req_export', format: 'mp4' })
+  ).json();
+  await vi.waitFor(async () => {
+    const status = await app.inject({ headers, url: `${url}/exports/${jobId}` });
+    expect(status.json()).toMatchObject({ phase: 'error', error: message });
+  });
+});
+
+it.each(['invalid at frame 0', 'clip_1 at frame unknown'])(
+  'keeps unrelated renderer errors generic for %s',
+  async (context) => {
+    vi.spyOn(RenderEngine.prototype, 'still').mockRejectedValue(
+      new Error(`Generated clip ${context} failed. Private renderer details`),
+    );
+    const response = await post('/frame', { frame: 0 });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({ error: { code: 'INTERNAL', message: 'Server operation failed.' } });
+  },
+);
+
 it('renders a pending candidate without applying it and rejects a discarded proposal', async () => {
   const result = await post('/proposals', {
     projectId: url.split('/').at(-1),

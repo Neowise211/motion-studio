@@ -91,8 +91,11 @@ export function compileDefinition(source: string): Result<{ compiled: string }> 
     }
     const { code } = transform(source, {
       transforms: ['typescript', 'jsx', 'imports'],
-      jsxPragma: 'h',
-      jsxFragmentPragma: 'Fragment',
+      // Keep JSX helpers out of the short names agents commonly use for
+      // component parameters. The guest still exposes h and Fragment for
+      // definitions compiled before this pragma changed.
+      jsxPragma: '__msJsx',
+      jsxFragmentPragma: '__msFragment',
       production: true,
     });
     return ok({ compiled: code });
