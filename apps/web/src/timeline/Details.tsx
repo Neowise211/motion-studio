@@ -12,6 +12,7 @@ import { Fragment, type PointerEvent, useEffect, useRef, useState } from 'react'
 import { playhead } from '../state/store';
 import { send } from './actions';
 import { addKey, transitionBatch, transitionDelta } from './animation';
+import { ClipFinder } from './ClipFinder';
 import { clamp, frames, visible } from './geometry';
 
 export function KeyLanes({
@@ -234,6 +235,7 @@ export function Markers({ project, zoom }: { project: Project; zoom: number }) {
 export function Help() {
   return (
     <>
+      <ClipFinder />
       <button type="button" popoverTarget="tl-help" aria-label="Keyboard shortcuts">
         ?
       </button>
