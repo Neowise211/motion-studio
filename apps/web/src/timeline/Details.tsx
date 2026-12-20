@@ -13,6 +13,7 @@ import { playhead } from '../state/store';
 import { send } from './actions';
 import { addKey, transitionBatch, transitionDelta } from './animation';
 import { clamp, frames, visible } from './geometry';
+import { TimelineMinimap } from './TimelineMinimap';
 
 export function KeyLanes({
   clip,
@@ -197,37 +198,40 @@ export function Markers({ project, zoom }: { project: Project; zoom: number }) {
     else playhead.seek(at);
   }
   return (
-    <div className="tl-row tl-markers">
-      <div className="tl-header">Markers</div>
-      <div className="tl-lane">
-        {Object.values(project.markers).map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className="tl-marker"
-            data-marker={m.id}
-            title={m.label}
-            style={{ left: (draft?.id === m.id ? draft.at : m.at) * zoom }}
-            onPointerDown={(e) => {
-              if (e.button !== 0 || active.current) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              active.current = { id: m.id, pointer: e.pointerId, x: e.clientX, project };
-            }}
-            onPointerMove={(e) => update(e, false)}
-            onPointerUp={(e) => update(e, true)}
-            onLostPointerCapture={() => {
-              active.current = null;
-              setDraft(null);
-            }}
-            onClick={(e) => {
-              if (!e.detail) playhead.seek(m.at);
-            }}
-          >
-            ⚑ {m.label}
-          </button>
-        ))}
+    <>
+      <TimelineMinimap project={project} />
+      <div className="tl-row tl-markers">
+        <div className="tl-header">Markers</div>
+        <div className="tl-lane">
+          {Object.values(project.markers).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className="tl-marker"
+              data-marker={m.id}
+              title={m.label}
+              style={{ left: (draft?.id === m.id ? draft.at : m.at) * zoom }}
+              onPointerDown={(e) => {
+                if (e.button !== 0 || active.current) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                active.current = { id: m.id, pointer: e.pointerId, x: e.clientX, project };
+              }}
+              onPointerMove={(e) => update(e, false)}
+              onPointerUp={(e) => update(e, true)}
+              onLostPointerCapture={() => {
+                active.current = null;
+                setDraft(null);
+              }}
+              onClick={(e) => {
+                if (!e.detail) playhead.seek(m.at);
+              }}
+            >
+              ⚑ {m.label}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
