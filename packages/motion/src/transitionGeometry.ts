@@ -73,6 +73,16 @@ export const TRAVEL: Record<Direction, Point> = {
   down: [0, 1],
 };
 
+/** Rotation in degrees for a `flip` transition along its travel direction. */
+export function flipAngles(direction: Direction, progress: number, incoming: boolean) {
+  const angle = 90 * (progress - Number(incoming));
+  const [tx, ty] = TRAVEL[direction];
+  return {
+    rotateX: -ty * angle + 0,
+    rotateY: tx * angle + 0,
+  };
+}
+
 const SAMPLES = 64;
 const round = (n: number) => Math.round(n * 100) / 100;
 

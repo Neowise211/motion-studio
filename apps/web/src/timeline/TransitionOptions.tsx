@@ -35,7 +35,7 @@ const LABELS = {
 } as const;
 
 const EDGE_KINDS: Transition['kind'][] = ['wipe', 'wave', 'iris'];
-const DIRECTION_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push'];
+const DIRECTION_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push', 'flip'];
 const EASING_KINDS: Transition['kind'][] = ['wipe', 'wave', 'slide', 'push', 'iris'];
 
 /** Display value of a colour for `<input type="color">` (it only takes #rrggbb). */
@@ -289,7 +289,7 @@ export function TransitionPanel({
       )}
       {EASING_KINDS.includes(kind) && <Choice {...common} name="easing" label="Easing" fallback="linear" />}
       {!DIRECTION_KINDS.includes(kind) && kind !== 'iris' && (
-        <p>This transition kind has no extra options. Use wipe, wave, slide, push or iris.</p>
+        <p>This transition kind has no extra options. Use wipe, wave, slide, push, flip or iris.</p>
       )}
       {edge.options && (
         <button

@@ -15,6 +15,8 @@ export function Pill({ width: frameWidth, height: frameHeight, frame, props }: M
             extrapolateRight: 'clamp',
           })
         : 1;
+  const scale = n(props.scale, 1);
+  const maxWidth = frameWidth / Math.max(scale, 0.01);
   const stack = useBundledFont(s(props.fontFamily, 'Inter'), 500);
   return (
     <div
@@ -24,6 +26,10 @@ export function Pill({ width: frameWidth, height: frameHeight, frame, props }: M
         top: frameHeight / 2 + n(props.y, 0),
         translate: '-50% -50%',
         width: 'max-content',
+        maxWidth,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
         display: 'inline-flex',
         alignItems: 'center',
         gap: 10,
@@ -35,13 +41,14 @@ export function Pill({ width: frameWidth, height: frameHeight, frame, props }: M
         fontSize: n(props.fontSize, 30),
         fontFamily: stack,
         fontWeight: 500,
-        transform: `scale(${n(props.scale, 1) * dip})`,
+        transform: `scale(${scale * dip})`,
         transformOrigin: 'center',
       }}
     >
       {props.dot !== false && (
         <span
           style={{
+            flexShrink: 0,
             width: n(props.fontSize, 30) * 0.42,
             height: n(props.fontSize, 30) * 0.42,
             borderRadius: '50%',
@@ -49,9 +56,18 @@ export function Pill({ width: frameWidth, height: frameHeight, frame, props }: M
           }}
         />
       )}
-      <span>{on ? s(props.labelAfter, 'On') : s(props.label, 'Auto')}</span>
+      <span
+        style={{
+          minWidth: 0,
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {on ? s(props.labelAfter, 'On') : s(props.label, 'Auto')}
+      </span>
       {props.chevron === true && (
-        <span aria-hidden="true" style={{ fontSize: '.8em', lineHeight: 1 }}>
+        <span aria-hidden="true" style={{ flexShrink: 0, fontSize: '.8em', lineHeight: 1 }}>
           ⌄
         </span>
       )}

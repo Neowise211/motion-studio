@@ -288,6 +288,42 @@ it('multiplies pill scale by the press dip without scaling the offset', () => {
   }
 });
 
+it('clamps pill width to the frame at large scale and truncates long labels with ellipsis', () => {
+  const longLabel = 'Very long status badge text that overflows';
+  for (const [width, height, scale] of [
+    [1280, 720, 4],
+    [1080, 1920, 2.5],
+  ] as const) {
+    const view = render(
+      <Pill
+        {...base}
+        width={width}
+        height={height}
+        frame={0}
+        props={{ label: longLabel, scale, chevron: true, dot: true }}
+      />,
+    );
+    const pill = view.container.firstElementChild as HTMLElement;
+    expect(pill.style.boxSizing).toBe('border-box');
+    expect(pill.style.maxWidth).toBe(`${width / scale}px`);
+    expect(pill.style.overflow).toBe('hidden');
+    expect(pill.style.whiteSpace).toBe('nowrap');
+    const [dot, text, chevron] = [...pill.children] as HTMLElement[];
+    expect(dot?.style.flexShrink).toBe('0');
+    expect(text?.textContent).toBe(longLabel);
+    expect(text?.style.minWidth).toBe('0px');
+    expect(text?.style.overflow).toBe('hidden');
+    expect(text?.style.textOverflow).toBe('ellipsis');
+    expect(text?.style.whiteSpace).toBe('nowrap');
+    expect(chevron?.style.flexShrink).toBe('0');
+    view.unmount();
+  }
+  const zero = render(<Pill {...base} frame={0} props={{ label: longLabel, scale: 0 }} />);
+  const pill = zero.container.firstElementChild as HTMLElement;
+  expect(Number.isFinite(Number.parseFloat(pill.style.maxWidth))).toBe(true);
+  zero.unmount();
+});
+
 it('only uses frame dimensions when the image template explicitly requests them', () => {
   for (const Component of [ImageCard, Halftone]) {
     for (const fit of ['content', 'frame']) {

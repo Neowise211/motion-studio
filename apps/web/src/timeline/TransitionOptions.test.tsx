@@ -74,3 +74,56 @@ it('has nothing to edit for a fade and disables controls when locked', () => {
   expect(screen.queryByLabelText('Direction')).toBeNull();
   expect(screen.getByText(/no extra options/)).toBeTruthy();
 });
+
+it('shows Direction with readable labels for a flip transition and edits through one transition.set', () => {
+  const flip: Transition = { id: 'trn_f', left: 'clip_a', right: 'clip_b', frames: 12, kind: 'flip' };
+  const { rerender } = render(<TransitionPanel edge={flip} locked={false} onClose={() => {}} />);
+  expect(screen.queryByText(/no extra options/)).toBeNull();
+  expect(screen.queryByLabelText('Edge')).toBeNull();
+  expect(screen.queryByLabelText('Easing')).toBeNull();
+  expect(screen.queryByLabelText(/Waves/)).toBeNull();
+  expect(screen.queryByLabelText(/Amplitude/)).toBeNull();
+  expect(screen.queryByLabelText(/Centre X/)).toBeNull();
+
+  const select = screen.getByLabelText('Direction') as HTMLSelectElement;
+  expect(select.value).toBe('right');
+  expect([...select.options].map((option) => ({ value: option.value, text: option.text }))).toEqual([
+    { value: 'left', text: 'Left (right to left)' },
+    { value: 'right', text: 'Right (left to right)' },
+    { value: 'up', text: 'Up (bottom to top)' },
+    { value: 'down', text: 'Down (top to bottom)' },
+  ]);
+
+  for (const direction of ['up', 'down', 'left', 'right'] as const) {
+    fireEvent.change(select, { target: { value: direction } });
+    expect(dispatch).toHaveBeenLastCalledWith(
+      [{ op: 'transition.set', transition: { ...flip, options: { direction } } }],
+      'Set transition direction',
+    );
+  }
+  expect(dispatch).toHaveBeenCalledTimes(4);
+
+  rerender(
+    <TransitionPanel edge={{ ...flip, options: { direction: 'up' } }} locked={false} onClose={() => {}} />,
+  );
+  expect((screen.getByLabelText('Direction') as HTMLSelectElement).value).toBe('up');
+  fireEvent.click(screen.getByRole('button', { name: 'Reset options' }));
+  expect(dispatch).toHaveBeenLastCalledWith(
+    [{ op: 'transition.set', transition: flip }],
+    'Reset transition options',
+  );
+});
+
+it('disables flip direction control when locked', () => {
+  const flip: Transition = {
+    id: 'trn_f',
+    left: 'clip_a',
+    right: 'clip_b',
+    frames: 12,
+    kind: 'flip',
+    options: { direction: 'down' },
+  };
+  render(<TransitionPanel edge={flip} locked onClose={() => {}} />);
+  expect((screen.getByLabelText('Direction') as HTMLSelectElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Reset options' }) as HTMLButtonElement).disabled).toBe(true);
+});
