@@ -200,7 +200,14 @@ it.each(['audio', 'video'] as const)(
     expect(html(9)).not.toContain('offset=0');
     expect(html(10)).toMatch(/(display:none|opacity:0).*offset=0/);
     expect(html(40)).toMatch(/gain=0.8 .*gain=0 /);
-    expect(html(42)).toMatch(/gain=0.4 .*gain=0.5 /);
+    for (const frame of [41, 42, 43]) {
+      const gains = Array.from(html(frame).matchAll(/gain=([\d.]+)/g), (match) => Number(match[1]));
+      expect(gains).toHaveLength(2);
+      const leftGain = Number(gains[0]) / 0.8;
+      const rightGain = Number(gains[1]);
+      expect(leftGain ** 2 + rightGain ** 2).toBeCloseTo(1, 10);
+      expect(rightGain).toBeCloseTo(Math.sin(((frame - 40) * Math.PI) / 8), 10);
+    }
     expect(html(44)).toMatch(/gain=0 .*gain=1 /);
     expect(html(45)).not.toContain('offset=10');
   },

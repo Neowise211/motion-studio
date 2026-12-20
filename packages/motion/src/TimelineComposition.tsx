@@ -84,18 +84,29 @@ function reveal(edge: Transition | undefined, local: number): CSSProperties {
   }
 }
 
+function audioGain({ clip, transition, outgoing }: LayerProps, local: number) {
+  if (transition && local < transition.frames) {
+    return Math.sin((Math.PI / 2) * (local / (transition.frames - 1)));
+  }
+  if (outgoing) {
+    const elapsed = local - (clip.length - outgoing.frames);
+    // End on exact silence despite floating-point rounding in cos(pi/2).
+    if (elapsed === outgoing.frames - 1) return 0;
+    if (elapsed >= 0) return Math.cos((Math.PI / 2) * (elapsed / (outgoing.frames - 1)));
+  }
+  return 1;
+}
+
 function ClipFrame(layer: LayerProps) {
-  const { clip, transition, outgoing } = layer;
+  const { clip, transition } = layer;
   const local = useCurrentFrame();
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
-  const fadeIn = transition ? Math.min(1, local / (transition.frames - 1)) : 1;
-  const fadeOut = outgoing ? Math.min(1, (clip.length - 1 - local) / (outgoing.frames - 1)) : 1;
   const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)`;
   return (
     <AbsoluteFill style={{ overflow: 'hidden', ...reveal(transition, local) }}>
       <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
-        <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * fadeIn * fadeOut} />
+        <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * audioGain(layer, local)} />
       </AbsoluteFill>
     </AbsoluteFill>
   );
