@@ -1,0 +1,113 @@
+import type { TemplateManifest } from './types';
+
+export const progressSteps: TemplateManifest = {
+  id: 'progressSteps',
+  name: 'Progress steps',
+  description:
+    'A sleek animated chapter or onboarding stepper bar with pipe-separated labels, filling connector line, and animated checkmark badges.',
+  category: 'Interface',
+  defaultDurationInFrames: 90,
+  tags: ['progress', 'steps', 'stepper', 'onboarding', 'chapter', 'bar', 'ui', 'kinetic'],
+  fields: {
+    steps: {
+      type: 'text',
+      default: 'Connect | Analyze | Polish | Export',
+      maxLength: 240,
+      multiline: false,
+      label: 'Steps',
+      description: 'Pipe-separated labels shown along the progress bar.',
+    },
+    activeStep: {
+      type: 'number',
+      min: 0,
+      max: 12,
+      step: 1,
+      default: 1,
+      label: 'Active step',
+      description: '1-indexed starting step highlighted at the beginning of the transition.',
+    },
+    animateToStep: {
+      type: 'number',
+      min: 0,
+      max: 12,
+      step: 1,
+      default: 3,
+      label: 'Animate to step',
+      description: '1-indexed target step the progress bar animates to.',
+    },
+    accentColor: {
+      type: 'color',
+      default: '#4f46e5',
+      label: 'Accent colour',
+      description: 'Fill colour for completed steps, the active ring, and the progress line.',
+    },
+    bgColor: {
+      type: 'color',
+      default: '#111827',
+      label: 'Background colour',
+      description: 'Backdrop colour of the stepper pill container.',
+    },
+    textColor: {
+      type: 'color',
+      default: '#f9fafb',
+      label: 'Text colour',
+      description: 'Colour of the step labels and active step numerals.',
+    },
+    position: {
+      type: 'enum',
+      values: ['top', 'bottom', 'center'],
+      default: 'bottom',
+      label: 'Position',
+      description: 'Vertical placement inside the frame.',
+    },
+    transitionStart: {
+      type: 'number',
+      min: 0,
+      max: 3000,
+      step: 1,
+      default: 12,
+      label: 'Transition start',
+      description: 'Clip-local frame when progression toward animateToStep begins.',
+    },
+    transitionFrames: {
+      type: 'number',
+      min: 1,
+      max: 600,
+      step: 1,
+      default: 48,
+      label: 'Transition frames',
+      description: 'Duration in frames for the animated progress sweep.',
+    },
+    fontFamily: {
+      type: 'enum',
+      values: ['Figtree', 'Inter', 'Plus Jakarta Sans', 'Lato'],
+      default: 'Inter',
+      label: 'Font',
+      description: 'Bundled typeface used for step labels and badges.',
+    },
+  },
+  examples: [
+    { title: 'Onboarding 4-step sweep', props: {} },
+    {
+      title: 'Top chapter bar',
+      props: {
+        steps: 'Hook | Problem | Solution | Demo | CTA',
+        position: 'top',
+        activeStep: 2,
+        animateToStep: 5,
+        accentColor: '#10b981',
+      },
+    },
+    {
+      title: 'Centred launch progress',
+      props: {
+        steps: 'Design | Build | Ship',
+        position: 'center',
+        activeStep: 1,
+        animateToStep: 3,
+        accentColor: '#f59e0b',
+        bgColor: '#1c1917',
+      },
+    },
+  ],
+};

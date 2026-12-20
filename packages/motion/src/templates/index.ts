@@ -11,11 +11,15 @@ import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { ParticleBurst } from './ParticleBurst';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
+import { ProgressSteps } from './ProgressSteps';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { SpeedLines } from './SpeedLines';
+import { SpotlightMask } from './SpotlightMask';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  particleBurst: define('particleBurst', ParticleBurst),
+  speedLines: define('speedLines', SpeedLines),
+  spotlightMask: define('spotlightMask', SpotlightMask),
+  progressSteps: define('progressSteps', ProgressSteps),
 });
