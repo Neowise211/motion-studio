@@ -1,10 +1,26 @@
-import { type ComponentRef, materializeProps } from '@motion-studio/core';
+import {
+  type BuiltinManifest,
+  type ComponentRef,
+  materializeProps,
+  type TemplateManifest,
+} from '@motion-studio/core';
 import { BUILTINS, TEMPLATES } from '@motion-studio/motion';
 import { Thumbnail } from '@remotion/player';
 import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-export function TemplatePreview({ source, anchor }: { source: ComponentRef; anchor: HTMLElement }) {
+// Thumbnail 90px + caption (description clamped to 3 lines, one tag line).
+const PANEL_HEIGHT = 170;
+
+export function TemplatePreview({
+  source,
+  anchor,
+  manifest,
+}: {
+  source: ComponentRef;
+  anchor: HTMLElement;
+  manifest?: BuiltinManifest | TemplateManifest;
+}) {
   const [position, setPosition] = useState<{ left: number; top: number }>();
   useLayoutEffect(() => {
     function place() {
@@ -22,9 +38,9 @@ export function TemplatePreview({ source, anchor }: { source: ComponentRef; anch
       setPosition({
         left: beside ? rect.right + 8 : Math.max(8, rect.right - 160),
         top: beside
-          ? Math.max(8, Math.min(innerHeight - 98, rect.top + rect.height / 2 - 45))
-          : rect.top >= 106
-            ? rect.top - 98
+          ? Math.max(8, Math.min(innerHeight - PANEL_HEIGHT - 8, rect.top + rect.height / 2 - 45))
+          : rect.top >= PANEL_HEIGHT + 8
+            ? rect.top - PANEL_HEIGHT - 8
             : rect.bottom + 8,
       });
     }
@@ -66,6 +82,14 @@ export function TemplatePreview({ source, anchor }: { source: ComponentRef; anch
         frameToDisplay={frame}
         style={{ width: 160, height: 90 }}
       />
+      {manifest && (
+        <div className="template-preview-caption">
+          <p>{manifest.description}</p>
+          {'tags' in manifest && manifest.tags?.length ? (
+            <small>{manifest.tags.map((tag) => `#${tag}`).join(' ')}</small>
+          ) : null}
+        </div>
+      )}
     </div>,
     document.body,
   );

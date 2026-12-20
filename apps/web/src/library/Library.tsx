@@ -226,7 +226,9 @@ function TemplateBrowser({
 
   const results = sections.map(([category, entries]) => {
     const matches = entries.filter(({ manifest }) =>
-      [manifest.name, manifest.description].some((value) => value.toLowerCase().includes(query)),
+      [manifest.name, manifest.description, ...('tags' in manifest ? (manifest.tags ?? []) : [])].some(
+        (value) => value.toLowerCase().includes(query),
+      ),
     );
     if (!matches.length) return null;
     const open = !hidden.includes(category);
@@ -262,7 +264,13 @@ function TemplateBrowser({
       />
       {results}
       {!results.some(Boolean) && <p role="status">No matching templates.</p>}
-      {enabled && preview && <TemplatePreview source={preview.entry.ref} anchor={preview.anchor} />}
+      {enabled && preview && (
+        <TemplatePreview
+          source={preview.entry.ref}
+          anchor={preview.anchor}
+          manifest={preview.entry.manifest}
+        />
+      )}
     </>
   );
 }

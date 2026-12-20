@@ -148,3 +148,28 @@
 .generate-audio details[open] summary {
   margin-bottom: 4px;
 }
+.template-preview {
+  width: 160px;
+}
+.template-preview-caption {
+  padding: 6px 8px 8px;
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted, #8b8fa3);
+}
+.template-preview-caption p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: inherit;
+}
+.template-preview-caption small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+}

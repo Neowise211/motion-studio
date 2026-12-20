@@ -5,7 +5,8 @@
 // Every change calls `onChange({ [name]: value })` with a typed value.
 
 import type { Fields, Props } from '@motion-studio/core';
-import { useId, useState } from 'react';
+import { cloneElement, useId, useState } from 'react';
+import { humanizeName } from './humanize';
 
 export type FieldsFormProps = {
   fields: Fields;
@@ -18,6 +19,7 @@ export type FieldsFormProps = {
 // Preserve partial input such as "-" until a finite, in-range value is available.
 export function NumericInput({
   id,
+  'aria-describedby': describedBy,
   disabled,
   keyframe,
   value,
@@ -27,6 +29,7 @@ export function NumericInput({
   onChange,
 }: {
   id?: string;
+  'aria-describedby'?: string;
   disabled?: boolean;
   /** Defer a keyed edit until blur or Enter and discard it if the source frame changes. */
   keyframe?: number;
@@ -55,6 +58,7 @@ export function NumericInput({
   return (
     <input
       id={id}
+      aria-describedby={describedBy}
       disabled={disabled}
       type="number"
       min={min}
@@ -149,11 +153,19 @@ export function FieldsForm({ fields, values, onChange, images = [] }: FieldsForm
               );
           }
         }
+        const helpId = field.description ? `${id}-help` : undefined;
         return (
-          <label htmlFor={id} key={name}>
-            <span>{field.label ?? name}</span>
-            {control()}
-          </label>
+          <div className="motion-field" key={name}>
+            <label htmlFor={id}>
+              <span>{field.label ?? humanizeName(name)}</span>
+              {cloneElement(control(), { 'aria-describedby': helpId })}
+            </label>
+            {field.description && (
+              <small className="motion-field-help" id={helpId}>
+                {field.description}
+              </small>
+            )}
+          </div>
         );
       })}
     </div>
