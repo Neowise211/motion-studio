@@ -173,3 +173,25 @@ it('creates an overlay in the same batch when the only overlay is locked', () =>
     id: added?.trackId,
   });
 });
+
+it('searches names and descriptions across categories without losing collapsed preferences', () => {
+  const { unmount } = render(<Library />);
+  fireEvent.click(screen.getByRole('button', { name: /^Text$/ }));
+  unmount();
+  render(<Library />);
+  const search = screen.getByRole('searchbox', { name: 'Search templates' });
+  const filter = (value: string) => fireEvent.change(search, { target: { value } });
+  expect(screen.queryByText('Type Text')).toBeNull();
+  filter('  HIGHLIGHTS ');
+  expect(screen.getByText('Type Text')).toBeTruthy();
+  expect(screen.queryByText('Title')).toBeNull();
+  filter('lower third');
+  expect(screen.getByText('Lower third')).toBeTruthy();
+  expect(screen.queryByText('Type Text')).toBeNull();
+  filter('nonexistent template');
+  expect(screen.getByRole('status').textContent).toContain('No matching');
+  filter('');
+  expect(screen.queryByText('Type Text')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Text$/ }));
+  expect(screen.getByText('Type Text')).toBeTruthy();
+});
