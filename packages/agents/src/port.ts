@@ -7,6 +7,7 @@ import {
   projectDuration,
   TEMPLATE_CATALOG,
 } from '@motion-studio/core';
+import type { z } from 'zod';
 import type { ToolPort } from './contract';
 import {
   type PublicSnapshot,
@@ -169,6 +170,11 @@ export interface ToolStore {
   propose(input: ProposeInput, signal: AbortSignal): Promise<ToolOutputs['edit_propose']>;
   proposal(projectId: string, id: string): Proposal | undefined;
   preview?(input: ToolInputs['frame_preview'], signal: AbortSignal): Promise<ToolOutputs['frame_preview']>;
+  /** Stores a generated image in the project's media store without changing the project. */
+  generateImage?(
+    input: z.output<(typeof ToolInputSchemas)['image_generate']>,
+    signal: AbortSignal,
+  ): Promise<ToolOutputs['image_generate']>;
 }
 export function projectTools(store: ToolStore, scope?: string): ToolPort {
   const builtins = Object.values(BUILTIN_CATALOG);
@@ -186,6 +192,10 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     if (name === 'frame_preview') {
       if (!store.preview) throw new Error('Still rendering unavailable.');
       return store.preview(ToolInputSchemas.frame_preview.parse(input), signal);
+    }
+    if (name === 'image_generate') {
+      if (!store.generateImage) throw new Error('Image generation unavailable.');
+      return store.generateImage(ToolInputSchemas.image_generate.parse(input), signal);
     }
     if (name === 'proposal_read') {
       const proposal = store.proposal(projectId, ToolInputSchemas.proposal_read.parse(input).proposalId);

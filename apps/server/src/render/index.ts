@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import {
   FrameSchema,
   IdSchema,
@@ -52,10 +52,20 @@ export const registerRender: RouteModule = (app, ctx) => {
   }
   // Opaque capabilities are valid only for this render. Reuse the server's
   // range handling and stream the response without buffering imported media.
-  const assets = new Map<string, string>();
+  const assets = new Map<string, string | { file: string; mime: string }>();
   app.get<{ Params: { key: string } }>('/api/render/assets/:key', async (req, reply) => {
     const url = assets.get(req.params.key);
     if (!url) throw missing('Asset not found.');
+    if (typeof url !== 'string') {
+      // Image of a pending proposal (`image_generate`): stored in the media store, not committed yet.
+      const bytes = await readFile(url.file).catch(() => undefined);
+      if (!bytes) throw missing('Asset media file not found.');
+      return reply
+        .type(url.mime)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Cache-Control', 'private, max-age=3600')
+        .send(bytes);
+    }
     const response = await fetch(url, {
       headers: req.headers.range ? { range: req.headers.range } : {},
       redirect: 'error',
@@ -84,11 +94,17 @@ export const registerRender: RouteModule = (app, ctx) => {
     if (!state) throw missing('Project not found.');
     return state.project;
   }
-  function urls(project: Project) {
+  function urls(project: Project, committed: Project) {
     return Object.fromEntries(
       Object.keys(project.assets).map((id) => {
         const key = randomUUID();
-        assets.set(key, `${ctx.baseUrl()}/api/projects/${project.id}/assets/${id}`);
+        const pending = project.assets[id];
+        if (pending && pending.kind === 'image' && !Object.hasOwn(committed.assets, id))
+          assets.set(key, {
+            file: join(ctx.dataDir, 'projects', project.id, 'media', pending.sha256),
+            mime: pending.mime,
+          });
+        else assets.set(key, `${ctx.baseUrl()}/api/projects/${project.id}/assets/${id}`);
         return [id, `${ctx.baseUrl()}/api/render/assets/${key}`];
       }),
     );
@@ -96,7 +112,8 @@ export const registerRender: RouteModule = (app, ctx) => {
   app.post<Route>('/api/projects/:projectId/frame', async (req, reply) => {
     const { frame, scale, proposalId } = preview.parse(req.body);
     const { projectId } = req.params;
-    let project = await snapshot(projectId);
+    const committed = await snapshot(projectId);
+    let project = committed;
     if (proposalId) {
       const candidate = await app.inject({
         method: 'GET',
@@ -109,7 +126,7 @@ export const registerRender: RouteModule = (app, ctx) => {
     if (frame >= projectDuration(project))
       throw new HttpError(422, { code: 'OUT_OF_RANGE', message: 'Choose a frame inside the timeline.' });
     reserve();
-    const still = engine.still(project, urls(project), frame, scale).finally(release);
+    const still = engine.still(project, urls(project, committed), frame, scale).finally(release);
     active = still;
     try {
       return reply
@@ -172,7 +189,7 @@ export const registerRender: RouteModule = (app, ctx) => {
         await mkdir(dir, { recursive: true, mode: 0o700 });
         update('bundling', 0);
         let renderStart: number | undefined;
-        await engine.video(project, urls(project), temp, (value, encoding) => {
+        await engine.video(project, urls(project, project), temp, (value, encoding) => {
           // Time the render itself. Bundling and browser launch would skew the estimate.
           renderStart ??= Date.now();
           const progress = Math.max(job.status.progress, Math.min(value, 0.999));

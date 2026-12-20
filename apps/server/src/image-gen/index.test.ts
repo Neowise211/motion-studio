@@ -1,0 +1,287 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { newId } from '@motion-studio/core';
+import { afterEach, expect, it, vi } from 'vitest';
+import { createApp } from '../app';
+
+// A real 1x1 PNG.
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+const KEY = 'sk-test-secret-key';
+let app: Awaited<ReturnType<typeof createApp>> | undefined;
+let dir = '';
+let fake: Server | undefined;
+const token = newId('req');
+const currentApp = () => {
+  if (!app) throw new Error('app missing');
+  return app;
+};
+
+type Call = { path: string; auth?: string; body: Record<string, unknown> };
+async function setup(extra: { delay?: number } = {}) {
+  const calls: Call[] = [];
+  fake = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString();
+      const body = raw ? JSON.parse(raw) : {};
+      calls.push({ path: req.url ?? '', auth: req.headers.authorization, body });
+      const json = (status: number, value: unknown) => {
+        res.statusCode = status;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify(value));
+      };
+      const finish = () => {
+        if (req.url === '/v1/models')
+          return json(200, {
+            data: [
+              { id: 'gpt-4o' },
+              { id: 'gpt-image-1' },
+              { id: 'text-embedding-3-small' },
+              { id: 'flux-dev' },
+              { id: 'dall-e-3' },
+              { id: 'sd-xl' },
+              { id: 'grok-imagine' },
+            ],
+          });
+        if (req.url === '/files/a.png') {
+          res.setHeader('content-type', 'image/png');
+          return res.end(png);
+        }
+        if (req.url === '/v1/images/generations') {
+          const prompt = String(body.prompt);
+          if (prompt.startsWith('status-'))
+            return json(Number(prompt.slice(7)), { error: { message: 'nope' } });
+          if (prompt === 'url')
+            return json(200, {
+              data: [
+                {
+                  url: `http://127.0.0.1:${((fake as Server).address() as { port: number }).port}/files/a.png`,
+                },
+              ],
+            });
+          if (prompt === 'text')
+            return json(200, { data: [{ b64_json: Buffer.from('not an image').toString('base64') }] });
+          return json(200, { data: [{ b64_json: png.toString('base64') }] });
+        }
+        json(404, {});
+      };
+      if (extra.delay) setTimeout(finish, extra.delay);
+      else finish();
+    });
+  });
+  await new Promise<void>((resolve) => fake?.listen(0, '127.0.0.1', () => resolve()));
+  const port = (fake.address() as { port: number }).port;
+  vi.stubEnv('MOTION_OPENAI_BASE_URL', `http://127.0.0.1:${port}/v1`);
+  vi.stubEnv('MOTION_OPENAI_API_KEY', KEY);
+  dir = await mkdtemp(join(tmpdir(), 'image-gen-test-'));
+  app = await createApp({ dataDir: dir, mcpToken: token });
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { name: 'Test', preset: '16:9' },
+  });
+  return { project: created.json().project, calls };
+}
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await app?.close();
+  app = undefined;
+  await new Promise<void>((resolve) => fake?.close(() => resolve()));
+  await rm(dir, { recursive: true, force: true });
+});
+const generate = (projectId: string, payload: object) =>
+  currentApp().inject({ method: 'POST', url: `/api/projects/${projectId}/images/generate`, payload });
+async function tool(name: string, input: object) {
+  const response = await currentApp().inject({
+    method: 'POST',
+    url: '/mcp',
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+    payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: input } },
+  });
+  expect(response.statusCode).toBe(200);
+  return response.json().result;
+}
+
+it('stores a b64_json image and registers it in one undoable edit', async () => {
+  const { project, calls } = await setup();
+  const response = await generate(project.id, {
+    prompt: 'A red cover',
+    size: '1024x1536',
+    background: 'transparent',
+  });
+  expect(response.statusCode, response.body).toBe(200);
+  const { asset, revision } = response.json();
+  expect(asset).toMatchObject({ kind: 'image', mime: 'image/png', length: null, width: 1, height: 1 });
+  expect(asset.name).toBe('a-red-cover.png');
+  expect(revision).toBe(project.revision + 1);
+  expect(calls[0]?.auth).toBe(`Bearer ${KEY}`);
+  expect(calls[0]?.body).toMatchObject({
+    prompt: 'A red cover',
+    size: '1024x1536',
+    background: 'transparent',
+    n: 1,
+  });
+  expect(response.body).not.toContain(KEY);
+  const bytes = await readFile(join(dir, 'projects', project.id, 'media', asset.sha256));
+  expect(bytes.equals(png)).toBe(true);
+  const undo = await currentApp().inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/undo`,
+    payload: { expectedRevision: revision, requestId: newId('req') },
+  });
+  expect(undo.statusCode, undo.body).toBe(200);
+  const after = (await currentApp().inject(`/api/projects/${project.id}`)).json().project;
+  expect(after.assets[asset.id]).toBeUndefined();
+});
+
+it('downloads a url response and rejects non-image bytes', async () => {
+  const { project } = await setup();
+  const ok = await generate(project.id, { prompt: 'url' });
+  expect(ok.statusCode, ok.body).toBe(200);
+  expect(ok.json().asset.mime).toBe('image/png');
+  const bad = await generate(project.id, { prompt: 'text' });
+  expect(bad.statusCode).toBe(502);
+});
+
+it('maps endpoint errors and bad input', async () => {
+  const { project } = await setup();
+  expect((await generate(project.id, { prompt: 'status-401' })).statusCode).toBe(401);
+  expect((await generate(project.id, { prompt: 'status-429' })).statusCode).toBe(429);
+  expect((await generate(project.id, { prompt: 'status-400' })).statusCode).toBe(422);
+  expect((await generate(project.id, { prompt: 'status-500' })).statusCode).toBe(502);
+  expect((await generate(project.id, { prompt: 'x', size: '10x10' })).statusCode).toBe(422);
+  expect((await generate('prj_missing', { prompt: 'x' })).statusCode).toBe(404);
+  const failed = await generate(project.id, { prompt: 'status-401' });
+  expect(failed.body).not.toContain(KEY);
+});
+
+it('reports a missing endpoint, an unreachable endpoint, and the concurrency limit', async () => {
+  const { project } = await setup({ delay: 300 });
+  const slow = [1, 2, 3].map((n) => generate(project.id, { prompt: `slow ${n}` }));
+  const codes = (await Promise.all(slow)).map((r) => r.statusCode).sort();
+  expect(codes).toEqual([200, 200, 429]);
+  vi.stubEnv('MOTION_OPENAI_BASE_URL', 'http://127.0.0.1:9/v1');
+  expect((await generate(project.id, { prompt: 'x' })).statusCode).toBe(502);
+  vi.stubEnv('MOTION_OPENAI_BASE_URL', '');
+  vi.stubEnv('MOTION_OPENAI_API_KEY', '');
+  const none = await generate(project.id, { prompt: 'x' });
+  expect(none.statusCode).toBe(401);
+  expect(none.json().error.message).toContain('No image endpoint configured');
+});
+
+it('lists only image models and round-trips imageModel with mode 600 keeping other keys', async () => {
+  await setup();
+  const models = await currentApp().inject('/api/settings/image-models');
+  expect(models.json()).toEqual({
+    configured: true,
+    models: ['dall-e-3', 'flux-dev', 'gpt-image-1', 'grok-imagine', 'sd-xl'],
+  });
+  expect(models.body).not.toContain(KEY);
+  await writeFile(
+    join(dir, 'config.json'),
+    JSON.stringify({ other: 'kept', openai: { baseURL: 'x', model: 'm' } }),
+    {
+      mode: 0o600,
+    },
+  );
+  const put = await currentApp().inject({
+    method: 'PUT',
+    url: '/api/settings',
+    payload: { imageModel: 'flux-dev' },
+  });
+  expect(put.json()).toEqual({ imageModel: 'flux-dev', endpointConfigured: true });
+  const file = JSON.parse(await readFile(join(dir, 'config.json'), 'utf8'));
+  expect(file).toMatchObject({ other: 'kept', imageModel: 'flux-dev' });
+  expect((await stat(join(dir, 'config.json'))).mode & 0o777).toBe(0o600);
+  expect((await currentApp().inject('/api/settings')).json().imageModel).toBe('flux-dev');
+  const calls = await currentApp().inject({
+    method: 'PUT',
+    url: '/api/settings',
+    payload: { imageModel: null },
+  });
+  expect(calls.json().imageModel).toBeNull();
+});
+
+it('uses the saved imageModel unless the request names one', async () => {
+  const { project, calls } = await setup();
+  await currentApp().inject({ method: 'PUT', url: '/api/settings', payload: { imageModel: 'flux-dev' } });
+  await generate(project.id, { prompt: 'one' });
+  await generate(project.id, { prompt: 'two', model: 'dall-e-3' });
+  expect(calls.filter((c) => c.path.endsWith('generations')).map((c) => c.body.model)).toEqual([
+    'flux-dev',
+    'dall-e-3',
+  ]);
+});
+
+it('image_generate stores the file without changing the project; the proposal registers it and previews', async () => {
+  const { project } = await setup();
+  const result = await tool('image_generate', { projectId: project.id, prompt: 'Avatar', name: 'me.png' });
+  expect(result.isError).toBeUndefined();
+  const out = result.structuredContent;
+  expect(out.asset).toMatchObject({ kind: 'image', name: 'me.png', mime: 'image/png' });
+  expect(out.command).toEqual({ op: 'asset.register', asset: out.asset });
+  expect(out.revision).toBe(project.revision);
+  const state = (await currentApp().inject(`/api/projects/${project.id}`)).json().project;
+  expect(state.revision).toBe(project.revision);
+  expect(state.assets[out.asset.id]).toBeUndefined();
+
+  const proposed = await tool('edit_propose', {
+    projectId: project.id,
+    requestId: newId('req'),
+    expectedRevision: out.revision,
+    rationale: 'Add avatar',
+    commands: [out.command],
+  });
+  expect(proposed.structuredContent.ok, JSON.stringify(proposed)).toBe(true);
+  const id = proposed.structuredContent.proposal.id;
+  const candidate = await currentApp().inject(`/api/projects/${project.id}/proposals/${id}/candidate`);
+  expect(candidate.json().project.assets[out.asset.id].name).toBe('me.png');
+  const apply = await currentApp().inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/proposals/${id}/apply`,
+    payload: { requestId: newId('req'), expectedRevision: out.revision },
+  });
+  expect(apply.statusCode, apply.body).toBe(200);
+  expect(apply.json().project.assets[out.asset.id]).toBeDefined();
+});
+
+it('rejects agent asset.register for media that was not stored, and tool errors are explicit', async () => {
+  const { project } = await setup();
+  const asset = {
+    id: newId('ast'),
+    name: 'x.png',
+    mime: 'image/png',
+    kind: 'image',
+    sha256: 'a'.repeat(64),
+    length: null,
+  };
+  const proposed = await tool('edit_propose', {
+    projectId: project.id,
+    requestId: newId('req'),
+    expectedRevision: project.revision,
+    rationale: 'Bad',
+    commands: [{ op: 'asset.register', asset }],
+  });
+  expect(proposed.structuredContent.ok).toBe(false);
+  const failed = await tool('image_generate', { projectId: project.id, prompt: 'status-429' });
+  expect(failed.isError).toBe(true);
+  expect(failed.content[0].text).toContain('429');
+  expect(JSON.stringify(failed)).not.toContain(KEY);
+  const edits = await currentApp().inject({
+    method: 'POST',
+    url: `/api/projects/${project.id}/edits`,
+    payload: {
+      projectId: project.id,
+      expectedRevision: project.revision,
+      requestId: newId('req'),
+      commands: [{ op: 'asset.register', asset }],
+    },
+  });
+  expect(edits.statusCode).toBeGreaterThanOrEqual(400);
+});

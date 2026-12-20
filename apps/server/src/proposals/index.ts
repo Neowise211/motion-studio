@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type ProviderId, projectTools, type ToolOutputs } from '@motion-studio/agents';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@motion-studio/core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { RouteModule, ServerContext } from '../context';
+import { generateImage } from '../image-gen/generate';
 import { ProposalDisk, prune } from './persist';
 import { framePreview } from './preview';
 
@@ -137,6 +139,22 @@ class Proposals {
       if (!state) return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown project.' } };
       if (state.project.revision !== baseRevision)
         return { ok: false, error: staleRevision(baseRevision, state.project.revision) };
+      // `asset.register` is accepted only for media this project already stored (see `image_generate`).
+      for (const [commandIndex, command] of commands.entries()) {
+        if (command.op !== 'asset.register') continue;
+        const known = await stat(join(this.ctx.dataDir, 'projects', projectId, 'media', command.asset.sha256))
+          .then((s) => s.isFile())
+          .catch(() => false);
+        if (!known)
+          return {
+            ok: false,
+            error: {
+              code: 'INVALID_INPUT',
+              message: 'asset.register needs an image stored by image_generate.',
+              commandIndex,
+            },
+          };
+      }
       const prepared = await this.ctx.prepare(commands);
       if (!prepared.ok) return prepared;
       const sim = simulate(state.project, commands, prepared.value);
@@ -188,6 +206,16 @@ export function toolPort(app: FastifyInstance, ctx: ServerContext, scope?: Scope
       },
       proposal: visibleProposal,
       preview: framePreview(app, ctx, visibleProposal, scope?.signal),
+      async generateImage(input, signal) {
+        const { projectId, ...body } = input;
+        const { asset } = await generateImage(ctx, projectId, body, signal);
+        const state = await ctx.store.get(projectId);
+        return {
+          asset,
+          command: { op: 'asset.register', asset },
+          revision: state?.project.revision ?? 0,
+        };
+      },
       propose: (input, signal) =>
         service.create(
           input,

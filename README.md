@@ -45,6 +45,15 @@ Trust boundary (v1): the server binds to 127.0.0.1, checks Host and Origin, and 
 Other programs running as your user are trusted, because they can read `~/.motion-studio` anyway. Agent-written TSX
 runs only inside a QuickJS WebAssembly sandbox and returns inert data (`docs/decisions.md`, ADR-005).
 
+## Image generation
+
+Motion Studio can generate images (covers, avatars, halftone sources) through any OpenAI-compatible endpoint that serves `POST <baseURL>/images/generations`. It reads the same endpoint settings as the OpenAI-compatible agent: `MOTION_OPENAI_BASE_URL` and `MOTION_OPENAI_API_KEY`, or `~/.motion-studio/config.json` (mode 600). Example base URL: `http://nuc.example.ts.net:8317/v1`.
+
+- Library: **Generate image** takes a prompt and a size (`1024x1024`, `1024x1536`, `1536x1024`, `auto`). The **Image model** picker lists models from `<baseURL>/models` whose id contains `image`, `imagine`, `dall-e`, `flux` or `sd`, and saves the choice as `imageModel` in `config.json`. The key is never sent to the browser.
+- HTTP: `POST /api/projects/:id/images/generate` with `{prompt, size, model?, background?}` returns `{asset, revision}` (one undoable `asset.register`). `GET /api/settings/image-models`, `GET/PUT /api/settings`.
+- Agents: the `image_generate` tool `{projectId, prompt, size?, model?, name?}` stores the file but does not change the project. It returns the asset and a ready `asset.register` command; the agent puts that command in its `edit_propose` batch before the clips that use the image, and `frame_preview` of the pending proposal shows it.
+- Limits: at most 2 generations at once per server, 120 s timeout, URL results are downloaded with a 25 MiB limit. Errors name the cause: no endpoint configured, 401, 429, other 4xx, timeout.
+
 ## Licenses
 
 - **Remotion** is not MIT. It uses the [Remotion License](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md): free for individuals and for companies with up to 3 people. Larger teams need a company license.
