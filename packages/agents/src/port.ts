@@ -1,5 +1,6 @@
 import {
   BUILTIN_CATALOG,
+  buildAutoFixCommands,
   fieldsFor,
   type Project,
   type Proposal,
@@ -223,6 +224,10 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'project_autofix_plan') {
+      const { projectId: _projectId, ...opts } = ToolInputSchemas.project_autofix_plan.parse(input);
+      return buildAutoFixCommands(project, opts);
+    }
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,
