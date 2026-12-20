@@ -13,6 +13,7 @@ import { AbsoluteFill, Audio, Img, OffthreadVideo, Sequence, useCurrentFrame } f
 import { BUILTINS } from './builtins';
 import { GeneratedClip } from './generated/GeneratedClip';
 import type { TimelineInputProps } from './index';
+import { EdgeOverlay, type FrameSize, needsOverlay, revealWithOptions } from './TransitionEdge';
 import { TEMPLATES } from './templates';
 
 export function timelineMetadata(project: Project) {
@@ -201,9 +202,13 @@ export function reveal(
   local: number,
   incoming: boolean,
   filterId: string,
+  size?: FrameSize,
 ): CSSProperties {
   if (!edge || local < 0 || local >= edge.frames) return {};
   const progress = local / (edge.frames - 1);
+  if (edge.options && size && ['push', 'slide', 'wipe', 'wave', 'iris'].includes(edge.kind)) {
+    return revealWithOptions(edge, progress, incoming, filterId, size);
+  }
   switch (edge.kind) {
     case 'push':
       return { transform: `translateX(${100 * (Number(incoming) - progress)}%)` };
@@ -257,19 +262,28 @@ function ClipFrame(layer: LayerProps) {
   const incoming = !!transition && local < transition.frames;
   const edge = incoming ? transition : outgoing;
   const elapsed = incoming ? local : local - clip.length + (outgoing?.frames ?? 0);
-  const style = reveal(edge, elapsed, incoming, filterId);
+  const size = { width: layer.project.width, height: layer.project.height };
+  const style = reveal(edge, elapsed, incoming, filterId, size);
+  // Overlay (clip path, mask, edge band) of an incoming transition with options, above both layers.
+  const overlay =
+    incoming && edge && needsOverlay(edge) ? (
+      <EdgeOverlay edge={edge} progress={elapsed / (edge.frames - 1)} id={filterId} size={size} />
+    ) : null;
   const frame = sourceFrameAt(clip, clip.start + local);
   const value = (channel: Channel) => channelValueAt(clip, channel, frame);
   const transform = `translate(${value('x')}px, ${value('y')}px) scale(${value('scale')}) rotate(${value('rotate')}deg)`;
   return (
-    <AbsoluteFill style={{ overflow: 'hidden', ...style }}>
-      {edge?.kind === 'glitch' && style.filter && (
-        <GlitchFilter id={filterId} seed={edge.id} frame={elapsed} />
-      )}
-      <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
-        <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * audioGain(layer, local)} />
+    <>
+      <AbsoluteFill style={{ overflow: 'hidden', ...style }}>
+        {edge?.kind === 'glitch' && style.filter && (
+          <GlitchFilter id={filterId} seed={edge.id} frame={elapsed} />
+        )}
+        <AbsoluteFill style={{ opacity: value('opacity'), transform }}>
+          <Content {...layer} frame={frame} volume={Math.max(0, value('volume')) * audioGain(layer, local)} />
+        </AbsoluteFill>
       </AbsoluteFill>
-    </AbsoluteFill>
+      {overlay}
+    </>
   );
 }
 

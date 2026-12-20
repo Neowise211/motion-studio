@@ -7,7 +7,7 @@ import {
   type Project,
   type Transition,
 } from '@motion-studio/core';
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { Fragment, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { playhead } from '../state/store';
 import { send } from './actions';
 import { addKey, transitionBatch, transitionDelta } from './animation';
@@ -109,7 +109,11 @@ export function Cuts({
   from,
   to,
   locked,
+  selected,
+  onSelect,
 }: {
+  selected?: string;
+  onSelect: (id: string) => void;
   kind: Transition['kind'];
   row: Clip[];
   project: Project;
@@ -128,19 +132,33 @@ export function Cuts({
     const label = edge ? `Remove ${edge.kind} · ${edge.frames}f` : `Add ${kind}`;
     const overLimit = row.length - index >= 100;
     return (
-      <button
-        key={right.id}
-        className="tl-cut"
-        type="button"
-        title={overLimit ? 'Too many clips to move in one batch' : label}
-        aria-label={label}
-        disabled={locked || !transitionDelta(row, index, edge)}
-        style={{ left: (right.start + (edge?.frames ?? 0) / 2) * zoom }}
-        data-active={!!edge}
-        onClick={() => send(transitionBatch(row, index, edge, kind), label)}
-      >
-        {edge ? '◀▶' : '+'}
-      </button>
+      <Fragment key={right.id}>
+        {edge && (
+          <button
+            className="tl-cut-edit"
+            type="button"
+            title={`Edit ${edge.kind} options`}
+            aria-label={`Edit ${edge.kind} options`}
+            aria-pressed={selected === edge.id}
+            style={{ left: (right.start + edge.frames / 2) * zoom + 22 }}
+            onClick={() => onSelect(edge.id)}
+          >
+            ⚙
+          </button>
+        )}
+        <button
+          className="tl-cut"
+          type="button"
+          title={overLimit ? 'Too many clips to move in one batch' : label}
+          aria-label={label}
+          disabled={locked || !transitionDelta(row, index, edge)}
+          style={{ left: (right.start + (edge?.frames ?? 0) / 2) * zoom }}
+          data-active={!!edge}
+          onClick={() => send(transitionBatch(row, index, edge, kind), label)}
+        >
+          {edge ? '◀▶' : '+'}
+        </button>
+      </Fragment>
     );
   });
 }

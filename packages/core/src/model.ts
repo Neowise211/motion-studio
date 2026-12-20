@@ -157,6 +157,26 @@ export const MotionDefinitionSchema = z.strictObject({
 });
 export type MotionDefinition = z.infer<typeof MotionDefinitionSchema>;
 
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+/**
+ * Optional look of a transition. `direction` is the way the edge (and the new scene) travels. Absent options
+ * keep each kind's original look. See docs/transitions.md.
+ */
+export const TransitionOptionsSchema = z.strictObject({
+  direction: z.enum(['left', 'right', 'up', 'down']).optional(),
+  edge: z.enum(['none', 'soft', 'glow', 'halftone', 'wavy']).optional(),
+  edgeColor: z.string().regex(HEX_COLOR).optional(),
+  edgeColor2: z.string().regex(HEX_COLOR).optional(),
+  edgeWidth: z.number().min(0).max(400).optional(),
+  waves: z.number().min(0).max(12).optional(),
+  amplitude: z.number().min(0).max(2000).optional(),
+  centerX: z.number().min(0).max(1).optional(),
+  centerY: z.number().min(0).max(1).optional(),
+  easing: z.enum(['linear', 'easeIn', 'easeOut', 'easeInOut']).optional(),
+});
+export type TransitionOptions = z.infer<typeof TransitionOptionsSchema>;
+
 /**
  * A transition between two adjacent clips on one track (M5). The clips overlap by exactly `frames`; the later clip
  * is composited over the earlier with progress 0 -> 1.
@@ -167,6 +187,7 @@ export const TransitionSchema = z.strictObject({
   right: IdSchema,
   frames: z.number().int().min(2).max(MAX_FRAMES),
   kind: z.enum(['fade', 'wipe', 'slide', 'wave', 'iris', 'push', 'zoom', 'blur', 'glitch']),
+  options: TransitionOptionsSchema.optional(),
 });
 export type Transition = z.infer<typeof TransitionSchema>;
 

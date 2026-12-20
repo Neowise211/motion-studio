@@ -22,6 +22,7 @@ import { type Clipboard, copyBatch, snapshot } from './clipboard';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
 import { clamp, draft, dropCommand, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
+import { TransitionPanel } from './TransitionOptions';
 import './timeline.css';
 
 const zoomRange = (n: number) => clamp(n, 0.25, 24);
@@ -141,7 +142,9 @@ export function Timeline() {
 }
 function Board({ project }: { project: Project }) {
   const [kind, setKind] = useState<Transition['kind']>('fade');
+  const [editing, setEditing] = useState<string>();
   const [channel, setChannel] = useState<Channel>('opacity');
+  const editingEdge = editing ? project.transitions[editing] : undefined;
   const zoom = useEditor((s) => s.zoom);
   const selection = useEditor((s) => s.selection);
   const proposal = useEditor((s) => s.previewProposal);
@@ -429,6 +432,16 @@ function Board({ project }: { project: Project }) {
           +
         </label>
       </div>
+      {editingEdge && (
+        <TransitionPanel
+          key={editingEdge.id}
+          edge={editingEdge}
+          locked={[editingEdge.left, editingEdge.right].some(
+            (id) => project.tracks.find((tr) => tr.id === project.clips[id]?.trackId)?.locked,
+          )}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       <div
         role="application"
         aria-label="Timeline tracks"
@@ -486,6 +499,8 @@ function Board({ project }: { project: Project }) {
                       from={from}
                       to={to}
                       locked={track.locked}
+                      selected={editing}
+                      onSelect={(id) => setEditing((now) => (now === id ? undefined : id))}
                     />
                     {ghosts
                       .filter((c) => c.trackId === track.id && clipEnd(c) > from && c.start < to)
