@@ -1,11 +1,20 @@
 import { Img, interpolate } from 'remotion';
 import type { MotionComponentProps } from '../index';
+import { useBundledFont } from './fonts';
 
 const n = (v: unknown, f: number) => (typeof v === 'number' && Number.isFinite(v) ? v : f);
 const s = (v: unknown, f: string) => (typeof v === 'string' ? v : f);
-export function ImageCard({ frame, props, assetUrls }: MotionComponentProps) {
-  const width = n(props.width, 640),
-    height = n(props.height, 480),
+export function ImageCard({
+  width: frameWidth,
+  height: frameHeight,
+  frame,
+  props,
+  assetUrls,
+}: MotionComponentProps) {
+  const stack = useBundledFont('Inter', 500);
+  const fit = s(props.fit, 'content');
+  const width = fit === 'frame' ? frameWidth : n(props.width, 640),
+    height = fit === 'frame' ? frameHeight : n(props.height, 480),
     radius = n(props.radius, 28),
     start = n(props.enterStart, 0),
     frames = Math.max(1, n(props.enterFrames, 20));
@@ -34,7 +43,10 @@ export function ImageCard({ frame, props, assetUrls }: MotionComponentProps) {
         boxShadow: `0 ${8 + n(props.shadow, 0.5) * 24}px ${16 + n(props.shadow, 0.5) * 34}px rgba(15,23,42,${n(props.shadow, 0.5) * 0.28})`,
         opacity: entrance === 'fade' ? t : 1,
         transform,
-        position: 'relative',
+        position: 'absolute',
+        left: frameWidth / 2 + n(props.x, 0),
+        top: frameHeight / 2 + n(props.y, 0),
+        translate: '-50% -50%',
         overflow: 'hidden',
       }}
     >
@@ -61,6 +73,8 @@ export function ImageCard({ frame, props, assetUrls }: MotionComponentProps) {
             borderRadius: 999,
             padding: '6px 12px',
             fontSize: 14,
+            fontFamily: stack,
+            fontWeight: 500,
           }}
         >
           {s(props.label, '')}

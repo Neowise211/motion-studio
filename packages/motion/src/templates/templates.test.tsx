@@ -243,3 +243,60 @@ it('reveals nothing before revealStart and everything at the end', () => {
   const endYs = wavePoints(clipOf(end)).slice(0, 25);
   for (const y of endYs) expect(y).toBeLessThanOrEqual(0);
 });
+
+for (const [Component, duration] of [
+  [AppWindow, 90],
+  [ImageCard, 90],
+  [Pill, 90],
+  [Halftone, 120],
+] as const) {
+  it(`${Component.name} anchors the element centre on the first and last frame`, () => {
+    for (const frame of [0, duration - 1]) {
+      const view = render(<Component {...base} duration={duration} frame={frame} props={{}} />);
+      const node = view.container.firstElementChild as HTMLElement;
+      expect(node.style.position).toBe('absolute');
+      expect(node.style.translate).toBe('-50% -50%');
+      expect([node.style.left, node.style.top]).toEqual(['640px', '360px']);
+      view.rerender(
+        <Component
+          {...base}
+          width={1080}
+          height={1920}
+          duration={duration}
+          frame={frame}
+          props={{ x: -120, y: 90 }}
+        />,
+      );
+      expect([node.style.left, node.style.top]).toEqual(['420px', '1050px']);
+      view.unmount();
+    }
+  });
+}
+
+it('multiplies pill scale by the press dip without scaling the offset', () => {
+  for (const [frame, scale] of [
+    [0, 2],
+    [46, 1.84],
+    [89, 2],
+  ] as const) {
+    const view = render(<Pill {...base} frame={frame} props={{ scale: 2, pressAt: 42, x: 80, y: -40 }} />);
+    const node = view.container.firstElementChild as HTMLElement;
+    expect(node.style.fontSize).toBe('30px');
+    expect(node.style.transform).toBe(`scale(${scale})`);
+    expect([node.style.left, node.style.top]).toEqual(['720px', '320px']);
+    view.unmount();
+  }
+});
+
+it('only uses frame dimensions when the image template explicitly requests them', () => {
+  for (const Component of [ImageCard, Halftone]) {
+    for (const fit of ['content', 'frame']) {
+      const view = render(<Component {...base} frame={45} props={{ fit, width: 420, height: 300 }} />);
+      const node = view.container.firstElementChild as HTMLElement;
+      expect([node.style.width, node.style.height]).toEqual(
+        fit === 'frame' ? ['1280px', '720px'] : ['420px', '300px'],
+      );
+      view.unmount();
+    }
+  }
+});

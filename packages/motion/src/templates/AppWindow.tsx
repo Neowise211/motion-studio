@@ -6,7 +6,13 @@ const n = (value: unknown, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const s = (value: unknown, fallback: string) => (typeof value === 'string' ? value : fallback);
 
-export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
+export function AppWindow({
+  width: frameWidth,
+  height: frameHeight,
+  frame,
+  props,
+  assetUrls,
+}: MotionComponentProps) {
   const stack = useBundledFont('Inter', 600);
   const width = n(props.width, 1100),
     height = n(props.height, 700),
@@ -35,7 +41,10 @@ export function AppWindow({ frame, props, assetUrls }: MotionComponentProps) {
         height,
         borderRadius: radius,
         overflow: 'hidden',
-        position: 'relative',
+        position: 'absolute',
+        left: frameWidth / 2 + n(props.x, 0),
+        top: frameHeight / 2 + n(props.y, 0),
+        translate: '-50% -50%',
         background:
           s(props.bodyFrom, '#f6f7fb') === s(props.bodyTo, '#dfe4f2')
             ? s(props.bodyFrom, '#f6f7fb')
