@@ -57,7 +57,12 @@ for (const [index, sample] of [
     await typeText.hover();
     await expect(preview).toHaveCount(1);
     await expect(preview).toHaveCSS('width', '160px');
-    await expect(preview).toHaveCSS('height', '90px');
+    const thumbnail = preview.locator(':scope > div').first();
+    await expect(thumbnail).toHaveCSS('width', '160px');
+    await expect(thumbnail).toHaveCSS('height', '90px');
+    await expect(preview.locator('.template-preview-caption')).toBeVisible();
+    const box = await preview.boundingBox();
+    expect(box?.height).toBeLessThanOrEqual(170);
     await expect(preview).toContainText('Make every frame count.');
     const waveform = page.getByRole('button', { name: /^Waveform / });
     await waveform.hover();

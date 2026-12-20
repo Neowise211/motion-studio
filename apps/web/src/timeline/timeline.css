@@ -90,11 +90,26 @@
   background: #333843;
   white-space: nowrap;
 }
-.tl-tools label {
+.tl-zoom-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin-left: auto;
+}
+.tl-tools label {
   gap: 5px;
   font-size: 16px;
   color: #b5bfd2;
+}
+.tl-snap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tl-snap-toggle[aria-pressed="true"] {
+  background: #334873;
+  color: #cfe0ff;
+  box-shadow: inset 0 0 0 1px #6e95e8;
 }
 .tl-tools input {
   width: 112px;
@@ -310,6 +325,36 @@
   left: -5px;
   border-top: 8px solid #ff7387;
   border-inline: 6px solid transparent;
+}
+.tl-snap-line {
+  position: absolute;
+  top: 35px;
+  bottom: 0;
+  left: var(--head);
+  width: 1px;
+  background: #6ed8ff;
+  box-shadow: 0 0 6px #6ed8ff99;
+  pointer-events: none;
+  z-index: 3;
+}
+.tl-snap-line::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: #6ed8ff;
+}
+.tl-snap-line[data-kind="beat"],
+.tl-snap-line[data-kind="marker"] {
+  background: #ffd166;
+  box-shadow: 0 0 6px #ffd16699;
+}
+.tl-snap-line[data-kind="beat"]::before,
+.tl-snap-line[data-kind="marker"]::before {
+  background: #ffd166;
 }
 @container (max-width: 600px) {
   .tl-scroll {

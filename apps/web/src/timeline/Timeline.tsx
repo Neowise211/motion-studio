@@ -22,12 +22,22 @@ import { addBeatMarkers } from './beats';
 import { ClipView } from './ClipView';
 import { type Clipboard, copyBatch, snapshot } from './clipboard';
 import { Cuts, Help, KeyLanes, Markers } from './Details';
-import { clamp, draft, dropCommand, edges, indexTracks, type Mode, validDrop, visible } from './geometry';
+import { clamp, dropCommand, indexTracks, type Mode, trim, validDrop, visible } from './geometry';
 import { Ruler, useClock } from './Ruler';
+import { computeSnapTargets, type SnapKind, type SnapResult, type SnapTarget, snapFrame } from './snap';
 import { TransitionPanel } from './TransitionOptions';
 import './timeline.css';
 
 const zoomRange = (n: number) => clamp(n, 0.25, 24);
+const snapStorageKey = 'motion.timeline.snap';
+
+function readSnapEnabled(): boolean {
+  try {
+    return localStorage.getItem(snapStorageKey) !== 'false';
+  } catch {
+    return true;
+  }
+}
 const switches = [
   ['locked', 'Lock', 'M6 10V7a4 4 0 0 1 8 0v3 M4 10h12v8H4z'],
   ['muted', 'Mute', 'M2 8h4l5-4v12l-5-4H2z M14 7l5 6m0-6-5 6'],
@@ -127,7 +137,7 @@ type Drag = {
   mode: Mode;
   x: number;
   y: number;
-  targets: number[];
+  targets: SnapTarget[];
   base: Project;
   zoom: number;
   shift: boolean;
@@ -148,6 +158,7 @@ function Board({ project }: { project: Project }) {
   const [kind, setKind] = useState<Transition['kind']>('fade');
   const [editing, setEditing] = useState<string>();
   const [channel, setChannel] = useState<Channel>('opacity');
+  const [snapEnabled, setSnapEnabled] = useState(readSnapEnabled);
   const editingEdge = editing ? project.transitions[editing] : undefined;
   const zoom = useEditor((s) => s.zoom);
   const selection = useEditor((s) => s.selection);
@@ -163,7 +174,12 @@ function Board({ project }: { project: Project }) {
   const scroll = useRef<HTMLDivElement>(null);
   const corner = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const [floating, setFloating] = useState<{ clip: Clip; valid: boolean } | null>(null);
+  const [floating, setFloating] = useState<{
+    clip: Clip;
+    valid: boolean;
+    snapFrame: number | null;
+    snapKind?: SnapKind;
+  } | null>(null);
   const [view, setView] = useState({ left: 0, width: 800 });
   const selected = selection.flatMap((id) => project.clips[id] ?? []).sort((a, b) => a.start - b.start);
   const from = (view.left - 160) / zoom,
@@ -297,6 +313,23 @@ function Board({ project }: { project: Project }) {
       window.removeEventListener('blur', cancel);
     };
   }, [cancel, channel, kind, project, rows, selection, shortcut]);
+  const toggleSnap = useCallback(() => {
+    setSnapEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(snapStorageKey, String(next));
+      } catch {
+        // Keep in-memory preference when storage is unavailable.
+      }
+      return next;
+    });
+  }, []);
+  const fitTimeline = useCallback(() => {
+    const span = Math.max(duration, 1);
+    const nextZoom = zoomRange((view.width - 24) / span);
+    useEditor.getState().setZoom(nextZoom);
+    if (scroll.current) scroll.current.scrollLeft = 0;
+  }, [duration, view.width]);
   function begin(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || drag.current || !(e.target instanceof HTMLElement)) return;
     const id = e.target.closest<HTMLElement>('[data-clip]')?.dataset.clip;
@@ -310,7 +343,11 @@ function Board({ project }: { project: Project }) {
       mode: e.altKey ? 'move' : (e.target.dataset.edge as Mode) || 'move',
       x: e.clientX + e.currentTarget.scrollLeft,
       y: e.clientY,
-      targets: edges(project, e.altKey ? '' : id),
+      targets: computeSnapTargets({
+        project,
+        excludeClipId: e.altKey ? undefined : id,
+        playheadFrame: playhead.frame,
+      }),
       base: project,
       zoom,
       shift: e.shiftKey,
@@ -350,13 +387,55 @@ function Board({ project }: { project: Project }) {
       return e.clientY >= box.top && e.clientY < box.bottom;
     });
     const trackId = row?.dataset.track;
-    const next = draft(project, c, d.mode, trackId ?? c.trackId, dx, zoom, d.targets, playhead.frame);
+    const raw = dx / zoom;
+    const bypass = !snapEnabled || (!d.copy && e.altKey);
+    const thresholdFrames = 6 / zoom;
+    const candidatePoints =
+      d.mode === 'move' ? [c.start, clipEnd(c)] : [d.mode === 'left' ? c.start : clipEnd(c)];
+    let bestSnap: SnapResult = { frame: 0, snappedTo: null };
+    let bestDelta = 0;
+    let bestDistance = Infinity;
+    for (const point of candidatePoints) {
+      const result = snapFrame(point + raw, d.targets, thresholdFrames, { bypass });
+      if (result.snappedTo !== null) {
+        const dist = Math.abs(result.snappedTo - (point + raw));
+        if (dist < bestDistance) {
+          bestDistance = dist;
+          bestDelta = result.snappedTo - point;
+          bestSnap = result;
+        }
+      }
+    }
+    const delta = Math.round(bestSnap.snappedTo !== null ? bestDelta : raw);
+    const next =
+      d.mode === 'move'
+        ? { ...c, trackId: trackId ?? c.trackId, start: clamp(c.start + delta, 0, MAX_FRAMES - c.length) }
+        : trim(
+            c,
+            d.mode,
+            delta,
+            (c.kind === 'motion'
+              ? c.designDurationInFrames
+              : c.kind === 'video' || c.kind === 'audio'
+                ? project.assets[c.assetId]?.length
+                : null) ?? MAX_FRAMES,
+          );
+    const activeSnap =
+      bestSnap.snappedTo !== null &&
+      (next.start === bestSnap.snappedTo || clipEnd(next) === bestSnap.snappedTo)
+        ? bestSnap
+        : null;
     const destination = project.tracks.find((t) => t.id === trackId);
     const valid = d.copy
       ? !!destination && !destination.locked && TRACK_ACCEPTS[destination.kind].includes(c.kind)
       : !!trackId && !tracks.find((t) => t.id === c.trackId)?.locked && validDrop(project, next, d.mode);
     if (!finish) {
-      setFloating({ clip: next, valid });
+      setFloating({
+        clip: next,
+        valid,
+        snapFrame: activeSnap?.snappedTo ?? null,
+        snapKind: activeSnap?.kind,
+      });
       return;
     }
     if (!valid || (next.start === c.start && next.length === c.length && next.trackId === c.trackId)) return;
@@ -435,20 +514,44 @@ function Board({ project }: { project: Project }) {
             ))}
           </select>
         </div>
+        <button
+          type="button"
+          className="tl-snap-toggle"
+          aria-pressed={snapEnabled}
+          aria-label="Magnetic snapping"
+          title="Magnetic snapping (hold Alt while dragging to bypass)"
+          onClick={toggleSnap}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13">
+            <path
+              d="M4 2v5a4 4 0 0 0 8 0V2M4 5h2.5M9.5 5H12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+          Snap
+        </button>
         <Help />
-        <label>
-          −
-          <input
-            type="range"
-            aria-label="Timeline zoom"
-            min=".25"
-            max="24"
-            step=".25"
-            value={zoom}
-            onChange={(e) => useEditor.getState().setZoom(Number(e.target.value))}
-          />
-          +
-        </label>
+        <div className="tl-zoom-group">
+          <button type="button" className="tl-fit-btn" onClick={fitTimeline} title="Zoom to fit timeline">
+            Fit
+          </button>
+          <label>
+            −
+            <input
+              type="range"
+              aria-label="Timeline zoom"
+              min=".25"
+              max="24"
+              step=".25"
+              value={zoom}
+              onChange={(e) => useEditor.getState().setZoom(Number(e.target.value))}
+            />
+            +
+          </label>
+        </div>
       </div>
       {editingEdge && (
         <TransitionPanel
@@ -550,6 +653,14 @@ function Board({ project }: { project: Project }) {
             );
           })}
           <div className="tl-line" ref={line} />
+          {floating?.snapFrame !== null && floating?.snapFrame !== undefined && (
+            <div
+              className="tl-snap-line"
+              data-kind={floating.snapKind}
+              aria-hidden="true"
+              style={{ transform: `translateX(${floating.snapFrame * zoom}px)` }}
+            />
+          )}
         </div>
       </div>
     </div>

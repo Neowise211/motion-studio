@@ -34,7 +34,7 @@ for (const [index, sample] of [
       .getByRole('button', { name: /Type Text/ })
       .click();
     await expect(summary).toContainText('4 clips');
-    const speed = page.getByLabel('Chars per second');
+    const speed = page.getByLabel('Chars per second', { exact: true });
     await speed.scrollIntoViewIfNeeded();
     const help = await speed.getAttribute('aria-describedby');
     expect(help).toBeTruthy();

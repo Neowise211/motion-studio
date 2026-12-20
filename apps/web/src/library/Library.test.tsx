@@ -22,6 +22,7 @@ const project = createProject({ name: 'Library', preset: '16:9' });
 const current = vi.fn<() => Project>(() => project);
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   current.mockReturnValue(project);
