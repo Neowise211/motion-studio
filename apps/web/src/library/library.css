@@ -111,7 +111,8 @@
   white-space: nowrap;
   text-align: left;
 }
-.generate-audio {
+.generate-audio,
+.generate-image {
   border-top: 1px solid var(--border);
   margin-top: 12px;
   padding-top: 8px;
@@ -119,15 +120,19 @@
   flex-direction: column;
   gap: 7px;
 }
-.generate-audio label {
+.generate-audio,
+.generate-image label {
   display: flex;
   flex-direction: column;
   gap: 3px;
   font-size: 12px;
 }
 .generate-audio input,
+.generate-image input,
 .generate-audio select,
-.generate-audio textarea {
+.generate-image select,
+.generate-audio textarea,
+.generate-image textarea {
   font: inherit;
   color: inherit;
   background: var(--bg);
@@ -135,17 +140,20 @@
   border-radius: 5px;
   padding: 6px;
 }
-.generate-audio textarea {
+.generate-audio,
+.generate-image textarea {
   min-height: 56px;
   resize: vertical;
 }
-.generate-audio details {
+.generate-audio,
+.generate-image details {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
 }
-.generate-audio details[open] summary {
+.generate-audio,
+.generate-image details[open] summary {
   margin-bottom: 4px;
 }
 .template-preview {

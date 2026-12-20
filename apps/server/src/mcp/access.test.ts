@@ -80,6 +80,7 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'components_list',
       'edit_propose',
       'frame_preview',
+      'image_generate',
       'motion_read',
       'proposal_read',
       'timeline_read',

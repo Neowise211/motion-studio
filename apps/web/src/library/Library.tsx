@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { GenerateAudio } from './GenerateAudio';
+import { GenerateImage } from './GenerateImage';
 import { importAsset } from './importAsset';
 import { TemplatePreview } from './TemplatePreview';
 import './library.css';
@@ -384,6 +385,7 @@ export function Library() {
           ))}
         </>
       )}
+      <GenerateImage />
       <GenerateAudio />
       <TemplateBrowser enabled={!!project} onAdd={addTemplate} dragging={dragging} />
       <p>Click or drag to add at the first free slot from the playhead.</p>

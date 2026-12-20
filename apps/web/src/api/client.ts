@@ -88,6 +88,21 @@ export const generateAudio = (
     similarityBoost?: number;
   },
 ) => json<{ asset: Asset; revision: number }>(`${projectPath(id)}/audio/generate`, body);
+export type ImageSize = '1024x1024' | '1024x1536' | '1536x1024' | 'auto';
+export type AppSettings = { imageModel: string | null; endpointConfigured: boolean };
+export const appSettings = () => json<AppSettings>('/api/settings');
+export const updateImageModel = async (imageModel: string | null): Promise<AppSettings> =>
+  (
+    await request('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageModel }),
+    })
+  ).json();
+export const imageModels = () =>
+  json<{ models: string[]; configured: boolean }>('/api/settings/image-models');
+export const generateImage = (id: string, body: { prompt: string; size: ImageSize; model?: string }) =>
+  json<{ asset: Asset; revision: number }>(`${projectPath(id)}/images/generate`, body);
 export const assetUrl = (id: string, assetId: string) =>
   `${projectPath(id)}/assets/${encodeURIComponent(assetId)}`;
 export const assetBytes = async (id: string, assetId: string) =>

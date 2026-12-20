@@ -12,8 +12,10 @@ import {
   type ToolInputs,
   type ToolPort,
 } from '@motion-studio/agents';
+import { ProposalCommandSchema } from '@motion-studio/core';
 import { z } from 'zod';
 import type { RouteModule, ServerContext } from '../context';
+import { ImageGenError } from '../image-gen/generate';
 import { toolPort } from '../proposals';
 import { PreviewError } from '../proposals/preview';
 
@@ -101,7 +103,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
                   {
                     type: 'text' as const,
                     text:
-                      error instanceof PreviewError
+                      error instanceof PreviewError || error instanceof ImageGenError
                         ? error.message
                         : 'Project or resource unavailable for this token.',
                   },
@@ -125,7 +127,7 @@ export const registerMcp: RouteModule = async (app, ctx) => {
             // empty schemas cannot match. Since every op is a distinct literal,
             // anyOf describes exactly the same set of accepted commands.
             override: ({ zodSchema, jsonSchema }) => {
-              if (zodSchema === CommandSchema && jsonSchema.oneOf) {
+              if ((zodSchema === CommandSchema || zodSchema === ProposalCommandSchema) && jsonSchema.oneOf) {
                 jsonSchema.anyOf = jsonSchema.oneOf;
                 delete jsonSchema.oneOf;
               }

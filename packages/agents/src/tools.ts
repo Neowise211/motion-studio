@@ -2,6 +2,7 @@
 // schemas. Only `edit_propose` changes anything, and it only creates a proposal: the user applies it in the UI.
 // There is deliberately no edit_apply, edit_undo or export tool for agents. Owner: lane H.
 import {
+  type Asset,
   CommandSchema,
   IdSchema,
   type Project,
@@ -18,6 +19,7 @@ export const TOOL_NAMES = [
   'edit_propose',
   'proposal_read',
   'frame_preview',
+  'image_generate',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -55,6 +57,14 @@ export const ToolInputSchemas = {
     proposalId: IdSchema.optional(),
     frame: z.number().int().min(0),
     scale: z.union([z.literal(0.25), z.literal(0.5), z.literal(1)]).default(0.5),
+  }),
+  /** Generate an image on the configured endpoint and store it. Never edits the project. */
+  image_generate: z.strictObject({
+    projectId: IdSchema,
+    prompt: z.string().trim().min(1).max(4000),
+    size: z.enum(['1024x1024', '1024x1536', '1536x1024', 'auto']).default('1024x1024'),
+    model: z.string().trim().min(1).max(200).optional(),
+    name: z.string().trim().min(1).max(160).optional(),
   }),
 } satisfies Record<ToolName, z.ZodType>;
 
@@ -128,6 +138,13 @@ export type ToolOutputs = {
     | { ok: false; error: import('@motion-studio/core').EditError };
   proposal_read: Proposal;
   frame_preview: { pngBase64: string; frame: number; revision: number };
+  image_generate: {
+    asset: Asset;
+    /** Include this command, unchanged, in your `edit_propose` batch before any clip that uses the image. */
+    command: { op: 'asset.register'; asset: Asset };
+    /** The project revision when the image was stored (use the latest timeline_summary revision for edit_propose). */
+    revision: number;
+  };
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -144,6 +161,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
   proposal_read: 'Read a proposal status: pending, applied, rejected or stale.',
   frame_preview:
     'Render one frame as a PNG to check your work. Use a proposalId for your pending proposal. Scale defaults to 0.5 (maximum 1). PNG limit 2 MiB.',
+  image_generate:
+    'Generate an image (cover, avatar, halftone source) from a prompt; takes up to 2 minutes. It stores the file but does NOT change the project. It returns {asset, command, revision}: put `command` (an asset.register) unchanged in your edit_propose batch BEFORE the clips or template props that use asset.id (image fields take the asset id), then check it with frame_preview on that proposalId. Sizes: 1024x1024, 1024x1536, 1536x1024, auto. At most 2 generations run at once; do not repeat a call that succeeded.',
 };
 
 export { CommandSchema };

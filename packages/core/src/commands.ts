@@ -109,6 +109,20 @@ export const InternalCommandSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('asset.register'), asset: AssetSchema }),
 ]);
 
+/**
+ * What an agent may put in a proposal: every public command plus `asset.register` for an image that the
+ * server already stored (`image_generate`). The server checks that the media file exists in the project's
+ * store when the proposal is created. HTTP edits still reject `asset.register`.
+ */
+export const ProposalCommandSchema = z.discriminatedUnion('op', [
+  ...CommandSchema.options,
+  z.strictObject({
+    op: z.literal('asset.register'),
+    asset: AssetSchema.extend({ kind: z.literal('image'), length: z.null() }),
+  }),
+]);
+export type ProposalCommand = z.infer<typeof ProposalCommandSchema>;
+
 export const BatchSchema = z.strictObject({
   projectId: IdSchema,
   /** The revision the commands were made against. A different current revision fails with STALE_REVISION. */

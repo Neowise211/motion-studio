@@ -9,6 +9,7 @@ import { registerAudioGen } from './audio-gen';
 import type { ServerContext } from './context';
 import { invalid, registerErrors } from './http/errors';
 import { events } from './http/events';
+import { registerImageGen } from './image-gen';
 import { registerMcp } from './mcp';
 import { prepareBatch } from './prepare';
 import { registerProjects } from './projects/routes';
@@ -85,6 +86,7 @@ export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
   await registerMcp(app, ctx);
   await registerAgents(app, ctx);
   await registerAudioGen(app, ctx);
+  await registerImageGen(app, ctx);
   // Lane E
   await registerRender(app, ctx);
   return app;
