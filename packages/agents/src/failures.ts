@@ -19,9 +19,21 @@ export class AgentFailure extends Error {
       | 'deadline'
       | 'agent response',
     readonly httpStatus?: number,
+    readonly limitMinutes?: number,
   ) {
-    super(messages[code]);
+    super(
+      code === 'TIMEOUT' && limitMinutes !== undefined
+        ? `The agent reached the turn time limit of ${limitMinutes} ${limitMinutes === 1 ? 'minute' : 'minutes'}.`
+        : messages[code],
+    );
   }
+}
+
+export function turnTimeoutFailure(deadlineMs?: number) {
+  if (deadlineMs === undefined || !Number.isFinite(deadlineMs) || deadlineMs <= 0)
+    return new AgentFailure('TIMEOUT', 'deadline');
+  const limitMinutes = Math.max(1, Math.round(deadlineMs / 60_000));
+  return new AgentFailure('TIMEOUT', 'deadline', undefined, limitMinutes);
 }
 
 export function classifyFailure(error: unknown, endpoint: boolean) {

@@ -1,7 +1,7 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { dynamicTool, jsonSchema, stepCountIs, streamText, type ToolSet } from 'ai';
 import type { AgentAdapter } from '../contract';
-import { AgentFailure, classifyFailure } from '../failures';
+import { AgentFailure, classifyFailure, turnTimeoutFailure } from '../failures';
 import { TOOL_DESCRIPTIONS, ToolInputSchemas, type ToolInputs, toolJsonSchema } from '../tools';
 import { activeTools, promptFor } from './prompt';
 
@@ -77,6 +77,7 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         });
       }
       for (const name of activeTools) tools[name] = define(name);
+      const timeoutSignal = turn.deadlineMs ? AbortSignal.timeout(turn.deadlineMs) : undefined;
       const result = streamText({
         model: createOpenAICompatible({
           name: 'motion',
@@ -97,53 +98,61 @@ export function endpoint(config?: EndpointConfig): AgentAdapter {
         tools,
         // Long sessions build a whole video in one turn (dozens of tool calls); the turn deadline bounds it.
         stopWhen: stepCountIs(MAX_STEPS),
-        abortSignal: turn.deadlineMs
-          ? AbortSignal.any([signal, AbortSignal.timeout(turn.deadlineMs)])
-          : signal,
+        abortSignal: timeoutSignal ? AbortSignal.any([signal, timeoutSignal]) : signal,
         maxRetries: 0,
         onError: () => {},
       });
       let pending = '';
-      for await (const part of result.fullStream) {
-        switch (part.type) {
-          case 'text-delta': {
-            pending += part.text;
-            if (apiKey) pending = pending.replaceAll(apiKey, '[redacted]');
-            // Hold a possible key prefix across chunk boundaries.
-            let keep = Math.min(pending.length, (apiKey?.length || 1) - 1);
-            while (keep > 0 && !apiKey?.startsWith(pending.slice(-keep))) keep--;
-            const delta = pending.slice(0, pending.length - keep);
-            pending = pending.slice(delta.length);
-            if (delta) yield { kind: 'text', delta };
-            break;
+      try {
+        for await (const part of result.fullStream) {
+          switch (part.type) {
+            case 'text-delta': {
+              pending += part.text;
+              if (apiKey) pending = pending.replaceAll(apiKey, '[redacted]');
+              // Hold a possible key prefix across chunk boundaries.
+              let keep = Math.min(pending.length, (apiKey?.length || 1) - 1);
+              while (keep > 0 && !apiKey?.startsWith(pending.slice(-keep))) keep--;
+              const delta = pending.slice(0, pending.length - keep);
+              pending = pending.slice(delta.length);
+              if (delta) yield { kind: 'text', delta };
+              break;
+            }
+            case 'tool-result': {
+              const output = part.output;
+              const ok = !(output && typeof output === 'object' && 'ok' in output && output.ok === false);
+              yield { kind: 'tool', name: part.toolName, ok };
+              if (
+                part.toolName === 'edit_propose' &&
+                ok &&
+                output &&
+                typeof output === 'object' &&
+                'proposal' in output
+              )
+                yield { kind: 'proposal', id: (output.proposal as { id: string }).id };
+              break;
+            }
+            case 'tool-error':
+              yield {
+                kind: 'tool',
+                name: activeTools.find((name) => name === part.toolName) ?? 'Unknown tool',
+                ok: false,
+              };
+              break;
+            case 'abort':
+              signal.throwIfAborted();
+              if (timeoutSignal?.aborted) throw turnTimeoutFailure(turn.deadlineMs);
+              throw new AgentFailure('ENDPOINT_ERROR', 'request');
+            case 'error':
+              signal.throwIfAborted();
+              if (timeoutSignal?.aborted) throw turnTimeoutFailure(turn.deadlineMs);
+              throw classifyFailure(part.error, true);
           }
-          case 'tool-result': {
-            const output = part.output;
-            const ok = !(output && typeof output === 'object' && 'ok' in output && output.ok === false);
-            yield { kind: 'tool', name: part.toolName, ok };
-            if (
-              part.toolName === 'edit_propose' &&
-              ok &&
-              output &&
-              typeof output === 'object' &&
-              'proposal' in output
-            )
-              yield { kind: 'proposal', id: (output.proposal as { id: string }).id };
-            break;
-          }
-          case 'tool-error':
-            yield {
-              kind: 'tool',
-              name: activeTools.find((name) => name === part.toolName) ?? 'Unknown tool',
-              ok: false,
-            };
-            break;
-          case 'abort':
-            signal.throwIfAborted();
-            throw new AgentFailure('ENDPOINT_ERROR', 'request');
-          case 'error':
-            throw classifyFailure(part.error, true);
         }
+      } catch (error) {
+        if (error instanceof AgentFailure) throw error;
+        signal.throwIfAborted();
+        if (timeoutSignal?.aborted) throw turnTimeoutFailure(turn.deadlineMs);
+        throw error;
       }
       if (pending) yield { kind: 'text', delta: pending };
       yield { kind: 'done' };
