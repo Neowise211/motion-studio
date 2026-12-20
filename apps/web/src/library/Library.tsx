@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { GenerateAudio } from './GenerateAudio';
 import { importAsset } from './importAsset';
+import { TemplatePreview } from './TemplatePreview';
 import './library.css';
 
 const dragType = 'application/x-motion-template';
@@ -128,19 +129,63 @@ async function insertAsset(asset: Asset) {
   );
 }
 
-export function Library() {
-  const project = useEditor((s) => s.project);
-  const input = useRef<HTMLInputElement>(null);
-  const assets = project ? Object.values(project.assets) : [];
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const dragging = useRef<(() => void) | null>(null);
-  const run = useCallback((action: () => Promise<void>) => {
-    setError('');
-    void action().catch((err) => setError(err instanceof Error ? err.message : 'Could not add the clip.'));
+const sections: [string, Entry[]][] = [['Built-ins', builtinEntries], ...templateSections];
+const storageKey = 'motion.library.collapsed';
+
+function readCollapsed(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+    if (Array.isArray(saved)) return saved.filter((value) => typeof value === 'string');
+  } catch {
+    // Storage may be disabled or contain invalid JSON.
+  }
+  return [];
+}
+
+type Target = { entry: Entry; anchor: HTMLButtonElement };
+
+function TemplateBrowser({
+  enabled,
+  onAdd,
+  dragging,
+}: {
+  enabled: boolean;
+  onAdd: (entry: Entry) => void;
+  dragging: React.RefObject<(() => void) | null>;
+}) {
+  const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [hiddenMatches, setHiddenMatches] = useState<string[]>([]);
+  const [hover, setHover] = useState<Target>();
+  const [focus, setFocus] = useState<Target>();
+  const preview = hover ?? focus;
+  useEffect(() => {
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setHover(undefined);
+        setFocus(undefined);
+      }
+    }
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
   }, []);
-  const addTemplate = useCallback((entry: Entry) => run(() => insert(entry)), [run]);
-  const addAsset = useCallback((asset: Asset) => run(() => insertAsset(asset)), [run]);
+
+  const query = search.trim().toLowerCase();
+  const hidden = query ? hiddenMatches : collapsed;
+  function toggle(category: string) {
+    setHover(undefined);
+    setFocus(undefined);
+    const next = hidden.includes(category)
+      ? hidden.filter((name) => name !== category)
+      : [...hidden, category];
+    if (query) return setHiddenMatches(next);
+    setCollapsed(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // Keep the in-memory preference when storage is unavailable.
+    }
+  }
 
   function button(entry: Entry) {
     const { manifest } = entry;
@@ -148,12 +193,23 @@ export function Library() {
       <button
         type="button"
         key={`${entry.ref.type}:${manifest.id}`}
-        disabled={!project}
-        draggable={!!project}
+        disabled={!enabled}
+        draggable={enabled}
+        className="template-entry"
+        aria-description={manifest.description}
+        onMouseEnter={(event) => setHover({ entry, anchor: event.currentTarget })}
+        onMouseLeave={() => setHover(undefined)}
+        onFocus={(event) => {
+          setHover(undefined);
+          setFocus({ entry, anchor: event.currentTarget });
+        }}
+        onBlur={() => setFocus(undefined)}
         title={manifest.description}
-        onClick={() => addTemplate(entry)}
+        onClick={() => onAdd(entry)}
         onDragStart={(e) => {
-          dragging.current = () => addTemplate(entry);
+          setHover(undefined);
+          setFocus(undefined);
+          dragging.current = () => onAdd(entry);
           e.dataTransfer.effectAllowed = 'copy';
           e.dataTransfer.setData(dragType, manifest.id);
         }}
@@ -167,6 +223,63 @@ export function Library() {
       </button>
     );
   }
+
+  const results = sections.map(([category, entries]) => {
+    const matches = entries.filter(({ manifest }) =>
+      [manifest.name, manifest.description].some((value) => value.toLowerCase().includes(query)),
+    );
+    if (!matches.length) return null;
+    const open = !hidden.includes(category);
+    return (
+      <section key={category} aria-label={`${category} templates`}>
+        <h4>
+          <button type="button" aria-expanded={open} onClick={() => toggle(category)}>
+            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+            {category}
+            <small aria-hidden="true">{matches.length}</small>
+          </button>
+        </h4>
+        {open && matches.map(button)}
+      </section>
+    );
+  });
+
+  return (
+    <>
+      <h3>Motion templates</h3>
+      <input
+        type="search"
+        className="template-search"
+        aria-label="Search templates"
+        placeholder="Search templates"
+        value={search}
+        onChange={(event) => {
+          setSearch(event.target.value);
+          setHiddenMatches([]);
+          setHover(undefined);
+          setFocus(undefined);
+        }}
+      />
+      {results}
+      {!results.some(Boolean) && <p role="status">No matching templates.</p>}
+      {enabled && preview && <TemplatePreview source={preview.entry.ref} anchor={preview.anchor} />}
+    </>
+  );
+}
+
+export function Library() {
+  const project = useEditor((s) => s.project);
+  const input = useRef<HTMLInputElement>(null);
+  const assets = project ? Object.values(project.assets) : [];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dragging = useRef<(() => void) | null>(null);
+  const run = useCallback((action: () => Promise<void>) => {
+    setError('');
+    void action().catch((err) => setError(err instanceof Error ? err.message : 'Could not add the clip.'));
+  }, []);
+  const addTemplate = useCallback((entry: Entry) => run(() => insert(entry)), [run]);
+  const addAsset = useCallback((asset: Asset) => run(() => insertAsset(asset)), [run]);
 
   useEffect(() => {
     function handle(event: DragEvent) {
@@ -264,14 +377,7 @@ export function Library() {
         </>
       )}
       <GenerateAudio />
-      <h3>Motion templates</h3>
-      {builtinEntries.map(button)}
-      {templateSections.map(([category, entries]) => (
-        <section key={category} aria-label={`${category} templates`}>
-          <h4>{category}</h4>
-          {entries.map(button)}
-        </section>
-      ))}
+      <TemplateBrowser enabled={!!project} onAdd={addTemplate} dragging={dragging} />
       <p>Click or drag to add at the first free slot from the playhead.</p>
     </div>
   );

@@ -22,7 +22,51 @@
   padding: 8px;
   cursor: pointer;
 }
-.motion-library button:first-of-type {
+.motion-library section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.motion-library h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.motion-library h4 button,
+.motion-library .template-entry,
+.template-search {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.motion-library h4 button {
+  border-color: transparent;
+  padding: 6px 8px;
+}
+.template-search {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  padding: 8px;
+  flex-shrink: 0;
+}
+.motion-library :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.template-preview {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #17181f;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 4px 18px #0006;
+}
+.motion-library > button:first-of-type {
   justify-content: center;
   background: var(--accent);
   color: var(--bg);
@@ -38,6 +82,7 @@
   color: var(--text);
 }
 .motion-library b {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   background: var(--bg);
@@ -48,6 +93,7 @@
   height: 32px;
 }
 .motion-library small {
+  white-space: nowrap;
   margin-left: auto;
   color: var(--muted);
 }
