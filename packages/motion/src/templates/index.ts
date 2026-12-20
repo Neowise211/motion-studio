@@ -4,11 +4,14 @@ import { TEMPLATE_CATALOG } from '@motion-studio/core';
 import type { ComponentType } from 'react';
 import type { MotionComponentProps, TemplateDefinition } from '../index';
 import { AppWindow } from './AppWindow';
+import { Avatar } from './Avatar';
+import { AvatarStack } from './AvatarStack';
 import { Background } from './Background';
 import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { Pointer } from './Pointer';
 import { Scribble } from './Scribble';
+import { SpeakingIndicator } from './SpeakingIndicator';
 import { TypeText } from './TypeText';
 import { Waveform } from './Waveform';
 
@@ -36,4 +39,7 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   imageCard: define('imageCard', ImageCard),
   halftone: define('halftone', Halftone),
   pill: define('pill', Pill),
+  avatar: define('avatar', Avatar),
+  avatarStack: define('avatarStack', AvatarStack),
+  speakingIndicator: define('speakingIndicator', SpeakingIndicator),
 });

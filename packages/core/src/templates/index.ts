@@ -2,6 +2,8 @@
 // One manifest file per template in this folder; the React component lives in packages/motion/src/templates/
 // under the same id. Add a template by adding both files and one line to each index. Owner: lane F (templates).
 import { appWindow } from './appWindow';
+import { avatar } from './avatar';
+import { avatarStack } from './avatarStack';
 import { background } from './background';
 import { camera } from './camera';
 import { checkbox } from './checkbox';
@@ -10,6 +12,7 @@ import { imageCard } from './imageCard';
 import { pill } from './pill';
 import { pointer } from './pointer';
 import { scribble } from './scribble';
+import { speakingIndicator } from './speakingIndicator';
 import type { TemplateManifest } from './types';
 import { typeText } from './typeText';
 import { waveform } from './waveform';
@@ -28,4 +31,7 @@ export const TEMPLATE_CATALOG: Record<string, TemplateManifest> = Object.freeze(
   imageCard,
   halftone,
   pill,
+  avatar,
+  avatarStack,
+  speakingIndicator,
 });
