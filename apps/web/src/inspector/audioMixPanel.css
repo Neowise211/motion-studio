@@ -1,0 +1,98 @@
+.audio-mix-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+}
+
+.audio-mix-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.audio-mix-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.audio-mix-group {
+  display: grid;
+  gap: 6px;
+}
+
+.audio-mix-label {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.audio-mix-value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-mix-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.audio-mix-presets .audio-mix-clear {
+  grid-column: span 2;
+}
+
+.audio-mix-btn {
+  appearance: none;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.audio-mix-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.audio-mix-btn:hover:enabled {
+  border-color: var(--accent);
+}
+
+.audio-mix-btn-primary {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.audio-mix-btn-solo {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.audio-mix-btn-solo[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--bg);
+  border-color: var(--accent);
+}
+
+.audio-mix-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
