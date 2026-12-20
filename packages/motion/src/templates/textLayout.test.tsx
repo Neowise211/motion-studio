@@ -22,9 +22,9 @@ const config = annotateConfig({
 });
 
 it('finds phrase ranges case-insensitively, defaulting to the highlight list', () => {
-  expect(annotatePhrases({ highlight: 'blue cover' })).toEqual(['blue cover']);
+  expect(annotatePhrases({ highlight: 'new layout' })).toEqual(['new layout']);
   expect(annotatePhrases({ highlight: 'x', annotateWords: 'a, b' })).toEqual(['a', 'b']);
-  expect(findPhraseRanges('Send the Blue Cover to print', ['blue cover', 'nope'])).toEqual([
+  expect(findPhraseRanges('Send the New Layout to print', ['new layout', 'nope'])).toEqual([
     [{ start: 9, end: 19 }],
     [],
   ]);
@@ -87,9 +87,9 @@ it('colours two highlight sets differently in typeText', async () => {
       width={640}
       height={360}
       props={{
-        text: 'Send the blue cover to print',
+        text: 'Send the new layout to print',
         mode: 'none',
-        highlight: 'blue',
+        highlight: 'new',
         highlightColor: '#111111',
         highlight2: 'print',
         highlightColor2: '#222222',
@@ -101,7 +101,7 @@ it('colours two highlight sets differently in typeText', async () => {
       }}
     />,
   );
-  expect(html).toContain('color:#111111">blue');
+  expect(html).toContain('color:#111111">new');
   expect(html).toContain('color:#222222">print');
 });
 
