@@ -18,6 +18,7 @@ import { GeneratedClip } from './generated/GeneratedClip';
 import type { TimelineInputProps } from './index';
 import { EdgeOverlay, type FrameSize, needsOverlay, revealWithOptions } from './TransitionEdge';
 import { TEMPLATES } from './templates';
+import { flipAngles, resolveOptions } from './transitionGeometry';
 
 export function timelineMetadata(project: Project) {
   const { width, height, fps } = project;
@@ -232,10 +233,11 @@ export function reveal(
   }
   switch (edge.kind) {
     case 'flip': {
-      const angle = 90 * (progress - Number(incoming));
+      const { direction } = resolveOptions('flip', edge.options);
+      const { rotateX, rotateY } = flipAngles(direction, progress, incoming);
       const scale = 1 - 0.08 * Math.sin(Math.PI * progress);
       return {
-        transform: `scale(${scale})${tilt(0, angle)}`,
+        transform: `scale(${scale})${tilt(rotateX, rotateY)}`,
         opacity: incoming ? progress : 1 - progress,
         backfaceVisibility: 'hidden',
       };
