@@ -160,13 +160,13 @@ it('mixes hex colours', () => {
 
 it('splits highlights and cuts hidden ranges without losing text', () => {
   expect(highlightParts('plain text', [{ terms: [], color: '#f00' }], true, '#fff')).toBeNull();
-  const groups = [{ terms: ['blue cover'], color: '#ff0' }];
-  const parts = highlightParts('Send the blue cover now', groups, true, '#fff');
-  expect(parts?.map((p) => p.text).join('')).toBe('Send the blue cover now');
+  const groups = [{ terms: ['new layout'], color: '#ff0' }];
+  const parts = highlightParts('Send the new layout now', groups, true, '#fff');
+  expect(parts?.map((p) => p.text).join('')).toBe('Send the new layout now');
   expect(parts?.find((p) => p.matched)?.start).toBe(9);
-  const pieces = cutPieces('Send the blue cover now', parts, [{ start: 9, end: 15 }], 0);
-  expect(pieces.map((p) => p.text).join('')).toBe('Send the blue cover now');
-  expect(pieces.filter((p) => p.hidden).map((p) => p.text)).toEqual(['blue c']);
+  const pieces = cutPieces('Send the new layout now', parts, [{ start: 9, end: 15 }], 0);
+  expect(pieces.map((p) => p.text).join('')).toBe('Send the new layout now');
+  expect(pieces.filter((p) => p.hidden).map((p) => p.text)).toEqual(['new la']);
   const shifted = cutPieces('cover now', null, [{ start: 100, end: 105 }], 100);
   expect(shifted.filter((p) => p.hidden).map((p) => p.text)).toEqual(['cover']);
 });
