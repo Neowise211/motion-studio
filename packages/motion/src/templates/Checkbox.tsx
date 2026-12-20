@@ -1,5 +1,14 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo, useRef } from 'react';
 import type { MotionComponentProps } from '../index';
+import { useBundledFont } from './fonts';
+import {
+  AnnotationLayer,
+  annotateConfig,
+  annotatePhrases,
+  findPhraseRanges,
+  fontReady,
+  usePhraseBoxes,
+} from './textLayout';
 
 export const TICK_FRAMES = 8;
 const TICK_PATH = 'M5 12.5 L10 17.5 L19 7';
@@ -38,6 +47,23 @@ export function Checkbox({ frame, width, height, props }: MotionComponentProps) 
   const progress = tickProgress(frame, Boolean(props.checked), Number(props.checkAt));
   const fillOn = Boolean(props.fillWhenChecked) && progress > 0;
   const family = FONTS.includes(String(props.fontFamily)) ? String(props.fontFamily) : 'Figtree';
+  const stack = useBundledFont(family, Number(props.fontWeight));
+  const label = String(props.label);
+  const annotation = annotateConfig(props);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const flatRanges = useMemo(
+    () => findPhraseRanges(label, annotation ? annotatePhrases(props) : []).flat(),
+    [label, annotation, props],
+  );
+  const layoutKey = [
+    fontReady(stack, Number(props.fontWeight)),
+    stack,
+    fontSize,
+    props.fontWeight,
+    width,
+    height,
+  ].join('|');
+  const boxes = usePhraseBoxes(labelRef, flatRanges, layoutKey, annotation !== null && flatRanges.length > 0);
   return (
     <div
       style={{
@@ -84,16 +110,19 @@ export function Checkbox({ frame, width, height, props }: MotionComponentProps) 
           />
         </svg>
         <span
+          ref={labelRef}
           style={{
+            position: 'relative',
             color: String(props.color),
-            fontFamily: `'${family}', system-ui, sans-serif`,
+            fontFamily: stack,
             fontSize,
             fontWeight: Number(props.fontWeight),
             lineHeight: 1.2,
             whiteSpace: 'pre-wrap',
           }}
         >
-          {labelParts(String(props.label), String(props.highlight), String(props.highlightColor))}
+          {labelParts(label, String(props.highlight), String(props.highlightColor))}
+          {annotation && <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />}
         </span>
       </div>
     </div>

@@ -1,4 +1,51 @@
+import type { Fields } from '../fields';
 import type { TemplateManifest } from './types';
+
+/** Fields shared by templates that can draw a hand-drawn stroke around phrases of their text. */
+export const annotateFields: Fields = {
+  annotate: {
+    type: 'enum',
+    values: ['none', 'circle', 'underline', 'box'],
+    default: 'none',
+    label: 'Annotate',
+  },
+  annotateWords: {
+    type: 'text',
+    default: '',
+    maxLength: 256,
+    multiline: false,
+    label: 'Annotate phrases (comma-separated, empty = highlight list)',
+  },
+  annotateColor: { type: 'color', default: '#e5484d', label: 'Annotation colour' },
+  annotateWidth: { type: 'number', min: 1, max: 60, step: 1, default: 6, label: 'Annotation stroke width' },
+  annotateStart: {
+    type: 'number',
+    min: 0,
+    max: 10000,
+    step: 1,
+    default: 20,
+    label: 'Annotation start (frame)',
+  },
+  annotateFrames: { type: 'number', min: 1, max: 600, step: 1, default: 24, label: 'Annotation draw frames' },
+  annotateEraseStart: {
+    type: 'number',
+    min: 0,
+    max: 10000,
+    step: 1,
+    default: 0,
+    label: 'Annotation erase start (0 = never)',
+  },
+  annotateEraseFrames: {
+    type: 'number',
+    min: 1,
+    max: 600,
+    step: 1,
+    default: 15,
+    label: 'Annotation erase frames',
+  },
+  annotatePadding: { type: 'number', min: 0, max: 100, step: 1, default: 8, label: 'Annotation padding' },
+  annotateSeed: { type: 'number', min: 0, max: 9999, step: 1, default: 7, label: 'Annotation seed' },
+};
 
 export const typeText: TemplateManifest = {
   id: 'typeText',
@@ -17,6 +64,14 @@ export const typeText: TemplateManifest = {
     color: { type: 'color', default: '#ffffff' },
     highlight: { type: 'text', default: '', maxLength: 256, multiline: false },
     highlightColor: { type: 'color', default: '#ffd166' },
+    highlight2: {
+      type: 'text',
+      default: '',
+      maxLength: 256,
+      multiline: false,
+      label: 'Second highlight set',
+    },
+    highlightColor2: { type: 'color', default: '#4cc9f0', label: 'Second highlight colour' },
     highlightUntil: { type: 'number', min: 0, max: 10000, step: 1, default: 0 },
     gradient: { type: 'boolean', default: false },
     gradientFrom: { type: 'color', default: '#7c3aed' },
@@ -34,5 +89,6 @@ export const typeText: TemplateManifest = {
     padding: { type: 'number', min: 0, max: 300, step: 1, default: 64 },
     background: { type: 'color', default: '#101014' },
     transparent: { type: 'boolean', default: true },
+    ...annotateFields,
   },
 };

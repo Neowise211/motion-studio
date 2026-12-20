@@ -1,37 +1,42 @@
 /* biome-ignore-all lint/suspicious/noArrayIndexKey: frame-generated lists have stable order */
+import { useMemo, useRef } from 'react';
 import { AbsoluteFill } from 'remotion';
 import type { MotionComponentProps } from '../index';
 import { useBundledFont } from './fonts';
+import {
+  AnnotationLayer,
+  annotateConfig,
+  annotatePhrases,
+  findPhraseRanges,
+  fontReady,
+  splitPhrases,
+  usePhraseBoxes,
+} from './textLayout';
 
 const esc = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function highlighted(text: string, terms: string[], color: string, active: boolean, base: string) {
-  if (!active || terms.length === 0) return <>{text}</>;
-  const pattern = terms
-    .filter(Boolean)
+type HighlightGroup = { terms: string[]; color: string };
+
+function highlighted(text: string, groups: HighlightGroup[], active: boolean, base: string) {
+  const all = groups.flatMap((g) => g.terms).filter(Boolean);
+  if (!active || all.length === 0) return <>{text}</>;
+  const pattern = [...new Set(all)]
     .sort((a, b) => b.length - a.length)
     .map(esc)
     .join('|');
-  if (!pattern) return <>{text}</>;
-  const re = new RegExp(`\\b(${pattern})\\b`, 'g');
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${pattern})(?![\\p{L}\\p{N}_])`, 'gu');
   const parts = text.split(re);
   return (
     <>
-      {parts.map((part, i) =>
-        terms.some((term) => term === part) ? (
-          <span key={part + i} style={{ color }}>
-            {part}
-          </span>
-        ) : (
-          <span key={part + i} style={{ color: base }}>
-            {part}
-          </span>
-        ),
-      )}
+      {parts.map((part, i) => (
+        <span key={part + i} style={{ color: groups.find((g) => g.terms.includes(part))?.color ?? base }}>
+          {part}
+        </span>
+      ))}
     </>
   );
 }
 
-export function TypeText({ frame, fps, props }: MotionComponentProps) {
+export function TypeText({ frame, fps, width, height, props }: MotionComponentProps) {
   const text = String(props.text ?? '');
   const mode = String(props.mode ?? 'type');
   const start = Number(props.startFrame ?? 0);
@@ -42,10 +47,13 @@ export function TypeText({ frame, fps, props }: MotionComponentProps) {
   const visible = mode === 'type' ? Math.min(text.length, Math.floor((progress * cps) / fps)) : text.length;
   const shown = mode === 'type' ? text.slice(0, visible) : text;
   const fade = mode === 'fade' ? Math.min(1, progress / Math.max(1, fps * 0.5)) : 1;
-  const terms = String(props.highlight ?? '')
-    .split(',')
-    .map((term) => term.trim())
-    .filter(Boolean);
+  const groups: HighlightGroup[] = [
+    { terms: splitPhrases(String(props.highlight ?? '')), color: String(props.highlightColor) },
+    {
+      terms: splitPhrases(String(props.highlight2 ?? '')),
+      color: String(props.highlightColor2 ?? '#4cc9f0'),
+    },
+  ];
   const highlightUntil = Number(props.highlightUntil ?? 0);
   const activeHighlight = highlightUntil === 0 || frame < highlightUntil;
   const align = String(props.align ?? 'center') as 'left' | 'center' | 'right';
@@ -71,6 +79,71 @@ export function TypeText({ frame, fps, props }: MotionComponentProps) {
     (mode === 'type' ? visible < text.length : true) &&
     (mode === 'type' || Math.floor(frame / 15) % 2 === 0);
   const words = shown.split(/(\s+)/);
+  const annotation = annotateConfig(props);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const annotateList = annotation
+    ? annotatePhrases(
+        props,
+        groups.flatMap((g) => g.terms),
+      )
+    : [];
+  const listKey = annotateList.join('\u0000');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: listKey stands for annotateList
+  const flatRanges = useMemo(() => findPhraseRanges(text, annotateList).flat(), [text, listKey]);
+  const layoutKey = [
+    fontReady(stack, weight),
+    stack,
+    weight,
+    props.fontSize,
+    props.letterSpacing,
+    align,
+    width,
+    height,
+    props.padding,
+  ].join('|');
+  const boxes = usePhraseBoxes(
+    measureRef,
+    flatRanges,
+    layoutKey,
+    annotation !== null && flatRanges.length > 0,
+  );
+  const content = (
+    <>
+      {mode === 'words'
+        ? words.map((word, i) =>
+            word.trim() ? (
+              <span
+                key={word + i}
+                style={{
+                  display: 'inline-block',
+                  opacity: Math.min(
+                    1,
+                    Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35)),
+                  ),
+                  transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35))))}px)`,
+                }}
+              >
+                {highlighted(word, groups, activeHighlight, color)}{' '}
+              </span>
+            ) : (
+              <span key={word + i}>{word}</span>
+            ),
+          )
+        : highlighted(shown, groups, activeHighlight, color)}
+      {cursorVisible && (
+        <span
+          style={{
+            display: 'inline-block',
+            width: Math.max(2, Number(props.fontSize ?? 64) * 0.045),
+            height: '1.05em',
+            backgroundColor: String(props.cursorColor ?? '#fff'),
+            verticalAlign: 'text-bottom',
+            marginLeft: 4,
+          }}
+        />
+      )}
+    </>
+  );
   return (
     <AbsoluteFill
       style={{
@@ -81,40 +154,25 @@ export function TypeText({ frame, fps, props }: MotionComponentProps) {
       }}
     >
       <div
-        style={{ ...textStyle, textAlign: align, whiteSpace: 'pre-wrap', opacity: fade, maxWidth: '100%' }}
+        style={{
+          ...textStyle,
+          textAlign: align,
+          whiteSpace: 'pre-wrap',
+          opacity: fade,
+          maxWidth: '100%',
+          position: 'relative',
+        }}
       >
-        {mode === 'words'
-          ? words.map((word, i) =>
-              word.trim() ? (
-                <span
-                  key={word + i}
-                  style={{
-                    display: 'inline-block',
-                    opacity: Math.min(
-                      1,
-                      Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35)),
-                    ),
-                    transform: `translateY(${24 * (1 - Math.min(1, Math.max(0, (progress - i * Number(props.stagger ?? 5)) / Math.max(1, fps * 0.35))))}px)`,
-                  }}
-                >
-                  {highlighted(word, terms, String(props.highlightColor), activeHighlight, color)}{' '}
-                </span>
-              ) : (
-                <span key={word + i}>{word}</span>
-              ),
-            )
-          : highlighted(shown, terms, String(props.highlightColor), activeHighlight, color)}
-        {cursorVisible && (
-          <span
-            style={{
-              display: 'inline-block',
-              width: Math.max(2, Number(props.fontSize ?? 64) * 0.045),
-              height: '1.05em',
-              backgroundColor: String(props.cursorColor ?? '#fff'),
-              verticalAlign: 'text-bottom',
-              marginLeft: 4,
-            }}
-          />
+        {annotation ? (
+          <>
+            <div ref={measureRef} aria-hidden="true" style={{ visibility: 'hidden', whiteSpace: 'pre-wrap' }}>
+              {text || ' '}
+            </div>
+            <div style={{ position: 'absolute', left: 0, top: 0, right: 0 }}>{content}</div>
+            <AnnotationLayer frame={frame} boxes={boxes} config={annotation} />
+          </>
+        ) : (
+          content
         )}
       </div>
     </AbsoluteFill>
