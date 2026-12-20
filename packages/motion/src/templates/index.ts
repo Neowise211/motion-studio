@@ -11,11 +11,15 @@ import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { KineticGrid } from './KineticGrid';
+import { LiquidWaves } from './LiquidWaves';
+import { MeshGradient } from './MeshGradient';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
+import { SpotlightStage } from './SpotlightStage';
 import { TypeText } from './TypeText';
 import { UiPanel } from './UiPanel';
 import { Waveform } from './Waveform';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  meshGradient: define('meshGradient', MeshGradient),
+  kineticGrid: define('kineticGrid', KineticGrid),
+  spotlightStage: define('spotlightStage', SpotlightStage),
+  liquidWaves: define('liquidWaves', LiquidWaves),
 });
