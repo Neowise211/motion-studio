@@ -11,8 +11,12 @@ import { Camera } from './Camera';
 import { Checkbox } from './Checkbox';
 import { CropMarks } from './CropMarks';
 import { Icon } from './Icon';
+import { KineticText } from './KineticText';
 import { Pointer } from './Pointer';
 import { PosterArt } from './PosterArt';
+import { PostFx } from './PostFx';
+import { ProceduralArt } from './ProceduralArt';
+import { RoughShape } from './RoughShape';
 import { Scribble } from './Scribble';
 import { Shape } from './Shape';
 import { SpeakingIndicator } from './SpeakingIndicator';
@@ -52,4 +56,8 @@ export const TEMPLATES: Record<string, TemplateDefinition> = Object.freeze({
   shape: define('shape', Shape),
   icon: define('icon', Icon),
   uiPanel: define('uiPanel', UiPanel),
+  postFx: define('postFx', PostFx),
+  proceduralArt: define('proceduralArt', ProceduralArt),
+  kineticText: define('kineticText', KineticText),
+  roughShape: define('roughShape', RoughShape),
 });
