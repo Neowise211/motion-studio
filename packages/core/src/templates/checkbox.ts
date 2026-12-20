@@ -1,4 +1,5 @@
 import type { TemplateManifest } from './types';
+import { annotateFields } from './typeText';
 
 export const checkbox: TemplateManifest = {
   id: 'checkbox',
@@ -43,5 +44,6 @@ export const checkbox: TemplateManifest = {
       label: 'Highlight words (comma-separated)',
     },
     highlightColor: { type: 'color', default: '#ffd166', label: 'Highlight colour' },
+    ...annotateFields,
   },
 };

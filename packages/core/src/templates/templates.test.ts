@@ -1,8 +1,10 @@
-import { expect, it } from 'vitest';
-import { apply, projectWithVideo, trackId, tryApply } from '../../../../tests/acceptance/helpers';
+import { expect, it, vi } from 'vitest';
+import { apply, projectWithVideo, rid, trackId, tryApply } from '../../../../tests/acceptance/helpers';
+import * as catalog from '../catalog';
 import { componentName, fieldsFor } from '../catalog';
-import { FieldsSchema, materializeProps, schemaFor } from '../fields';
+import { FieldsSchema, materializeProps, schemaFor, TemplateFieldsSchema } from '../fields';
 import { type Clip, ComponentRefSchema } from '../model';
+import { redo, undo } from '../writer';
 import { TEMPLATE_CATALOG } from './index';
 
 const imageAsset = (id: string) =>
@@ -35,7 +37,7 @@ it('keeps every manifest valid: id matches its key, fields parse, defaults satis
   for (const [key, manifest] of Object.entries(TEMPLATE_CATALOG)) {
     expect(manifest.id).toBe(key);
     expect(ComponentRefSchema.safeParse({ type: 'template', id: key }).success).toBe(true);
-    expect(FieldsSchema.safeParse(manifest.fields).success).toBe(true);
+    expect(TemplateFieldsSchema.safeParse(manifest.fields).success).toBe(true);
     expect(schemaFor(manifest.fields).safeParse(materializeProps(manifest.fields)).success).toBe(true);
     expect(manifest.category.length).toBeGreaterThan(0);
     expect(manifest.defaultDurationInFrames).toBeGreaterThan(0);
@@ -102,4 +104,53 @@ it('accepts image fields only as empty or as an id of an image asset in the proj
     ok: false,
     error: { code: 'NOT_FOUND' },
   });
+});
+
+it('keeps generated definitions limited to 32 fields', () => {
+  const fields = Object.fromEntries(
+    Array.from({ length: 33 }, (_, i) => [`f${i}`, { type: 'boolean', default: false }]),
+  );
+  expect(FieldsSchema.safeParse(fields).success).toBe(false);
+  expect(TemplateFieldsSchema.safeParse(fields).success).toBe(true);
+});
+
+it.each(['typeText', 'checkbox'])('upgrades legacy %s clips on unrelated edits and history replay', (id) => {
+  const state = projectWithVideo();
+  const component = { type: 'template', id } as const;
+  const fields = fieldsFor(state.project, component);
+  if (!fields) throw new Error(id);
+  const legacy = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([key]) => !key.startsWith('annotate') && key !== 'highlight2' && key !== 'highlightColor2',
+    ),
+  );
+  const clip = { ...templateClip(trackId(state.project, 'overlay'), 'clip_old', {}), component };
+  // Record real add/remove history with the previous manifest.
+  const spy = vi.spyOn(catalog, 'fieldsFor').mockReturnValue(legacy);
+  const old = (() => {
+    try {
+      return apply(state, [{ op: 'clip.add', clip }]);
+    } finally {
+      spy.mockRestore();
+    }
+  })();
+  expect(old.project.clips.clip_old).not.toHaveProperty('props.annotate');
+  const mute = { op: 'track.update', id: trackId(state.project, 'audio'), muted: true } as const;
+  const expected = { props: materializeProps(fields) };
+  expect(apply(old, [mute]).project.clips.clip_old).toMatchObject(expected);
+  const replay = (action: typeof undo, s: typeof state) => {
+    const result = action(s, {
+      projectId: s.project.id,
+      expectedRevision: s.project.revision,
+      requestId: rid(),
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value.state;
+  };
+  const restored = replay(undo, apply(old, [{ op: 'clip.remove', id: clip.id }]));
+  const redone = replay(redo, replay(undo, old));
+  for (const s of [restored, redone]) {
+    expect(s.project.clips.clip_old).toMatchObject(expected);
+    expect(apply(s, [mute]).project.clips.clip_old).toMatchObject(expected);
+  }
 });

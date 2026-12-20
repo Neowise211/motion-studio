@@ -55,6 +55,9 @@ export type Field = z.infer<typeof FieldSchema>;
 export const FieldsSchema = z
   .record(SafeNameSchema, FieldSchema)
   .refine((f) => Object.keys(f).length <= 32, 'at most 32 fields');
+export const TemplateFieldsSchema = z
+  .record(SafeNameSchema, FieldSchema)
+  .refine((f) => Object.keys(f).length <= 48, 'at most 48 fields');
 export type Fields = z.infer<typeof FieldsSchema>;
 
 export const PropValueSchema = z.union([z.string().max(512), z.number().finite(), z.boolean()]);
