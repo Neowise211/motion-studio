@@ -14,6 +14,7 @@ import { z } from 'zod';
 import type { RouteModule } from '../context';
 import { HttpError, invalid, missing } from '../http/errors';
 import { RenderEngine } from './engine';
+import { etaSeconds } from './tuning';
 
 type Status = Extract<ServerEvent, { type: 'export' }>;
 type Job = { projectId: string; requestId: string; revision: number; status: Status };
@@ -69,7 +70,9 @@ export const registerRender: RouteModule = (app, ctx) => {
       const value = response.headers.get(name);
       if (value) reply.header(name, value);
     }
-    return reply.code(response.status).header('Cache-Control', 'no-store').send(response.body);
+    // The URL is a one-off capability for this render, so the renderer's Chrome may keep it for the
+    // job instead of re-reading the same image for every frame.
+    return reply.code(response.status).header('Cache-Control', 'private, max-age=3600').send(response.body);
   });
   function release() {
     assets.clear();
@@ -164,8 +167,13 @@ export const registerRender: RouteModule = (app, ctx) => {
       try {
         await mkdir(dir, { recursive: true, mode: 0o700 });
         update('bundling', 0);
+        let renderStart: number | undefined;
         await engine.video(project, urls(project), temp, (value, encoding) => {
-          update(encoding ? 'encoding' : 'rendering', Math.max(job.status.progress, Math.min(value, 0.999)));
+          // Time the render itself. Bundling and browser launch would skew the estimate.
+          renderStart ??= Date.now();
+          const progress = Math.max(job.status.progress, Math.min(value, 0.999));
+          const eta = etaSeconds(Date.now() - renderStart, progress);
+          update(encoding ? 'encoding' : 'rendering', progress, eta === undefined ? {} : { etaSeconds: eta });
         });
         await rename(temp, outputPath);
         update('done', 1, { outputPath });
