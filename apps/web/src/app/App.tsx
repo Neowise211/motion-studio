@@ -6,6 +6,7 @@ import { Library } from '../library/Library';
 import { Preview } from '../player/Preview';
 import { editor, useEditor } from '../state/store';
 import { Timeline } from '../timeline/Timeline';
+import { CommandPalette } from './CommandPalette';
 import { Export } from './Export';
 
 function historyShortcut(event: KeyboardEvent) {
@@ -156,6 +157,7 @@ export function App() {
             ↷
           </button>
         </div>
+        <CommandPalette />
         <NewProject />
         <Export />
       </header>

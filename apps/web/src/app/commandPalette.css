@@ -1,0 +1,215 @@
+.ms-cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  color: var(--muted);
+  padding-inline: 10px;
+}
+.ms-cmdk-trigger kbd {
+  font:
+    600 11px / 1 system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--text);
+  background: #1a1b20;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 5px;
+}
+.ms-cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(32px, 12vh, 112px) 16px 24px;
+  background: rgba(8, 9, 13, 0.72);
+  backdrop-filter: blur(6px);
+}
+.ms-cmdk-backdrop-dismiss {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+}
+.ms-cmdk-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 100%);
+  max-height: min(560px, 78vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #16181f;
+  color: var(--text);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+.ms-cmdk-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.ms-cmdk-icon {
+  color: var(--muted);
+  flex: none;
+}
+.ms-cmdk-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font:
+    15px / 1.4 system-ui,
+    -apple-system,
+    sans-serif;
+  outline: none;
+}
+.ms-cmdk-input::placeholder {
+  color: var(--muted);
+}
+.ms-cmdk-esc {
+  font:
+    600 11px / 1 system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--muted);
+  background: #232630;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+.ms-cmdk-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+.ms-cmdk-group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.ms-cmdk-group + .ms-cmdk-group {
+  margin-top: 8px;
+}
+.ms-cmdk-group-label {
+  display: block;
+  width: 100%;
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ms-cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ms-cmdk-item[aria-selected="true"] {
+  background: rgba(150, 165, 255, 0.16);
+}
+.ms-cmdk-item[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.ms-cmdk-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ms-cmdk-item-label {
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-cmdk-item-desc {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-cmdk-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.ms-cmdk-shortcut {
+  font:
+    600 11px / 1 system-ui,
+    -apple-system,
+    sans-serif;
+  color: var(--muted);
+  background: #232630;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 6px;
+}
+.ms-cmdk-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ms-cmdk-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.ms-cmdk-empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.ms-cmdk-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: #13141a;
+  font-size: 11px;
+  color: var(--muted);
+}
+.ms-cmdk-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .ms-cmdk-trigger span {
+    display: none;
+  }
+}

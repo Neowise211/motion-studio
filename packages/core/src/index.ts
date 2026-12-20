@@ -11,5 +11,6 @@ export * from './proposals';
 export * from './reducer/messages';
 export * from './scene';
 export * from './templates';
+export * from './themes';
 export * from './time';
 export * from './writer';
