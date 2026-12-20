@@ -445,3 +445,12 @@
     appearance: textfield;
   }
 }
+
+.tl-row .tl-header {
+  cursor: grab;
+  touch-action: none;
+}
+.tl-row .tl-header:focus-visible {
+  outline: 2px solid #7aa7ff;
+  outline-offset: -2px;
+}

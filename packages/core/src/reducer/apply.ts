@@ -71,6 +71,13 @@ export function apply(p: Project, c: AnyCommand, prepared: PreparedDefinitions, 
       p.tracks.splice(index, 0, { ...track, muted: false, hidden: false, locked: false });
       return;
     }
+    case 'track.move': {
+      const from = p.tracks.findIndex((t) => t.id === c.id);
+      if (from < 0) missing('id');
+      const [track] = p.tracks.splice(from, 1);
+      if (track) p.tracks.splice(Math.min(c.index, p.tracks.length), 0, track);
+      return;
+    }
     case 'track.update': {
       const track = p.tracks.find((t) => t.id === c.id) ?? missing('id');
       for (const key of ['locked', 'hidden', 'muted', 'name'] as const) {
