@@ -14,6 +14,7 @@ import { registerMcp } from './mcp';
 import { prepareBatch } from './prepare';
 import { registerProjects } from './projects/routes';
 import { DiskStore } from './projects/store';
+import { registerVerticalRecipes } from './projects/verticalRecipesRoute';
 import { registerProposals } from './proposals';
 import { registerRender } from './render';
 
@@ -79,6 +80,7 @@ export async function createApp(opts: AppOptions): Promise<FastifyInstance> {
   };
   app.get('/api/health', async () => ({ ok: true, name: 'motion-studio' }));
   registerProjects(app, store);
+  registerVerticalRecipes(app, store);
   stream.register(store);
   registerAssets(app, store);
   // Lane H
