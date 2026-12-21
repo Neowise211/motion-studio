@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { playhead, useEditor } from '../state/store';
 import { assetUrlsFor } from './assetUrls';
 import './Preview.css';
+import { StillExporter } from './StillExporter';
 
 export function Preview() {
   const project = useEditor((s) => s.previewProject ?? s.project);
@@ -130,6 +131,7 @@ function Transport({
           <button type="button" aria-label="Next frame" onClick={() => step(1)}>
             <Icon path="M18 5h2v14h-2zM5 5v14l11-7z" />
           </button>
+          <StillExporter project={project} proposalId={proposalId} width={width} height={height} fps={fps} />
         </div>
         <span title="Duration">{timecode(durationInFrames, fps)}</span>
       </div>

@@ -1,0 +1,242 @@
+.ms-still {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ms-transport .ms-still-trigger[data-crop-active="true"] {
+  color: var(--accent);
+}
+
+.ms-preview-stage:has(> .ms-still-stage-overlay) {
+  position: relative;
+}
+
+.ms-still-stage-overlay {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ms-still-stage-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ms-still-stage-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(16, 17, 20, 0.78);
+  border: 1px solid rgba(150, 165, 255, 0.55);
+  color: var(--text);
+  font:
+    600 10px / 1.2 ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+}
+
+.ms-still-mask {
+  fill: rgba(16, 17, 20, 0.62);
+}
+
+.ms-still-full-bg {
+  fill: rgba(150, 165, 255, 0.14);
+}
+
+.ms-still-guide {
+  stroke: rgba(242, 242, 245, 0.35);
+}
+
+.ms-still-frame-box {
+  fill: none;
+  stroke: var(--accent);
+}
+
+.ms-still-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(296px, calc(100cqi - 16px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font:
+    12px / 1.35 system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.ms-still-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ms-still-header strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ms-still-meta {
+  color: var(--muted);
+  font:
+    11px ui-monospace,
+    monospace;
+}
+
+.ms-still-note {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(150, 165, 255, 0.35);
+  background: rgba(150, 165, 255, 0.1);
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.ms-still-preview-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.ms-still-mini-svg {
+  width: 100%;
+  height: 76px;
+  display: block;
+}
+
+.ms-still-dims {
+  color: var(--muted);
+  font:
+    10px ui-monospace,
+    monospace;
+}
+
+.ms-still-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ms-still-group legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ms-still-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ms-transport .ms-still-popover button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.ms-transport .ms-still-popover button:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.ms-transport .ms-still-popover button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: rgba(150, 165, 255, 0.16);
+  color: var(--text);
+}
+
+.ms-transport .ms-still-popover button small {
+  color: var(--muted);
+  font:
+    10px ui-monospace,
+    monospace;
+}
+
+.ms-still-filename {
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font:
+    10px ui-monospace,
+    monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-transport .ms-still-popover button.ms-still-download {
+  width: 100%;
+  min-height: 34px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.ms-transport .ms-still-popover button.ms-still-download:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ms-transport .ms-still-popover button.ms-still-download:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+
+.ms-still-error {
+  margin: 0;
+  color: #ff8e8e;
+  font-size: 11px;
+}
+
+.ms-still-saved {
+  display: block;
+  color: #9ae6b4;
+  font:
+    11px ui-monospace,
+    monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
