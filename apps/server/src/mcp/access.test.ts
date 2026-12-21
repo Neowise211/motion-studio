@@ -88,10 +88,38 @@ it('proxies only proposal tools over stdio and keeps the operator token off edit
       'proposal_read',
       'timeline_read',
       'timeline_summary',
+      'transitions_batch_plan',
     ]);
     expect(JSON.stringify(tools.find((t) => t.name === 'edit_propose')?.inputSchema)).toContain(
       'prefixItems',
     );
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: 'Transition MCP', preset: '16:9' },
+    });
+    expect(created.statusCode).toBe(200);
+    const { project } = created.json() as {
+      project: { id: string; tracks: { id: string; kind: string }[] };
+    };
+    const track = project.tracks.find((t) => t.kind === 'video');
+    expect(track).toBeDefined();
+    const planned = await client.callTool({
+      name: 'transitions_batch_plan',
+      arguments: { projectId: project.id, trackId: track?.id, mode: 'apply', kind: 'fade', frames: 8 },
+    });
+    expect(planned.isError).not.toBe(true);
+    expect(planned.structuredContent).toMatchObject({
+      commands: [],
+      appliedCount: 0,
+      skippedCount: 0,
+    });
+    const invalid = await client.callTool({
+      name: 'transitions_batch_plan',
+      arguments: { projectId: project.id, trackId: track?.id, mode: 'apply' },
+    });
+    expect(invalid.isError).toBe(true);
+    expect(JSON.stringify(invalid.content)).toContain('kind');
   } finally {
     await client.close();
     await app.close();

@@ -1,5 +1,7 @@
 import {
   BUILTIN_CATALOG,
+  buildApplyTrackTransitionsCommands,
+  buildStripTrackTransitionsCommands,
   fieldsFor,
   type Project,
   type Proposal,
@@ -223,6 +225,29 @@ export function projectTools(store: ToolStore, scope?: string): ToolPort {
     }
     if (name === 'timeline_summary')
       return summarize(project, ToolInputSchemas.timeline_summary.parse(input).offset);
+    if (name === 'transitions_batch_plan') {
+      const plan = ToolInputSchemas.transitions_batch_plan.parse(input);
+      try {
+        if (plan.mode === 'strip') {
+          return buildStripTrackTransitionsCommands(project, {
+            trackId: plan.trackId,
+            repackHardCuts: plan.repackHardCuts,
+          });
+        }
+        if (!plan.kind || plan.frames === undefined) {
+          throw new ToolError('Apply mode requires both `kind` and `frames`.');
+        }
+        return buildApplyTrackTransitionsCommands(project, {
+          trackId: plan.trackId,
+          kind: plan.kind,
+          frames: plan.frames,
+          options: plan.options,
+        });
+      } catch (error) {
+        if (error instanceof ToolError) throw error;
+        throw new ToolError(error instanceof Error ? error.message : 'Unable to plan track transitions.');
+      }
+    }
     if (name === 'components_list') {
       const generated = Object.values(project.components).map(({ id, name, fields }) => ({
         id,

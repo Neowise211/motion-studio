@@ -5,10 +5,14 @@ import {
   type Asset,
   CommandSchema,
   IdSchema,
+  MAX_FRAMES,
   type Project,
   type Proposal,
   ProposalCommandSchema,
   ProposeInputSchema,
+  type TrackTransitionPlan,
+  TransitionOptionsSchema,
+  TransitionSchema,
 } from '@motion-studio/core';
 import { z } from 'zod';
 import type { CatalogSearchResult } from './catalog';
@@ -26,6 +30,8 @@ export const TOOL_NAMES = [
   'catalog_search',
   'guide_read',
   'attachment_read',
+  // Batch track transition planner.
+  'transitions_batch_plan',
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -82,6 +88,16 @@ export const ToolInputSchemas = {
   }),
   guide_read: z.strictObject({ projectId: IdSchema.optional(), topic: z.string().max(100).optional() }),
   attachment_read: z.strictObject({ projectId: IdSchema, name: z.string().min(1).max(120) }),
+  /** Plan a validated command batch to apply cohesive transitions or strip them back to hard cuts on one track. */
+  transitions_batch_plan: z.strictObject({
+    projectId: IdSchema,
+    trackId: IdSchema,
+    mode: z.enum(['apply', 'strip']).default('apply'),
+    kind: TransitionSchema.shape.kind.optional(),
+    frames: z.number().int().min(2).max(MAX_FRAMES).optional(),
+    options: TransitionOptionsSchema.optional(),
+    repackHardCuts: z.boolean().optional(),
+  }),
 } satisfies Record<ToolName, z.ZodType>;
 
 export type ToolInputs = { [K in ToolName]: z.input<(typeof ToolInputSchemas)[K]> };
@@ -169,6 +185,8 @@ export type ToolOutputs = {
   guide_read: { topic: string | null; topics: string[]; markdown: string };
   /** The attached image, scaled to at most 1280 px on its long side. */
   attachment_read: { name: string; mimeType: string; imageBase64: string; width?: number; height?: number };
+  /** Validated command batch ready to pass straight into `edit_propose`. */
+  transitions_batch_plan: TrackTransitionPlan;
 };
 
 /** Short descriptions shown to agents. Keep them actionable. */
@@ -193,6 +211,8 @@ export const TOOL_DESCRIPTIONS: Record<ToolName, string> = {
     'Read the agent guide once before building: planning scenes on tracks, frame maths, recipes that map looks to templates, common mistakes. Optional topic returns one section.',
   attachment_read:
     'Look at a reference image the user attached to the chat (names are listed in the prompt). Returns the image scaled to at most 1280 px.',
+  transitions_batch_plan:
+    'Read-only planner that computes a validated command batch to apply cohesive transitions (mode "apply", requires kind and frames) or strip transitions back to hard cuts (mode "strip", optional repackHardCuts) across a whole track without overlap errors. Returns { commands, appliedCount, skippedCount, summary } ready to drop straight into edit_propose.',
 };
 
 export { CommandSchema };
